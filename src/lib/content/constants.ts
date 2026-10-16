@@ -1,0 +1,47 @@
+export const SCHEMA_VERSION = 1 as const;
+
+export const CONTENT_DIR = 'content';
+
+export const ENTRY_TYPES = ['note', 'term', 'diagram', 'resource'] as const;
+export type EntryType = (typeof ENTRY_TYPES)[number];
+
+export const STATUSES = ['draft', 'learning', 'mastered'] as const;
+export type Status = (typeof STATUSES)[number];
+
+export const REFERENCE_KINDS = [
+  'docs',
+  'article',
+  'video',
+  'repo',
+  'paper',
+  'course',
+  'book',
+  'tool',
+] as const;
+export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
+
+export const ENTRY_TYPE_LABELS: Record<EntryType, string> = {
+  note: 'Note',
+  term: 'Term',
+  diagram: 'Diagram',
+  resource: 'Resource',
+};
+
+export const STATUS_LABELS: Record<Status, string> = {
+  draft: 'Draft',
+  learning: 'Learning',
+  mastered: 'Mastered',
+};
+
+/** Top-level URL segments owned by the app; content folders must not use them. */
+export const RESERVED_TOP_LEVEL = [
+  'api',
+  'glossary',
+  'tags',
+  'pagefind',
+  '_astro',
+  'llms.txt',
+  'llms-full.txt',
+] as const;
+
+export const KEBAB_CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
