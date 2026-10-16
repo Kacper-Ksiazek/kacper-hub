@@ -1,0 +1,188 @@
+---
+import { render } from 'astro:content';
+import Icon from './Icon.astro';
+import TypeIcon from './TypeIcon.astro';
+import HubLayout from '../layouts/HubLayout.astro';
+import { ENTRY_TYPE_LABELS, STATUS_LABELS } from '../lib/content/constants';
+import type { Hub, HubEntry } from '../lib/content/hub';
+import {
+  ancestorPaths,
+  entryJsonUrl,
+  markdownUrl,
+  pageUrl,
+  tagUrl,
+  titleFromSegment,
+} from '../lib/content/paths';
+
+interface Props {
+  hub: Hub;
+  entry: HubEntry;
+}
+
+const { hub, entry } = Astro.props;
+const { Content, headings } = await render(entry.entry);
+const outline = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+const crumbs = ancestorPaths(entry.id).map((path) => ({
+  href: pageUrl(path),
+  label: hub.folders.get(path)?.title ?? titleFromSegment(path),
+}));
+const panels = [
+  ['references', 'References', entry.detail.references.length],
+  ['backlinks', 'Backlinks', entry.detail.backlinks.length],
+  ['related', 'Related', entry.detail.related.length],
+  ['raw', 'Raw'],
+] as const;
+const openPanel = panels.find(([, , count]) => count === undefined || count > 0)?.[0] ?? 'raw';
+
+function linked(id: string) {
+  return hub.byId.get(id);
+}
+---
+
+<HubLayout hub={hub} title={entry.data.title} description={entry.data.description} current={entry.id}>
+  <article data-pagefind-body>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="/">Home</a>
+      {crumbs.map((crumb) => (
+        <>
+          <Icon name="ChevronRight" size={14} class="crumb-sep" />
+          <a href={crumb.href}>{crumb.label}</a>
+        </>
+      ))}
+    </nav>
+    <h1>{entry.data.title}</h1>
+    <p class="lede">{entry.data.description}</p>
+    <div class="meta-row">
+      <span class="badge">
+        <TypeIcon type={entry.data.type} size={16} />
+        {ENTRY_TYPE_LABELS[entry.data.type]}
+      </span>
+      <span class="badge" data-status={entry.data.status}>{STATUS_LABELS[entry.data.status]}</span>
+      {entry.data.tags.map((tag) => (
+        <a class="tag" href={tagUrl(tag)}>
+          <Icon name="Hash" size={15} />
+          {tag}
+        </a>
+      ))}
+      <span class="meta-updated">Updated {entry.summary.updated}</span>
+    </div>
+    <div class="layout">
+      <div class="prose">
+        <Content />
+      </div>
+      {outline.length > 0 && (
+        <aside class="toc" aria-label="On this page">
+          {outline.map((heading) => (
+            <a href={`#${heading.slug}`} data-depth={heading.depth}>
+              {heading.text}
+            </a>
+          ))}
+        </aside>
+      )}
+    </div>
+    <section class="panel" data-panel>
+      <div class="panel-tabs" role="tablist" aria-label="Entry details">
+        {panels.map(([id, label, count]) => (
+          <button
+            type="button"
+            class="tab"
+            role="tab"
+            data-tab={id}
+            aria-selected={id === openPanel ? 'true' : 'false'}
+            disabled={count === 0}
+          >
+            {label}
+            {count !== undefined && <span class="count">{count}</span>}
+          </button>
+        ))}
+      </div>
+      <div class="panel-body" data-panel-body="references" hidden={openPanel !== 'references'}>
+        {entry.detail.references.length === 0 ? (
+          <p class="panel-empty">No references yet.</p>
+        ) : (
+          entry.detail.references.map((reference) => (
+            <a class="link-row" href={reference.url} target="_blank" rel="noopener noreferrer">
+              <span class="link-mark"><Icon name="ArrowUpRight" size={16} /></span>
+              <span class="link-copy">
+                <span class="link-title">{reference.title}</span>
+                <span class="link-meta">{reference.kind}</span>
+              </span>
+            </a>
+          ))
+        )}
+      </div>
+      <div class="panel-body" data-panel-body="backlinks" hidden={openPanel !== 'backlinks'}>
+        {entry.detail.backlinks.length === 0 ? (
+          <p class="panel-empty">Nothing links here yet.</p>
+        ) : (
+          entry.detail.backlinks.map((id) => {
+            const item = linked(id);
+            return (
+              <a class="link-row" href={pageUrl(id)}>
+                <span class="link-mark">
+                  <TypeIcon type={item?.data.type ?? 'note'} size={16} />
+                </span>
+                <span class="link-copy">
+                  <span class="link-title">{item?.data.title ?? id}</span>
+                  <span class="link-meta">{item?.data.description}</span>
+                </span>
+              </a>
+            );
+          })
+        )}
+      </div>
+      <div class="panel-body" data-panel-body="related" hidden={openPanel !== 'related'}>
+        {entry.detail.related.length === 0 ? (
+          <p class="panel-empty">No related entries.</p>
+        ) : (
+          entry.detail.related.map((id) => {
+            const item = linked(id);
+            return (
+              <a class="link-row" href={pageUrl(id)}>
+                <span class="link-mark">
+                  <TypeIcon type={item?.data.type ?? 'note'} size={16} />
+                </span>
+                <span class="link-copy">
+                  <span class="link-title">{item?.data.title ?? id}</span>
+                  <span class="link-meta">{item?.data.description}</span>
+                </span>
+              </a>
+            );
+          })
+        )}
+      </div>
+      <div class="panel-body" data-panel-body="raw" hidden={openPanel !== 'raw'}>
+        <a class="link-row" href={markdownUrl(entry.id)}>
+          <span class="link-mark"><Icon name="FileText" size={16} /></span>
+          <span class="link-copy">
+            <span class="link-title">Markdown</span>
+            <span class="link-meta">{entry.id}.md</span>
+          </span>
+        </a>
+        <a class="link-row" href={entryJsonUrl(entry.id)}>
+          <span class="link-mark"><Icon name="FileJson" size={16} /></span>
+          <span class="link-copy">
+            <span class="link-title">JSON</span>
+            <span class="link-meta">api/entries/{entry.id}.json</span>
+          </span>
+        </a>
+      </div>
+    </section>
+  </article>
+  <script>
+    for (const panel of document.querySelectorAll<HTMLElement>('[data-panel]')) {
+      const tabs = [...panel.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+      const bodies = [...panel.querySelectorAll<HTMLElement>('[data-panel-body]')];
+      for (const tab of tabs) {
+        tab.addEventListener('click', () => {
+          if (tab.disabled) return;
+          for (const other of tabs) other.setAttribute('aria-selected', String(other === tab));
+          for (const body of bodies) body.hidden = body.dataset.panelBody !== tab.dataset.tab;
+        });
+      }
+    }
+  </script>
+  {entry.body.includes('```mermaid') && <script>
+    import '../scripts/diagrams';
+  </script>}
+</HubLayout>

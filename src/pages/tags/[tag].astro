@@ -1,0 +1,31 @@
+---
+import EntryCard from '../../components/EntryCard.astro';
+import HubLayout from '../../layouts/HubLayout.astro';
+import { loadHub } from '../../lib/content/hub';
+import { SITE } from '../../lib/site';
+
+export async function getStaticPaths() {
+  const hub = await loadHub(SITE);
+  return Object.keys(hub.tags.tags).map((tag) => ({ params: { tag } }));
+}
+
+const hub = await loadHub(SITE);
+const tag = Astro.params.tag;
+if (!tag) throw new Error('Missing tag');
+const entries = (hub.tags.tags[tag] ?? []).flatMap((id) => {
+  const entry = hub.byId.get(id);
+  return entry ? [entry] : [];
+});
+---
+
+<HubLayout hub={hub} title={tag} description={`Entries tagged ${tag}.`}>
+  <p class="crumbs">
+    <a href="/tags/">Tags</a> <span>/</span> {tag}
+  </p>
+  <h1>{tag}</h1>
+  <div class="cards">
+    {entries.map((entry) => (
+      <EntryCard entry={entry} />
+    ))}
+  </div>
+</HubLayout>

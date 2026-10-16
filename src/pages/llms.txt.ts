@@ -1,0 +1,8 @@
+import type { APIRoute } from 'astro';
+import { loadHub } from '../lib/content/hub';
+import { renderLlmsTxt } from '../lib/content/llms';
+import { textResponse } from '../lib/content/response';
+import { SITE } from '../lib/site';
+
+export const GET: APIRoute = async () =>
+  textResponse(renderLlmsTxt(await loadHub(SITE)), 'text/plain; charset=utf-8');

@@ -1,0 +1,36 @@
+---
+import EntryCard from '../components/EntryCard.astro';
+import HubLayout from '../layouts/HubLayout.astro';
+import { countEntries } from '../lib/content/tree';
+import { loadHub } from '../lib/content/hub';
+import { pageUrl } from '../lib/content/paths';
+import { SITE, SITE_DESCRIPTION, SITE_NAME } from '../lib/site';
+
+const hub = await loadHub(SITE);
+const recent = [...hub.entries].sort((a, b) => b.updated.getTime() - a.updated.getTime()).slice(0, 6);
+---
+
+<HubLayout hub={hub} title={SITE_NAME} description={SITE_DESCRIPTION}>
+  <h1>Learning hub</h1>
+  <p class="lede">Notes, terms, diagrams, and references. Everything is a file in the repository.</p>
+  <section>
+    <h2>Topics</h2>
+    <div class="topic-grid">
+      {hub.root.folders.map((folder) => (
+        <a class="card" href={pageUrl(folder.path)}>
+          <span class="badge">{countEntries(folder)} entries</span>
+          <h2>{folder.title}</h2>
+          <p>{folder.description}</p>
+        </a>
+      ))}
+    </div>
+  </section>
+  <section>
+    <h2>Recently updated</h2>
+    <div class="cards">
+      {recent.map((entry) => (
+        <EntryCard entry={entry} />
+      ))}
+    </div>
+  </section>
+</HubLayout>

@@ -1,0 +1,49 @@
+---
+import EntryCard from './EntryCard.astro';
+import Icon from './Icon.astro';
+import HubLayout from '../layouts/HubLayout.astro';
+import type { Hub } from '../lib/content/hub';
+import { pageUrl, titleFromSegment, ancestorPaths } from '../lib/content/paths';
+import type { FolderNode } from '../lib/content/tree';
+
+interface Props {
+  hub: Hub;
+  folder: FolderNode;
+}
+
+const { hub, folder } = Astro.props;
+const crumbs = ancestorPaths(folder.path).map((path) => ({
+  href: pageUrl(path),
+  label: hub.folders.get(path)?.title ?? titleFromSegment(path),
+}));
+---
+
+<HubLayout hub={hub} title={folder.title} description={folder.description} current={folder.path}>
+  <nav class="crumbs" aria-label="Breadcrumb">
+    <a href="/">Home</a>
+    {crumbs.map((crumb) => (
+      <>
+        <Icon name="ChevronRight" size={14} class="crumb-sep" />
+        <a href={crumb.href}>{crumb.label}</a>
+      </>
+    ))}
+    <Icon name="ChevronRight" size={14} class="crumb-sep" />
+    <span class="crumb-current">{folder.title}</span>
+  </nav>
+  <h1>{folder.title}</h1>
+  {folder.description && <p class="lede">{folder.description}</p>}
+  {folder.folders.map((child) => (
+    <section class="folder-block">
+      <h2>
+        <a href={pageUrl(child.path)}>{child.title}</a>
+      </h2>
+      {child.description && <p>{child.description}</p>}
+    </section>
+  ))}
+  <div class="cards">
+    {folder.entries.map((id) => {
+      const entry = hub.byId.get(id);
+      return entry && <EntryCard entry={entry} />;
+    })}
+  </div>
+</HubLayout>

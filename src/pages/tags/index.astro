@@ -1,0 +1,21 @@
+---
+import HubLayout from '../../layouts/HubLayout.astro';
+import { loadHub } from '../../lib/content/hub';
+import { tagUrl } from '../../lib/content/paths';
+import { SITE } from '../../lib/site';
+
+const hub = await loadHub(SITE);
+const tags = Object.entries(hub.tags.tags).sort(([a], [b]) => a.localeCompare(b));
+---
+
+<HubLayout hub={hub} title="Tags" description="Entries grouped by tag.">
+  <h1>Tags</h1>
+  <ul>
+    {tags.map(([tag, ids]) => (
+      <li>
+        <a href={tagUrl(tag)}>{tag}</a>
+        <span class="badge">{ids.length}</span>
+      </li>
+    ))}
+  </ul>
+</HubLayout>

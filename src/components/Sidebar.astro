@@ -1,0 +1,64 @@
+---
+import FolderTree from './FolderTree.astro';
+import SearchDialog from './SearchDialog';
+import type { Hub } from '../lib/content/hub';
+
+interface Props {
+  hub: Hub;
+  current: string;
+}
+
+const { hub, current } = Astro.props;
+const filters = [
+  ['all', 'All'],
+  ['note', 'Notes'],
+  ['term', 'Terms'],
+  ['diagram', 'Diagrams'],
+  ['resource', 'Links'],
+] as const;
+---
+
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="/">
+    <img class="brand-mark" src="/logo.png" alt="" width="36" height="36" />
+    <span class="brand-name">
+      <span class="brand-word">Kacper</span>
+      <span class="brand-hub">Hub</span>
+    </span>
+  </a>
+  <SearchDialog client:load />
+  <div class="filters" role="group" aria-label="Filter by type">
+    {filters.map(([value, label]) => (
+      <button type="button" data-filter={value} aria-pressed={value === 'all' ? 'true' : 'false'}>
+        {label}
+      </button>
+    ))}
+  </div>
+  <nav class="tree" aria-label="Content">
+    {hub.root.folders.map((folder) => (
+      <FolderTree folder={folder} hub={hub} current={current} />
+    ))}
+  </nav>
+</aside>
+
+<script>
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+  const apply = (type: string) => {
+    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.filter === type));
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-entry-type]')) {
+      link.hidden = type !== 'all' && link.dataset.entryType !== type;
+    }
+    for (const folder of [...document.querySelectorAll<HTMLElement>('[data-folder]')].reverse()) {
+      const entries = [...folder.querySelectorAll<HTMLElement>(':scope > [data-entry-type]')].some(
+        (link) => !link.hidden,
+      );
+      const nested = [...folder.querySelectorAll<HTMLElement>(':scope > [data-folder]')].some(
+        (child) => !child.hidden,
+      );
+      folder.hidden = !entries && !nested;
+    }
+  };
+  for (const button of buttons) {
+    button.addEventListener('click', () => apply(button.dataset.filter ?? 'all'));
+  }
+</script>

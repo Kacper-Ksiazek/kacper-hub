@@ -1,0 +1,21 @@
+---
+import TypeIcon from './TypeIcon.astro';
+import type { HubEntry } from '../lib/content/hub';
+import { ENTRY_TYPE_LABELS } from '../lib/content/constants';
+import { pageUrl } from '../lib/content/paths';
+
+interface Props {
+  entry: HubEntry;
+}
+
+const { entry } = Astro.props;
+---
+
+<a class="card" href={pageUrl(entry.id)} data-pagefind-ignore>
+  <span class="badge">
+    <TypeIcon type={entry.data.type} />
+    {ENTRY_TYPE_LABELS[entry.data.type]}
+  </span>
+  <h2>{entry.data.title}</h2>
+  <p>{entry.data.description}</p>
+</a>

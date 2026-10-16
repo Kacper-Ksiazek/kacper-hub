@@ -1,0 +1,14 @@
+---
+import HubLayout from '../layouts/HubLayout.astro';
+import { loadHub } from '../lib/content/hub';
+import { SITE } from '../lib/site';
+
+const hub = await loadHub(SITE);
+---
+
+<HubLayout hub={hub} title="Not found">
+  <h1>Not found</h1>
+  <p class="lede">
+    That page is not in the hub. <a href="/">Back home</a>.
+  </p>
+</HubLayout>

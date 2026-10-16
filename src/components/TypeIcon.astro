@@ -1,0 +1,19 @@
+---
+import Icon from './Icon.astro';
+import type { EntryType } from '../lib/content/constants';
+
+interface Props {
+  type: EntryType;
+  size?: number;
+}
+
+const { type, size = 14 } = Astro.props;
+const names = {
+  note: 'FileText',
+  term: 'BookOpen',
+  diagram: 'Workflow',
+  resource: 'Link',
+} as const;
+---
+
+<Icon name={names[type]} size={size} />
