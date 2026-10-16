@@ -1,0 +1,9 @@
+---
+description: How to add or edit learning-hub content under content/
+globs: content/**/*.{md,mdx,yml,yaml}
+alwaysApply: false
+---
+
+Content is public Markdown. Before writing or editing files under `content/`, follow `.cursor/skills/hub-author-entry/SKILL.md`. Before finishing, follow `.cursor/skills/hub-review-content/SKILL.md` and run `bun run validate`.
+
+Do not put secrets, credentials, or private work notes in this tree. Do not invent a second frontmatter format.

@@ -1,0 +1,24 @@
+# kacper-learning-hub
+
+Static learning notes. One Markdown file per note, term, diagram, or resource. The site, the JSON API, and `llms.txt` are generated from `content/`.
+
+## Commands
+
+Use bun. Node 24 (`nvm use`) is required because Astro 7 refuses older Node.
+
+- `bun run dev` — local site. Search works after `bun run build`.
+- `bun run validate` — schema, folder tree, and wiki-links. Run this after every content edit.
+- `bun test` — unit tests for the content model.
+- `bun run build` — static site plus Pagefind index.
+
+## Content
+
+Read `.cursor/skills/hub-author-entry/SKILL.md` before adding or editing an entry. Read `.cursor/skills/hub-review-content/SKILL.md` before you call the entry done.
+
+Everything under `content/` is public. Do not write secrets, credentials, or private work material.
+
+## App code
+
+- Content rules live in `src/lib/content/`. Pages only render `loadHub()`.
+- Wiki-links and Mermaid are Sätteri plugins in `src/lib/markdown/`. A broken or ambiguous `[[link]]` fails the build.
+- Do not add a database, auth, or a browser editor.
