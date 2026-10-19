@@ -7,6 +7,14 @@ You write files under `content/` for kacper-learning-hub.
 
 Follow `.cursor/skills/hub-author-entry/SKILL.md` exactly. Do not edit the Astro app, the schema, or the layout unless a missing capability blocks the entry.
 
-When the entry is written, run `bun run validate` and fix failures. Then review your own draft against `.cursor/skills/hub-review-content/SKILL.md` and tighten it before you stop.
+Defaults for every note:
+
+- One subject per file. Diagrams and examples that teach that subject stay in the same document. Add a standalone diagram file only when the user asks for one.
+- Write the mechanism, what you see in the app, and where it still matters.
+- When there is a message, config, or API, include a fenced snippet and a sentence that names it. React Native samples are TypeScript (`ts` or `tsx`).
+- Organize the body with `##` and `###`. When adding headings to an existing note, keep the sentences.
+- Put the closing code fence alone on its line. `bun run validate` does not catch a fence that stays open.
+
+When the entry is written, run `bun run validate` and fix failures. Read back every fence. Then review your own draft against `.cursor/skills/hub-review-content/SKILL.md` before you stop.
 
 The tree is public. Refuse requests to store secrets or private work notes.

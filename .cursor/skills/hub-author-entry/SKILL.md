@@ -10,7 +10,8 @@ description: Creates or edits a learning-hub entry under content/ (note, term, d
 - Path is kebab-case: `content/<topic>/<folder>/<name>.md`.
 - The entry id is that path without `content/` and without `.md`.
 - Put the file inside a topic folder. Never at `content/` root.
-- One idea per file. A term defines one word. A note argues one point. A diagram explains one picture. A resource file is a curated list, not a second note.
+- One learning subject per file. A term defines one word. A comparison (A vs B vs C) is one note. A resource file is a curated list, not a second note.
+- Mermaid that illustrates the subject stays in that note. Add a `type: diagram` file only when the user explicitly asks for a standalone diagram.
 
 ## Frontmatter
 
@@ -32,18 +33,21 @@ references:
 ---
 ```
 
-Optional `_meta.yml` beside the files: `title`, `description`, `order`.
+Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-level topic can also set `icon` to `Shield` or `Smartphone`.
 
 ## Body
 
 - Link with `[[id]]`, `[[unique-file-name]]`, or `[[id|visible text]]`.
 - A name that matches two files is an error. Use the full id.
 - Do not put wiki-links inside code spans.
-- Diagrams use one `mermaid` fence. Add one sentence that says how to read it.
+- Write enough to learn the mechanism: what the code does, what you see in the product, and where it still matters. One concrete example per section. Delete a repeated introduction, not the example that makes the point.
+- Use `##` for the main parts and `###` for the pieces inside them. A section longer than a short paragraph gets a heading before it is published. When organizing an existing note, insert the headings and keep the sentences.
+- When the subject has a message, config, or API, include a fenced snippet and one sentence that names what it is. React Native samples are `ts` or `tsx`. Say when an example is the shape of the design rather than a captured payload.
+- Diagrams use a `mermaid` fence inside the section they explain. Add one sentence that says how to read it.
+- The closing fence is alone on its line. The next sentence starts on the following line. `bun run validate` does not catch a fence that stays open.
 - Images sit next to the Markdown file and use a relative path.
-- Keep the body short enough to reread. Cut the second example if the first one made the point.
 - Put source URLs in `references`. Do not repeat that list in the body.
 
 ## Finish
 
-Run `bun run validate`. Fix every line it prints. Then apply `hub-review-content`.
+Run `bun run validate`. Fix every line it prints. Then read back every fence: a heading or `[[link]]` that still sits inside a fence is a failed note. Then apply `hub-review-content`.
