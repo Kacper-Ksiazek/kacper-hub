@@ -1,7 +1,10 @@
 ---
 import FolderTree from './FolderTree.astro';
+import Icon from './Icon.astro';
 import SearchDialog from './SearchDialog';
+import TypeIcon from './TypeIcon.astro';
 import type { Hub } from '../lib/content/hub';
+import type { EntryType } from '../lib/content/constants';
 
 interface Props {
   hub: Hub;
@@ -9,56 +12,213 @@ interface Props {
 }
 
 const { hub, current } = Astro.props;
-const filters = [
-  ['all', 'All'],
-  ['note', 'Notes'],
-  ['term', 'Terms'],
-  ['diagram', 'Diagrams'],
-  ['resource', 'Links'],
-] as const;
+const filters: { value: 'all' | EntryType; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'note', label: 'Notes' },
+  { value: 'term', label: 'Terms' },
+  { value: 'diagram', label: 'Diagrams' },
+  { value: 'resource', label: 'Links' },
+];
 ---
 
 <aside class="sidebar" id="sidebar">
-  <a class="brand" href="/">
-    <img class="brand-mark" src="/logo.png" alt="" width="36" height="36" />
-    <span class="brand-name">
-      <span class="brand-word">Kacper</span>
-      <span class="brand-hub">Hub</span>
-    </span>
-  </a>
+  <div class="sidebar-head">
+    <a class="brand" href="/">
+      <img class="brand-mark" src="/logo.png" alt="" width="52" height="52" />
+      <span class="brand-name">
+        <span class="brand-word">Kacper</span>
+        <span class="brand-hub">Hub</span>
+      </span>
+    </a>
+    <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Toggle color theme">
+      <span class="when-light"><Icon name="Moon" size={18} /></span>
+      <span class="when-dark"><Icon name="Sun" size={18} /></span>
+    </button>
+  </div>
   <SearchDialog client:load />
-  <div class="filters" role="group" aria-label="Filter by type">
-    {filters.map(([value, label]) => (
-      <button type="button" data-filter={value} aria-pressed={value === 'all' ? 'true' : 'false'}>
-        {label}
-      </button>
-    ))}
+  <div class="type-filter">
+    <button
+      class="type-filter-trigger"
+      type="button"
+      popovertarget="type-filter-menu"
+      aria-haspopup="listbox"
+    >
+      <span class="type-filter-value">All</span>
+      <Icon name="ChevronDown" size={16} />
+    </button>
+    <div id="type-filter-menu" class="type-filter-menu" popover role="listbox" aria-multiselectable="true" aria-label="Filter by type">
+      {filters.map((filter) => (
+        <button type="button" role="option" data-filter={filter.value} aria-selected="true">
+          {filter.value === 'all' ? <Icon name="LayoutGrid" size={16} /> : <TypeIcon type={filter.value} size={16} />}
+          <span>{filter.label}</span>
+          <Icon name="Check" size={16} class="type-filter-check" />
+        </button>
+      ))}
+    </div>
   </div>
   <nav class="tree" aria-label="Content">
     {hub.root.folders.map((folder) => (
       <FolderTree folder={folder} hub={hub} current={current} />
     ))}
   </nav>
+  <div class="sidebar-resize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0"></div>
 </aside>
+<script is:inline>
+  try {
+    const saved = JSON.parse(localStorage.getItem('tree-open') || 'null');
+    if (!Array.isArray(saved)) throw new Error('empty');
+    const open = new Set(saved);
+    for (const node of document.querySelectorAll('[data-folder]')) {
+      const on = open.has(node.dataset.folder);
+      node.classList.toggle('is-open', on);
+      const toggle = node.querySelector(':scope > .tree-row > .tree-toggle');
+      if (toggle) toggle.setAttribute('aria-expanded', String(on));
+    }
+  } catch {}
+</script>
 
 <script>
-  const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
-  const apply = (type: string) => {
-    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.filter === type));
+  const types = ['note', 'term', 'diagram', 'resource'];
+  const labels: Record<string, string> = {
+    note: 'Notes',
+    term: 'Terms',
+    diagram: 'Diagrams',
+    resource: 'Links',
+  };
+  const selected = new Set(types);
+  const options = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+  const summary = document.querySelector('.type-filter-value');
+  const applyFilters = () => {
+    const allOn = types.every((type) => selected.has(type));
+    for (const option of options) {
+      const value = option.dataset.filter ?? '';
+      option.setAttribute('aria-selected', String(value === 'all' ? allOn : selected.has(value)));
+    }
+    if (summary) {
+      summary.textContent =
+        allOn ? 'All' : selected.size === 0 ? 'None' : types.filter((type) => selected.has(type)).map((type) => labels[type]).join(', ');
+    }
     for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-entry-type]')) {
-      link.hidden = type !== 'all' && link.dataset.entryType !== type;
+      link.hidden = !selected.has(link.dataset.entryType ?? '');
     }
     for (const folder of [...document.querySelectorAll<HTMLElement>('[data-folder]')].reverse()) {
-      const entries = [...folder.querySelectorAll<HTMLElement>(':scope > [data-entry-type]')].some(
+      const entries = [...folder.querySelectorAll<HTMLElement>(':scope > .tree-children > [data-entry-type]')].some(
         (link) => !link.hidden,
       );
-      const nested = [...folder.querySelectorAll<HTMLElement>(':scope > [data-folder]')].some(
+      const nested = [...folder.querySelectorAll<HTMLElement>(':scope > .tree-children > [data-folder]')].some(
         (child) => !child.hidden,
       );
       folder.hidden = !entries && !nested;
     }
   };
-  for (const button of buttons) {
-    button.addEventListener('click', () => apply(button.dataset.filter ?? 'all'));
+  for (const option of options) {
+    option.addEventListener('click', () => {
+      const value = option.dataset.filter ?? '';
+      if (value === 'all') {
+        for (const type of types) selected.add(type);
+      } else if (selected.has(value)) selected.delete(value);
+      else selected.add(value);
+      applyFilters();
+    });
   }
+
+  const treeKey = 'tree-open';
+  const persistTree = () => {
+    const open = [...document.querySelectorAll<HTMLElement>('[data-folder].is-open')].map(
+      (node) => node.dataset.folder ?? '',
+    );
+    localStorage.setItem(treeKey, JSON.stringify(open.filter(Boolean)));
+  };
+  const setOpen = (node: HTMLElement, open: boolean) => {
+    node.classList.toggle('is-open', open);
+    const toggle = node.querySelector<HTMLButtonElement>(':scope > .tree-row > .tree-toggle');
+    const title = node.querySelector(':scope > .tree-row > a span')?.textContent ?? 'folder';
+    toggle?.setAttribute('aria-expanded', String(open));
+    toggle?.setAttribute('aria-label', `${open ? 'Collapse' : 'Expand'} ${title}`);
+    persistTree();
+  };
+  const currentLink = document.querySelector('[aria-current="page"]');
+  let ancestor = currentLink?.closest<HTMLElement>('[data-folder]');
+  while (ancestor) {
+    if (!ancestor.classList.contains('is-open')) ancestor.classList.add('is-open');
+    const toggle = ancestor.querySelector<HTMLButtonElement>(':scope > .tree-row > .tree-toggle');
+    toggle?.setAttribute('aria-expanded', 'true');
+    ancestor = ancestor.parentElement?.closest<HTMLElement>('[data-folder]') ?? null;
+  }
+  persistTree();
+
+  const setBranch = (node: HTMLElement, open: boolean) => {
+    setOpen(node, open);
+    for (const nested of node.querySelectorAll<HTMLElement>('[data-folder]')) setOpen(nested, open);
+  };
+
+  const placeMenu = (panel: HTMLElement) => {
+    const button = document.querySelector<HTMLElement>(`[popovertarget="${panel.id}"]`);
+    if (!button) return;
+    const rect = button.getBoundingClientRect();
+    panel.style.top = `${rect.bottom + 4}px`;
+    if (panel.classList.contains('type-filter-menu')) {
+      panel.style.left = `${rect.left}px`;
+      panel.style.width = `${rect.width}px`;
+      return;
+    }
+    const width = panel.offsetWidth;
+    const left = Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8);
+    panel.style.left = `${left}px`;
+  };
+
+  for (const panel of document.querySelectorAll<HTMLElement>('.tree-menu, .type-filter-menu')) {
+    panel.addEventListener('toggle', () => {
+      if (panel.matches(':popover-open')) placeMenu(panel);
+    });
+  }
+
+  const clampWidth = (value: number) => Math.min(560, Math.max(280, Math.round(value)));
+  const setSidebarWidth = (value: number) => {
+    const width = clampWidth(value);
+    document.documentElement.style.setProperty('--sidebar-width', `${width}px`);
+    return width;
+  };
+  const resizeHandle = document.querySelector<HTMLElement>('.sidebar-resize');
+  resizeHandle?.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    resizeHandle.classList.add('is-dragging');
+    resizeHandle.setPointerCapture(event.pointerId);
+    const move = (moveEvent: PointerEvent) => setSidebarWidth(moveEvent.clientX);
+    const stop = (upEvent: PointerEvent) => {
+      resizeHandle.classList.remove('is-dragging');
+      localStorage.setItem('sidebar-width', String(setSidebarWidth(upEvent.clientX)));
+      resizeHandle.removeEventListener('pointermove', move);
+      resizeHandle.removeEventListener('pointerup', stop);
+    };
+    resizeHandle.addEventListener('pointermove', move);
+    resizeHandle.addEventListener('pointerup', stop);
+  });
+  resizeHandle?.addEventListener('keydown', (event) => {
+    const current =
+      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width')) || 360;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const next = setSidebarWidth(current + (event.key === 'ArrowRight' ? 16 : -16));
+    localStorage.setItem('sidebar-width', String(next));
+  });
+
+  document.querySelector('.tree')?.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const branch = target.closest<HTMLButtonElement>('[data-branch]');
+    if (branch) {
+      const node = branch.closest<HTMLElement>('[data-folder]');
+      if (!node) return;
+      setBranch(node, branch.dataset.branch === 'expand');
+      branch.closest<HTMLElement>('.tree-menu')?.hidePopover();
+      return;
+    }
+    const toggle = target.closest<HTMLButtonElement>('.tree-toggle');
+    const node = toggle?.closest<HTMLElement>('[data-folder]');
+    if (!toggle || !node) return;
+    setOpen(node, !node.classList.contains('is-open'));
+  });
 </script>

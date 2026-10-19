@@ -53,7 +53,14 @@ export function wikiLinks({ contentDir, strict }: WikiLinkOptions): MdastPluginE
             type: 'link',
             url: pageUrl(resolution.entry.id),
             children: [{ type: 'text', value: label?.trim() || resolution.entry.title }],
-            data: { hProperties: { className: ['wiki-link'], 'data-entry-type': resolution.entry.type } },
+            data: {
+              hProperties: {
+                className: ['wiki-link'],
+                'data-entry-type': resolution.entry.type,
+                'data-title': resolution.entry.title,
+                'data-description': resolution.entry.description ?? '',
+              },
+            },
           });
         }
         if (cursor === 0) return;

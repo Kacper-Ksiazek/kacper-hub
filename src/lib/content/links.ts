@@ -13,6 +13,7 @@ export interface LinkableEntry {
   id: string;
   title: string;
   type: EntryType;
+  description?: string;
 }
 
 export type Resolution =

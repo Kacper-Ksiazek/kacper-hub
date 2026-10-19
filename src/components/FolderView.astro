@@ -1,10 +1,12 @@
 ---
-import EntryCard from './EntryCard.astro';
 import Icon from './Icon.astro';
+import TypeIcon from './TypeIcon.astro';
 import HubLayout from '../layouts/HubLayout.astro';
+import { ENTRY_TYPE_LABELS, ENTRY_TYPES } from '../lib/content/constants';
+import { relativeDay } from '../lib/content/dates';
 import type { Hub } from '../lib/content/hub';
 import { pageUrl, titleFromSegment, ancestorPaths } from '../lib/content/paths';
-import type { FolderNode } from '../lib/content/tree';
+import { countEntries, type FolderNode } from '../lib/content/tree';
 
 interface Props {
   hub: Hub;
@@ -12,6 +14,26 @@ interface Props {
 }
 
 const { hub, folder } = Astro.props;
+const entries = folder.entries.flatMap((id) => {
+  const entry = hub.byId.get(id);
+  return entry ? [entry] : [];
+});
+const latestUpdated = (node: FolderNode): string => {
+  const dates = [
+    ...node.entries.flatMap((id) => {
+      const updated = hub.byId.get(id)?.summary.updated;
+      return updated ? [updated] : [];
+    }),
+    ...node.folders.map((child) => latestUpdated(child)),
+  ];
+  return dates.sort().at(-1) ?? '';
+};
+const hasLists = folder.folders.length > 0 || entries.length > 0;
+const groups = ENTRY_TYPES.map((type) => ({
+  type,
+  label: ENTRY_TYPE_LABELS[type],
+  entries: entries.filter((entry) => entry.data.type === type),
+})).filter((group) => group.entries.length > 0);
 const crumbs = ancestorPaths(folder.path).map((path) => ({
   href: pageUrl(path),
   label: hub.folders.get(path)?.title ?? titleFromSegment(path),
@@ -19,31 +41,140 @@ const crumbs = ancestorPaths(folder.path).map((path) => ({
 ---
 
 <HubLayout hub={hub} title={folder.title} description={folder.description} current={folder.path}>
+  <div class="entry">
   <nav class="crumbs" aria-label="Breadcrumb">
-    <a href="/">Home</a>
+    <a href="/"><Icon name="Home" size={15} /> Home</a>
     {crumbs.map((crumb) => (
       <>
         <Icon name="ChevronRight" size={14} class="crumb-sep" />
-        <a href={crumb.href}>{crumb.label}</a>
+        <a href={crumb.href}><Icon name="Folder" size={15} /> {crumb.label}</a>
       </>
     ))}
     <Icon name="ChevronRight" size={14} class="crumb-sep" />
-    <span class="crumb-current">{folder.title}</span>
+    <span class="crumb-current"><Icon name="Folder" size={15} /> {folder.title}</span>
   </nav>
-  <h1>{folder.title}</h1>
+  <header class="entry-head">
+    <div class="entry-title">
+      <span class="entry-mark">
+        <Icon name={folder.icon ?? 'Folder'} size={26} />
+      </span>
+      <h1>{folder.title}</h1>
+    </div>
+  </header>
   {folder.description && <p class="lede">{folder.description}</p>}
-  {folder.folders.map((child) => (
-    <section class="folder-block">
-      <h2>
-        <a href={pageUrl(child.path)}>{child.title}</a>
-      </h2>
-      {child.description && <p>{child.description}</p>}
+  <div class="lede-rule"></div>
+  {hasLists && (
+    <div class="list-tools">
+      <label class="list-search">
+        <Icon name="Search" size={16} />
+        <input type="search" placeholder="Search" aria-label="Search this folder" />
+      </label>
+      <label class="list-sort">
+        <select aria-label="Sort this folder">
+          <option value="title">Title</option>
+          <option value="title-desc">Title, Z–A</option>
+          <option value="updated">Recently updated</option>
+          <option value="updated-asc">Oldest</option>
+        </select>
+        <Icon name="ChevronDown" size={16} />
+      </label>
+    </div>
+  )}
+  {folder.folders.length > 0 && (
+    <ul class="entry-list">
+      {folder.folders.map((child) => {
+        const updated = latestUpdated(child);
+        const files = countEntries(child);
+        return (
+          <li data-title={child.title} data-description={child.description ?? ''} data-updated={updated}>
+            <a class="link-row" href={pageUrl(child.path)}>
+              <span class="link-mark"><Icon name="Folder" size={18} /></span>
+              <span class="link-copy">
+                <span class="entry-list-heading">
+                  <span class="link-title">{child.title}</span>
+                  <span class="entry-list-count">{files} {files === 1 ? 'file' : 'files'}</span>
+                </span>
+                {child.description && <span class="entry-list-desc">{child.description}</span>}
+              </span>
+              {updated && (
+                <span class="entry-list-date">
+                  <Icon name="Clock" size={14} />
+                  <time datetime={updated} title={updated}>{relativeDay(updated)}</time>
+                </span>
+              )}
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  )}
+  {groups.map((group) => (
+    <section class="entry-group">
+      {groups.length > 1 && <h2>{group.label}s</h2>}
+      <ul class="entry-list">
+        {group.entries.map((entry) => (
+          <li data-title={entry.data.title} data-description={entry.data.description} data-updated={entry.summary.updated}>
+            <a class="link-row" href={pageUrl(entry.id)}>
+              <span class="link-mark"><TypeIcon type={entry.data.type} size={18} /></span>
+              <span class="link-copy">
+                <span class="link-title">{entry.data.title}</span>
+                <span class="entry-list-desc">{entry.data.description}</span>
+              </span>
+              <span class="entry-list-date">
+                <Icon name="Clock" size={14} />
+                <time datetime={entry.summary.updated} title={entry.summary.updated}>
+                  {relativeDay(entry.summary.updated)}
+                </time>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
     </section>
   ))}
-  <div class="cards">
-    {folder.entries.map((id) => {
-      const entry = hub.byId.get(id);
-      return entry && <EntryCard entry={entry} />;
-    })}
+  {hasLists && <p class="list-empty" hidden>No matches.</p>}
+  <script>
+    import { relativeDay } from '../lib/content/dates';
+
+    for (const node of document.querySelectorAll<HTMLTimeElement>('.entry-list time')) {
+      if (node.dateTime) node.textContent = relativeDay(node.dateTime);
+    }
+
+    const input = document.querySelector<HTMLInputElement>('.list-search input');
+    const sort = document.querySelector<HTMLSelectElement>('.list-sort select');
+    const empty = document.querySelector<HTMLElement>('.list-empty');
+    if (input && sort) {
+      const apply = () => {
+        const query = input.value.trim().toLowerCase();
+        let visible = 0;
+        for (const list of document.querySelectorAll<HTMLElement>('.entry-list')) {
+          const items = [...list.querySelectorAll<HTMLElement>(':scope > li')];
+          const mode = sort.value;
+          items.sort((a, b) => {
+            if (mode === 'updated' || mode === 'updated-asc') {
+              const diff = (a.dataset.updated ?? '').localeCompare(b.dataset.updated ?? '');
+              return mode === 'updated' ? -diff : diff;
+            }
+            const diff = (a.dataset.title ?? '').localeCompare(b.dataset.title ?? '', undefined, { sensitivity: 'base' });
+            return mode === 'title-desc' ? -diff : diff;
+          });
+          for (const item of items) {
+            const haystack = `${item.dataset.title ?? ''} ${item.dataset.description ?? ''}`.toLowerCase();
+            const show = query.length === 0 || haystack.includes(query);
+            item.hidden = !show;
+            if (show) visible += 1;
+            list.append(item);
+          }
+          const group = list.closest<HTMLElement>('.entry-group');
+          const shown = items.some((item) => !item.hidden);
+          if (group) group.hidden = !shown;
+          else list.hidden = !shown;
+        }
+        if (empty) empty.hidden = visible > 0;
+      };
+      input.addEventListener('input', apply);
+      sort.addEventListener('change', apply);
+    }
+  </script>
   </div>
 </HubLayout>

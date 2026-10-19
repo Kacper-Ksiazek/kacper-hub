@@ -11,9 +11,11 @@ interface Props {
 const { entry } = Astro.props;
 ---
 
-<a class="card" href={pageUrl(entry.id)} data-pagefind-ignore>
-  <span class="badge">
-    <TypeIcon type={entry.data.type} />
+<a class="card" href={pageUrl(entry.id)} data-type={entry.data.type} data-pagefind-ignore>
+  <span class="card-kicker">
+    <span class="card-mark">
+      <TypeIcon type={entry.data.type} size={16} />
+    </span>
     {ENTRY_TYPE_LABELS[entry.data.type]}
   </span>
   <h2>{entry.data.title}</h2>

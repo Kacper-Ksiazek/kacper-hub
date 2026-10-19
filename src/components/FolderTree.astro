@@ -13,29 +13,68 @@ interface Props {
 
 const { folder, hub, current } = Astro.props;
 const open = current === folder.path || current.startsWith(`${folder.path}/`);
+const menuId = `folder-menu-${folder.path.replaceAll('/', '-')}`;
 ---
 
-<details open={open} data-folder={folder.path}>
-  <summary>
-    <Icon name="ChevronRight" size={14} class="chevron" />
-    <Icon name="Folder" size={14} />
-    <a href={pageUrl(folder.path)}>{folder.title}</a>
-  </summary>
-  {folder.folders.map((child) => (
-    <Astro.self folder={child} hub={hub} current={current} />
-  ))}
-  {folder.entries.map((id) => {
-    const entry = hub.byId.get(id);
-    if (!entry) return null;
-    return (
-      <a
-        href={pageUrl(id)}
-        aria-current={current === id ? 'page' : undefined}
-        data-entry-type={entry.data.type}
-      >
-        <TypeIcon type={entry.data.type} />
-        {entry.data.title}
-      </a>
-    );
-  })}
-</details>
+<div class:list={['tree-node', { 'is-open': open }]} data-folder={folder.path}>
+  <div class="tree-row">
+    <button
+      class="tree-toggle"
+      type="button"
+      aria-expanded={open ? 'true' : 'false'}
+      aria-label={`${open ? 'Collapse' : 'Expand'} ${folder.title}`}
+    >
+      <Icon name="ChevronRight" size={16} class="chevron" />
+    </button>
+    <a
+      href={pageUrl(folder.path)}
+      aria-current={current === folder.path ? 'page' : undefined}
+      data-topic={folder.icon ? '' : undefined}
+    >
+      <Icon name={folder.icon ?? 'Folder'} size={16} />
+      <span>{folder.title}</span>
+    </a>
+    <button
+      class="tree-more"
+      type="button"
+      popovertarget={menuId}
+      aria-haspopup="menu"
+      aria-label={`Actions for ${folder.title}`}
+    >
+      <Icon name="Ellipsis" size={16} />
+    </button>
+  </div>
+  <div id={menuId} class="tree-menu" popover role="menu">
+    <button type="button" role="menuitem" data-branch="expand">
+      <Icon name="ChevronsUpDown" size={16} />
+      Expand all
+    </button>
+    <button type="button" role="menuitem" data-branch="collapse">
+      <Icon name="ChevronsDownUp" size={16} />
+      Collapse all
+    </button>
+  </div>
+  <div class="tree-children">
+    {
+      folder.folders.map((child) => (
+        <Astro.self folder={child} hub={hub} current={current} />
+      ))
+    }
+    {
+      folder.entries.map((id) => {
+        const entry = hub.byId.get(id);
+        if (!entry) return null;
+        return (
+          <a
+            href={pageUrl(id)}
+            aria-current={current === id ? 'page' : undefined}
+            data-entry-type={entry.data.type}
+          >
+            <TypeIcon type={entry.data.type} size={16} />
+            <span>{entry.data.title}</span>
+          </a>
+        );
+      })
+    }
+  </div>
+</div>

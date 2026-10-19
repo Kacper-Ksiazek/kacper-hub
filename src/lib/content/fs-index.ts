@@ -34,6 +34,11 @@ export function readLinkIndex(contentDir: string): LinkableEntry[] {
     const { data } = splitFrontmatter(readFileSync(absolutePath, 'utf8'));
     const id = idFromFile(file);
     const type = ENTRY_TYPES.includes(data.type as EntryType) ? (data.type as EntryType) : 'note';
-    return { id, title: typeof data.title === 'string' ? data.title : id, type };
+    return {
+      id,
+      title: typeof data.title === 'string' ? data.title : id,
+      type,
+      description: typeof data.description === 'string' ? data.description : undefined,
+    };
   });
 }
