@@ -4,7 +4,7 @@
 
 A static place for learning notes, glossary terms, diagrams, and links. Folders in `content/` become the sidebar. Push to `main` and Vercel publishes the site.
 
-The first topic is cybersecurity, on purpose. React Native notes are added later, by hand, while learning them.
+Topics so far are cybersecurity and React Native. Notes are added by hand while learning them.
 
 ## Run
 
