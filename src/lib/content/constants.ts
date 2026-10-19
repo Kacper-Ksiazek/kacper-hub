@@ -33,6 +33,10 @@ export const STATUS_LABELS: Record<Status, string> = {
   mastered: 'Mastered',
 };
 
+/** Top-level topic icons. Nested folders stay generic folders. */
+export const TOPIC_ICONS = ['Shield', 'Smartphone'] as const;
+export type TopicIcon = (typeof TOPIC_ICONS)[number];
+
 /** Top-level URL segments owned by the app; content folders must not use them. */
 export const RESERVED_TOP_LEVEL = [
   'api',

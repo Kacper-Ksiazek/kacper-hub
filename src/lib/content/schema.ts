@@ -1,5 +1,5 @@
 import { z } from 'astro/zod';
-import { ENTRY_TYPES, KEBAB_CASE, REFERENCE_KINDS, STATUSES } from './constants';
+import { ENTRY_TYPES, KEBAB_CASE, REFERENCE_KINDS, STATUSES, TOPIC_ICONS } from './constants';
 
 export const referenceSchema = z.object({
   title: z.string().min(1),
@@ -34,6 +34,7 @@ export const folderMetaSchema = z.object({
   title: z.string().min(1).max(60),
   description: z.string().max(200).optional(),
   order: z.number().int().optional(),
+  icon: z.enum(TOPIC_ICONS).optional(),
 });
 
 export type EntryData = z.output<typeof entrySchema>;

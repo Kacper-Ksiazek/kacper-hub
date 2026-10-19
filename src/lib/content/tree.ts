@@ -1,4 +1,4 @@
-import { KEBAB_CASE, RESERVED_TOP_LEVEL, type EntryType } from './constants';
+import { KEBAB_CASE, RESERVED_TOP_LEVEL, type EntryType, type TopicIcon } from './constants';
 import { ancestorPaths, basename, parentPath, titleFromSegment } from './paths';
 
 export interface TreeEntryInput {
@@ -13,12 +13,14 @@ export interface FolderMetaInput {
   title: string;
   description?: string;
   order?: number;
+  icon?: TopicIcon;
 }
 
 export interface FolderNode {
   path: string;
   title: string;
   description?: string;
+  icon?: TopicIcon;
   order: number;
   folders: FolderNode[];
   /** Entry ids, sorted for display. */
@@ -54,6 +56,7 @@ export function buildTree(entries: readonly TreeEntryInput[], metas: readonly Fo
       path,
       title: meta?.title ?? titleFromSegment(basename(path)),
       description: meta?.description,
+      icon: meta?.icon && !path.includes('/') ? meta.icon : undefined,
       order: meta?.order ?? UNORDERED,
       folders: [],
       entries: [],
@@ -83,6 +86,10 @@ export function buildTree(entries: readonly TreeEntryInput[], metas: readonly Fo
   for (const meta of metas) {
     if (!folders.has(meta.path)) {
       errors.push(`${meta.path || '<root>'}/_meta.yml: folder has no entries`);
+      continue;
+    }
+    if (meta.icon && meta.path.includes('/')) {
+      errors.push(`${meta.path}/_meta.yml: icon is only allowed on a top-level topic`);
     }
   }
 

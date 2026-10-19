@@ -47,6 +47,7 @@ function toFolderJson(folder: FolderNode): FolderNodeJson {
     path: folder.path,
     title: folder.title,
     description: folder.description,
+    icon: folder.icon,
     order: folder.order,
     folders: folder.folders.map(toFolderJson),
     entries: folder.entries,

@@ -17,6 +17,7 @@ describe('buildTree', () => {
 
     expect(errors).toEqual([]);
     expect(root.folders.map((folder) => folder.path)).toEqual(['crypto', 'web']);
+    expect(root.folders[0]?.icon).toBeUndefined();
     expect(root.folders[1]!.entries).toEqual(['web/beta', 'web/zeta', 'web/alpha']);
     expect(countEntries(root)).toBe(4);
   });
@@ -38,6 +39,19 @@ describe('buildTree', () => {
       'web/xss: an entry and a folder share the same URL',
       'api: top-level folder name is reserved by the app',
     ]);
+  });
+
+  test('keeps a topic icon on a top-level folder and rejects one on a nested folder', () => {
+    const { root, errors } = buildTree(
+      [note('security/web/xss', 'XSS'), note('mobile/bridge', 'Bridge')],
+      [
+        { path: 'security', title: 'Security', icon: 'Shield' },
+        { path: 'security/web', title: 'Web', icon: 'Smartphone' },
+      ],
+    );
+
+    expect(root.folders.find((folder) => folder.path === 'security')?.icon).toBe('Shield');
+    expect(errors).toContain('security/web/_meta.yml: icon is only allowed on a top-level topic');
   });
 
   test('rejects path segments that are not kebab-case', () => {

@@ -5,6 +5,7 @@ export interface FolderNodeJson {
   path: string;
   title: string;
   description?: string;
+  icon?: string;
   order: number;
   folders: FolderNodeJson[];
   entries: string[];
