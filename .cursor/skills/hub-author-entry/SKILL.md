@@ -7,8 +7,8 @@ description: Creates or edits a learning-hub entry under content/ (note, term, d
 
 ## Decide the file
 
-- Path is kebab-case: `content/<topic>/<folder>/<name>.md`.
-- The entry id is that path without `content/` and without `.md`.
+- Path is kebab-case: `content/<topic>/<folder>/<name>.md`, or `.mdx` when the body uses a content block.
+- The entry id is that path without `content/` and without `.md` or `.mdx`.
 - Put the file inside a topic folder. Never at `content/` root.
 - One learning subject per file. A term defines one word. A comparison (A vs B vs C) is one note. A resource file is a curated list, not a second note.
 - Mermaid that illustrates the subject stays in that note. Add a `type: diagram` file only when the user explicitly asks for a standalone diagram.
@@ -33,7 +33,7 @@ references:
 ---
 ```
 
-Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-level topic can also set `icon` to `Shield` or `Smartphone`.
+Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-level topic can also set `icon` to `Shield`, `Smartphone`, or `BookOpen`.
 
 ## Body
 
@@ -47,6 +47,49 @@ Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-le
 - The closing fence is alone on its line. The next sentence starts on the following line. `bun run validate` does not catch a fence that stays open.
 - Images sit next to the Markdown file and use a relative path.
 - Put source URLs in `references`. Do not repeat that list in the body.
+
+## Blocks
+
+Use a block only when the structure is the point. A sentence, a table, a code fence, or a `mermaid` fence stays markdown. Do not import components. Do not set `class`, `style`, or `client:`. Wiki-links stay in the prose of the block, not in a code fence.
+
+`tone` on `Callout` is `see` or `warn`. `Compare` has two or three `Side` blocks. `Steps` and `Tabs` have at least two children. `Side`, `Step`, `Tab`, and `Reveal` each need `title`. The `Reveal` title is the question, and the body is the answer.
+
+```mdx
+<Callout tone="see" title="What you see">
+A save that never reaches the app is a stale watch.
+</Callout>
+
+<Compare>
+  <Side title="Save a component">
+  Metro rebuilds the bundle.
+  </Side>
+  <Side title="Change a native library">
+  CocoaPods installs it, then Xcode builds a new binary.
+  </Side>
+</Compare>
+
+<Steps>
+  <Step title="Watchman reports the path">
+  It answers which files changed.
+  </Step>
+  <Step title="Metro rebuilds the bundle">
+  Fast Refresh pushes the modules you saved.
+  </Step>
+</Steps>
+
+<Tabs>
+  <Tab title="React Native">
+  Extend `@react-native/metro-config`.
+  </Tab>
+  <Tab title="Expo">
+  Extend `@expo/metro-config`.
+  </Tab>
+</Tabs>
+
+<Reveal title="Which tool installs a native iOS library?">
+CocoaPods. Saving a component does not.
+</Reveal>
+```
 
 ## Finish
 

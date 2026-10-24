@@ -23,6 +23,7 @@ Check the files that changed under `content/`. Do not restyle the app while revi
 - `status` is honest: `draft` if unfinished, `learning` while it is active material, `mastered` only when the author says so.
 - No secrets, tokens, private URLs, or work-confidential detail. This repository is public.
 - Wiki-links resolve. Ambiguous short names use the full id.
+- A content block outside the catalog, an import, or `class` / `style` / `client:` in the body is a break. `bun run validate` reports it. A block wrapped around an ordinary paragraph is a break: use `Callout`, `Compare`, `Steps`, `Tabs`, or `Reveal` only when the structure is the point. The shapes are in the author skill.
 
 ## Verify
 

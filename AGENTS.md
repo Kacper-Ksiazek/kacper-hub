@@ -13,7 +13,7 @@ Use bun. Node 24 (`nvm use`) is required because Astro 7 refuses older Node.
 
 ## Content
 
-Read `.cursor/skills/hub-author-entry/SKILL.md` before adding or editing an entry. Read `.cursor/skills/hub-review-content/SKILL.md` before you call the entry done. Follow that skill's depth, heading, snippet, and fence rules. `bun run validate` does not catch a code fence that stays open.
+Read `.cursor/skills/hub-author-entry/SKILL.md` before adding or editing an entry. Read `.cursor/skills/hub-review-content/SKILL.md` before you call the entry done. Follow that skill's depth, heading, snippet, and fence rules. `bun run validate` does not catch a code fence that stays open. A note that uses a content block is `.mdx` and does not import components.
 
 Everything under `content/` is public. Do not write secrets, credentials, or private work material.
 
