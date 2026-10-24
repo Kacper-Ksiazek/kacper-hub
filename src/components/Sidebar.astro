@@ -31,8 +31,12 @@ const filters: { value: 'all' | EntryType; label: string }[] = [
       </span>
     </a>
     <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Toggle color theme">
-      <span class="when-light"><Icon name="Moon" size={18} /></span>
-      <span class="when-dark"><Icon name="Sun" size={18} /></span>
+      <span class="when-light">
+        <Icon name="Moon" size={18} />
+      </span>
+      <span class="when-dark">
+        <Icon name="Sun" size={18} />
+      </span>
     </button>
   </div>
   <SearchDialog client:load />
@@ -46,22 +50,43 @@ const filters: { value: 'all' | EntryType; label: string }[] = [
       <span class="type-filter-value">All</span>
       <Icon name="ChevronDown" size={16} />
     </button>
-    <div id="type-filter-menu" class="type-filter-menu" popover role="listbox" aria-multiselectable="true" aria-label="Filter by type">
+    <div
+      id="type-filter-menu"
+      class="type-filter-menu"
+      popover
+      role="listbox"
+      aria-multiselectable="true"
+      aria-label="Filter by type"
+    >
       {filters.map((filter) => (
         <button type="button" role="option" data-filter={filter.value} aria-selected="true">
-          {filter.value === 'all' ? <Icon name="LayoutGrid" size={16} /> : <TypeIcon type={filter.value} size={16} />}
+          {filter.value === 'all' ? (
+            <Icon name="LayoutGrid" size={16} />
+          ) : (
+            <TypeIcon type={filter.value} size={16} />
+          )}
           <span>{filter.label}</span>
           <Icon name="Check" size={16} class="type-filter-check" />
         </button>
       ))}
     </div>
   </div>
+  <a class="blocks-link" href="/blocks/" aria-current={current === 'blocks' ? 'page' : undefined}>
+    <Icon name="LayoutGrid" size={16} />
+    <span>Blocks</span>
+  </a>
   <nav class="tree" aria-label="Content">
     {hub.root.folders.map((folder) => (
       <FolderTree folder={folder} hub={hub} current={current} />
     ))}
   </nav>
-  <div class="sidebar-resize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0"></div>
+  <div
+    class="sidebar-resize"
+    role="separator"
+    aria-orientation="vertical"
+    aria-label="Resize sidebar"
+    tabindex="0"
+  ></div>
 </aside>
 <script is:inline>
   try {
@@ -95,19 +120,25 @@ const filters: { value: 'all' | EntryType; label: string }[] = [
       option.setAttribute('aria-selected', String(value === 'all' ? allOn : selected.has(value)));
     }
     if (summary) {
-      summary.textContent =
-        allOn ? 'All' : selected.size === 0 ? 'None' : types.filter((type) => selected.has(type)).map((type) => labels[type]).join(', ');
+      summary.textContent = allOn
+        ? 'All'
+        : selected.size === 0
+          ? 'None'
+          : types
+              .filter((type) => selected.has(type))
+              .map((type) => labels[type])
+              .join(', ');
     }
     for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-entry-type]')) {
       link.hidden = !selected.has(link.dataset.entryType ?? '');
     }
     for (const folder of [...document.querySelectorAll<HTMLElement>('[data-folder]')].reverse()) {
-      const entries = [...folder.querySelectorAll<HTMLElement>(':scope > .tree-children > [data-entry-type]')].some(
-        (link) => !link.hidden,
-      );
-      const nested = [...folder.querySelectorAll<HTMLElement>(':scope > .tree-children > [data-folder]')].some(
-        (child) => !child.hidden,
-      );
+      const entries = [
+        ...folder.querySelectorAll<HTMLElement>(':scope > .tree-children > [data-entry-type]'),
+      ].some((link) => !link.hidden);
+      const nested = [
+        ...folder.querySelectorAll<HTMLElement>(':scope > .tree-children > [data-folder]'),
+      ].some((child) => !child.hidden);
       folder.hidden = !entries && !nested;
     }
   };
@@ -197,7 +228,8 @@ const filters: { value: 'all' | EntryType; label: string }[] = [
   });
   resizeHandle?.addEventListener('keydown', (event) => {
     const current =
-      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width')) || 360;
+      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width')) ||
+      360;
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     const next = setSidebarWidth(current + (event.key === 'ArrowRight' ? 16 : -16));

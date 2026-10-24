@@ -1,0 +1,66 @@
+---
+title: Tabs
+type: note
+description: One fact in two or more shapes, switched from a tab bar.
+tags: [kacper-hub]
+status: learning
+order: 5
+created: 2026-10-24
+updated: 2026-10-24
+related: [content-blocks, steps]
+references:
+  - title: Metro
+    url: https://reactnative.dev/docs/metro
+    kind: docs
+  - title: Customizing Metro
+    url: https://docs.expo.dev/guides/customizing-metro/
+    kind: docs
+---
+
+## Komponent `Tabs` w `src/components/content/Tabs.astro`
+
+Tabs keep one fact and switch the shape. Arrow keys move across the bar. Use at least two tabs. The map of every block is [[content-blocks|Content blocks]].
+
+### Komponent `Tab` w `src/components/content/Tab.astro`
+
+Each `Tab` needs a `title`. The title is the shape the reader picks. The samples below are the shape of each package's config, not a file copied from an app. Both packages rebuild the bundle after a save. Neither installs a native library, which is the split in [[watchman-metro-cocoapods|Watchman, Metro, and CocoaPods]].
+
+<Tabs>
+<Tab title="React Native">
+Extend `@react-native/metro-config`.
+
+```ts
+import { getDefaultConfig } from '@react-native/metro-config';
+
+const config = getDefaultConfig(__dirname);
+```
+
+</Tab>
+<Tab title="Expo">
+Extend `@expo/metro-config`. Same job, different package.
+
+```ts
+import { getDefaultConfig } from '@expo/metro-config';
+
+const config = getDefaultConfig(__dirname);
+```
+
+</Tab>
+</Tabs>
+
+```mdx
+<Tabs>
+  <Tab title="React Native">
+  Extend `@react-native/metro-config`.
+  </Tab>
+  <Tab title="Expo">
+  Extend `@expo/metro-config`.
+  </Tab>
+</Tabs>
+```
+
+That fence is the shape of the tags. The note does not import `Tabs` or `Tab`.
+
+## When the shapes are a sequence
+
+An order the reader follows from first to last belongs in [[steps|Steps]].

@@ -1,0 +1,48 @@
+---
+title: Compare
+type: note
+description: Two or three titled tracks that answer one question side by side.
+tags: [kacper-hub]
+status: learning
+order: 3
+created: 2026-10-24
+updated: 2026-10-24
+related: [content-blocks, callout, steps]
+---
+
+## Komponent `Compare` w `src/components/content/Compare.astro`
+
+Compare puts tracks that answer one question side by side. Use two tracks or three. A fourth track is a table, not another column. The map of every block is [[content-blocks|Content blocks]].
+
+### Komponent `Side` w `src/components/content/Side.astro`
+
+Each `Side` needs a `title`. The title is the track. The body is what happens on that track. The examples use the two clocks from [[watchman-metro-cocoapods|Watchman, Metro, and CocoaPods]].
+
+<Compare>
+  <Side title="Save a component">
+  Metro rebuilds the bundle. The native binary stays loaded.
+  </Side>
+  <Side title="Change a native library">
+  CocoaPods installs it, then Xcode builds a new binary.
+  </Side>
+  <Side title="Change both">
+  Install the library and rebuild the app, then save the component. Fast Refresh only covers the save.
+  </Side>
+</Compare>
+
+```mdx
+<Compare>
+  <Side title="Save a component">
+  Metro rebuilds the bundle.
+  </Side>
+  <Side title="Change a native library">
+  CocoaPods installs it, then Xcode builds a new binary.
+  </Side>
+</Compare>
+```
+
+That fence is the shape of the tags. The note does not import `Compare` or `Side`.
+
+## When the difference is an order
+
+Tracks that must happen in sequence belong in [[steps|Steps]]. One consequence, with no second track, belongs in [[callout|Callout]].

@@ -1,0 +1,37 @@
+---
+title: Callout
+type: note
+description: One consequence, marked see or warn, with an optional title.
+tags: [kacper-hub]
+status: learning
+order: 2
+created: 2026-10-24
+updated: 2026-10-24
+related: [content-blocks, compare]
+---
+
+## Komponent `Callout` w `src/components/content/Callout.astro`
+
+A callout holds one thing the reader should not miss. `tone="see"` marks what you observe. `tone="warn"` marks a mix-up. Leave `tone` off and the kicker is still See. The title is optional. The map of every block is [[content-blocks|Content blocks]].
+
+The examples use the two clocks from [[watchman-metro-cocoapods|Watchman, Metro, and CocoaPods]].
+
+<Callout tone="see" title="What you see">
+A save that never reaches the app is a stale watch. The file changed on disk. The running screen did not.
+</Callout>
+
+<Callout tone="warn" title="Do not mix the clocks">
+Installing a native library does not rebuild the JavaScript bundle.
+</Callout>
+
+```mdx
+<Callout tone="see" title="What you see">
+A save that never reaches the app is a stale watch.
+</Callout>
+```
+
+That fence is the shape of the tag. The note does not import `Callout`.
+
+## When the fact is not one consequence
+
+Two or three tracks belong in [[compare|Compare]]. An order belongs in [[steps|Steps]].

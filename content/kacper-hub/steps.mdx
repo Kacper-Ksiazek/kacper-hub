@@ -1,0 +1,48 @@
+---
+title: Steps
+type: note
+description: A numbered sequence of at least two titled steps.
+tags: [kacper-hub]
+status: learning
+order: 4
+created: 2026-10-24
+updated: 2026-10-24
+related: [content-blocks, compare, tabs]
+---
+
+## Komponent `Steps` w `src/components/content/Steps.astro`
+
+Steps are a sequence. The number is the position. Use at least two steps. The map of every block is [[content-blocks|Content blocks]].
+
+### Komponent `Step` w `src/components/content/Step.astro`
+
+Each `Step` needs a `title`. The body says what that step does. The example is one save from [[watchman-metro-cocoapods|Watchman, Metro, and CocoaPods]], read top to bottom.
+
+<Steps>
+  <Step title="Watchman reports the path">
+  It answers which files changed. It does not parse JavaScript.
+  </Step>
+  <Step title="Metro rebuilds the bundle">
+  Fast Refresh pushes the modules you saved.
+  </Step>
+  <Step title="The app renders">
+  The phone is still running the previous native binary.
+  </Step>
+</Steps>
+
+```mdx
+<Steps>
+  <Step title="Watchman reports the path">
+  It answers which files changed.
+  </Step>
+  <Step title="Metro rebuilds the bundle">
+  Fast Refresh pushes the modules you saved.
+  </Step>
+</Steps>
+```
+
+That fence is the shape of the tags. The note does not import `Steps` or `Step`.
+
+## When the reader needs one shape, not the next
+
+Two shapes of the same fact belong in [[tabs|Tabs]]. Tracks that sit side by side, with no order, belong in [[compare|Compare]].
