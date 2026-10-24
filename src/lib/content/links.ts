@@ -24,9 +24,14 @@ export type Resolver = (target: string) => Resolution;
 const FENCED_CODE = /^(```|~~~)[^\n]*\n[\s\S]*?^\1[ \t]*$/gm;
 const INLINE_CODE = /`[^`\n]*`/g;
 
+/** Prose with fenced and inline code removed. A fence that stays open is kept. */
+export function stripCodeSpans(markdown: string): string {
+  return markdown.replace(FENCED_CODE, '').replace(INLINE_CODE, '');
+}
+
 /** Wiki-links in a markdown body, ignoring fenced and inline code. */
 export function extractWikiLinks(markdown: string): WikiLink[] {
-  const prose = markdown.replace(FENCED_CODE, '').replace(INLINE_CODE, '');
+  const prose = stripCodeSpans(markdown);
   return [...prose.matchAll(WIKI_LINK)].map((match) => ({
     target: match[1]!.trim(),
     label: match[2]?.trim(),

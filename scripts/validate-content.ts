@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { lintContentBlocks } from '../src/lib/content/blocks';
 import { entrySchema, folderMetaSchema } from '../src/lib/content/schema';
 import { listContentFiles } from '../src/lib/content/fs-index';
 import { splitFrontmatter } from '../src/lib/content/frontmatter';
@@ -26,6 +27,7 @@ for (const file of entries) {
     errors.push(`${file.file}: missing frontmatter`);
     continue;
   }
+  errors.push(...lintContentBlocks(file.file, body));
   const parsed = entrySchema.safeParse(data);
   if (!parsed.success) {
     for (const issue of parsed.error.issues)

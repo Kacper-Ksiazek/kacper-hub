@@ -1,0 +1,14 @@
+---
+interface Props {
+  title?: string;
+}
+
+const { title } = Astro.props;
+---
+
+<section class="side">
+  {title && <p class="side-title">{title}</p>}
+  <div class="side-body">
+    <slot />
+  </div>
+</section>

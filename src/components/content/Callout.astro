@@ -1,0 +1,17 @@
+---
+interface Props {
+  tone?: string;
+  title?: string;
+}
+
+const { tone = 'see', title } = Astro.props;
+const kind = tone === 'warn' ? 'warn' : 'see';
+---
+
+<aside class:list={['callout', `callout-${kind}`]}>
+  <p class="callout-kicker">{kind === 'warn' ? 'Watch' : 'See'}</p>
+  {title && <p class="callout-title">{title}</p>}
+  <div class="callout-body">
+    <slot />
+  </div>
+</aside>

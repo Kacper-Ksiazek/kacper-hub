@@ -1,0 +1,25 @@
+---
+interface Props {
+  title?: string;
+}
+
+const { title } = Astro.props;
+const tabId = `tab-${Math.random().toString(36).slice(2, 9)}`;
+const panelId = `panel-${Math.random().toString(36).slice(2, 9)}`;
+---
+
+<div class="tab">
+  <button
+    type="button"
+    class="tab-trigger"
+    id={tabId}
+    role="tab"
+    aria-selected="false"
+    aria-controls={panelId}
+  >
+    {title}
+  </button>
+  <div class="tab-panel" id={panelId} role="tabpanel" aria-labelledby={tabId}>
+    <slot />
+  </div>
+</div>

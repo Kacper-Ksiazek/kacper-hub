@@ -1,0 +1,48 @@
+<div class="tabs" data-tabs>
+  <div class="tabs-bar" role="tablist"></div>
+  <slot />
+  <script is:inline>
+    (() => {
+      const script = document.currentScript;
+      const root = script && script.parentElement;
+      if (!root || root.dataset.mounted === 'true') return;
+      root.dataset.mounted = 'true';
+      const bar = root.querySelector('.tabs-bar');
+      const tabs = [...root.querySelectorAll(':scope > .tab')];
+      if (!bar || tabs.length === 0) return;
+      const pairs = tabs.map((tab) => ({ tab, trigger: tab.querySelector('.tab-trigger') }));
+      for (const pair of pairs) {
+        if (pair.trigger) bar.append(pair.trigger);
+      }
+
+      const select = (current) => {
+        for (const pair of pairs) {
+          const on = pair.tab === current;
+          pair.tab.classList.toggle('is-selected', on);
+          if (pair.trigger) pair.trigger.setAttribute('aria-selected', String(on));
+        }
+        root.classList.add('is-ready');
+      };
+      select(pairs[0].tab);
+
+      root.addEventListener('click', (event) => {
+        const trigger = event.target instanceof Element ? event.target.closest('.tab-trigger') : null;
+        const pair = pairs.find((item) => item.trigger === trigger);
+        if (!pair) return;
+        select(pair.tab);
+      });
+
+      root.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+        const active = document.activeElement;
+        if (!(active instanceof HTMLButtonElement) || !root.contains(active)) return;
+        const index = pairs.findIndex((item) => item.trigger === active);
+        if (index < 0) return;
+        event.preventDefault();
+        const next = pairs[(index + (event.key === 'ArrowRight' ? 1 : pairs.length - 1)) % pairs.length];
+        select(next.tab);
+        next.trigger?.focus();
+      });
+    })();
+  </script>
+</div>

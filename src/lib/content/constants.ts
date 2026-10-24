@@ -34,7 +34,7 @@ export const STATUS_LABELS: Record<Status, string> = {
 };
 
 /** Top-level topic icons. Nested folders stay generic folders. */
-export const TOPIC_ICONS = ['Shield', 'Smartphone'] as const;
+export const TOPIC_ICONS = ['Shield', 'Smartphone', 'BookOpen'] as const;
 export type TopicIcon = (typeof TOPIC_ICONS)[number];
 
 /** Top-level URL segments owned by the app; content folders must not use them. */
@@ -46,6 +46,7 @@ export const RESERVED_TOP_LEVEL = [
   '_astro',
   'llms.txt',
   'llms-full.txt',
+  'blocks',
 ] as const;
 
 export const KEBAB_CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
