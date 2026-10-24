@@ -1,0 +1,66 @@
+:root {
+  --bg: var(--snow);
+  --bg-raised: var(--gray-50);
+  --bg-sunken: var(--gray-200);
+  --ink: var(--onyx);
+  --muted: var(--gray-muted);
+  --line: var(--blackberry-200);
+  --accent: #9f1239;
+  --accent-ink: #fff7f7;
+  --code-bg: var(--blackberry-50);
+  --warn: var(--blackberry);
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #1b1214;
+  --bg-raised: #26191c;
+  --bg-sunken: #140d0f;
+  --ink: var(--snow);
+  --muted: var(--gray-500);
+  --line: var(--blackberry-800);
+  --accent: #fb7185;
+  --accent-ink: #2a1016;
+  --code-bg: var(--blackberry-900);
+  --warn: var(--ink);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-raised: var(--bg-raised);
+  --color-sunken: var(--bg-sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-warn: var(--warn);
+  --color-snow: var(--snow);
+  --color-onyx: var(--onyx);
+  --color-gray-50: var(--gray-50);
+  --color-gray-100: var(--gray-100);
+  --color-gray-200: var(--gray-200);
+  --color-gray-300: var(--gray-300);
+  --color-gray-400: var(--gray-400);
+  --color-gray-500: var(--gray-500);
+  --color-gray-600: var(--gray-600);
+  --color-gray-700: var(--gray-700);
+  --color-gray-800: var(--gray-800);
+  --color-gray-900: var(--gray-900);
+  --color-gray-950: var(--gray-950);
+  --color-gray-muted: var(--gray-muted);
+  --color-blackberry: var(--blackberry);
+  --color-blackberry-50: var(--blackberry-50);
+  --color-blackberry-100: var(--blackberry-100);
+  --color-blackberry-200: var(--blackberry-200);
+  --color-blackberry-300: var(--blackberry-300);
+  --color-blackberry-400: var(--blackberry-400);
+  --color-blackberry-500: var(--blackberry-500);
+  --color-blackberry-600: var(--blackberry-600);
+  --color-blackberry-700: var(--blackberry-700);
+  --color-blackberry-800: var(--blackberry-800);
+  --color-blackberry-900: var(--blackberry-900);
+  --color-blackberry-950: var(--blackberry-950);
+  --font-sans: 'Geist Variable', sans-serif;
+}

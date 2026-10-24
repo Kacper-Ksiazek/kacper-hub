@@ -55,7 +55,9 @@ const { hub, title, description = SITE_DESCRIPTION, current = '' } = Astro.props
             <Icon name="Menu" size={18} />
           </button>
         </div>
-        <slot />
+        <div class="main-content">
+          <slot />
+        </div>
       </div>
     </div>
     <script>

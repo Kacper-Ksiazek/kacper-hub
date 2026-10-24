@@ -1,0 +1,29 @@
+/* Snow, Onyx, and Blackberry scales. Semantic tokens live in theme.css. */
+:root {
+  --snow: #fbf5f3;
+  --onyx: #0f0e0e;
+  --blackberry: #522b47;
+  --gray-50: #ffffff;
+  --gray-100: #fbf5f3;
+  --gray-200: #f0eae8;
+  --gray-300: #e5e0de;
+  --gray-400: #c5c0bf;
+  --gray-500: #9c9897;
+  --gray-600: #747271;
+  --gray-700: #393838;
+  --gray-800: #292828;
+  --gray-900: #1d1d1d;
+  --gray-950: #0f0e0e;
+  --gray-muted: #5c5856;
+  --blackberry-50: #ece9eb;
+  --blackberry-100: #e2dce0;
+  --blackberry-200: #d1c6cd;
+  --blackberry-300: #b6a4b0;
+  --blackberry-400: #8f7385;
+  --blackberry-500: #522b47;
+  --blackberry-600: #42253a;
+  --blackberry-700: #341f2e;
+  --blackberry-800: #281a24;
+  --blackberry-900: #1e151b;
+  --blackberry-950: #161214;
+}
