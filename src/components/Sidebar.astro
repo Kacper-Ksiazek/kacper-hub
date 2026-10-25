@@ -235,6 +235,7 @@ const filters: { value: 'all' | EntryType; label: string }[] = [
   });
 
   document.querySelector('.tree')?.addEventListener('click', (event) => {
+    if (!(event instanceof MouseEvent)) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
