@@ -72,10 +72,6 @@ const filters: { value: 'all' | EntryType; label: string }[] = [
       ))}
     </div>
   </div>
-  <a class="blocks-link" href="/blocks/" aria-current={current === 'blocks' ? 'page' : undefined}>
-    <Icon name="LayoutGrid" size={16} />
-    <span>Blocks</span>
-  </a>
   <nav class="tree" aria-label="Content">
     {hub.root.folders.map((folder) => (
       <FolderTree folder={folder} hub={hub} current={current} />

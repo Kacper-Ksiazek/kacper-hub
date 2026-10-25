@@ -47,7 +47,6 @@ export const RESERVED_TOP_LEVEL = [
   '_astro',
   'llms.txt',
   'llms-full.txt',
-  'blocks',
 ] as const;
 
 export const KEBAB_CASE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
