@@ -94,15 +94,15 @@ describe('mdx blocks', () => {
 
   test('resolves a block, a wiki-link inside it, and a mermaid fence', async () => {
     const { code } = await mdxToJs(
-      `<Callout tone="advice">See the [[bridge]].</Callout>\n\n\`\`\`mermaid\nflowchart LR\n  a --> b\n\`\`\`\n`,
+      `<Callout tone="advice">See [[compare]].</Callout>\n\n\`\`\`mermaid\nflowchart LR\n  a --> b\n\`\`\`\n`,
       {
         jsxImportSource: 'astro',
         mdastPlugins: plugins,
-        fileURL: pathToFileURL(`${contentDir}/react-native/fundamentals/bridge.md`),
+        fileURL: pathToFileURL(`${contentDir}/kacper-hub/callout.mdx`),
       },
     );
     expect(code).toContain('const { Callout } = _components;');
-    expect(code).toContain('href: "/react-native/fundamentals/bridge/"');
+    expect(code).toContain('href: "/kacper-hub/compare/"');
     expect(code).toContain('data-mermaid');
   });
 
@@ -112,7 +112,7 @@ describe('mdx blocks', () => {
       await mdxToJs('[[missing-block-target]]\n', {
         jsxImportSource: 'astro',
         mdastPlugins: plugins,
-        fileURL: pathToFileURL(`${contentDir}/react-native/fundamentals/bridge.md`),
+        fileURL: pathToFileURL(`${contentDir}/kacper-hub/callout.mdx`),
       });
     } catch (error) {
       message = error instanceof Error ? error.message : String(error);

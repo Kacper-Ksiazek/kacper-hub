@@ -4,8 +4,10 @@ globs: content/**/*.{md,mdx,yml,yaml}
 alwaysApply: false
 ---
 
-Content is public Markdown. Before writing or editing files under `content/`, follow `.cursor/skills/hub-author-entry/SKILL.md`. Before finishing, follow `.cursor/skills/hub-review-content/SKILL.md` and run `bun run validate`.
+Content is public Markdown. Before writing or editing files under `content/`, follow `.cursor/skills/hub-author-entry/SKILL.md`. Read `.cursor/rules/content-blocks.mdc` before adding a block.
 
 One file per subject. Diagrams and examples that teach that subject stay in the note. Follow the skill's depth, heading, snippet, fence, and emphasis rules. All-caps abbreviations are italic. The load-bearing phrase of a teaching sentence is bold. `bun run validate` does not catch a fence that stays open. A note that uses a content block is `.mdx` and does not import components. Choose the block from `.cursor/rules/content-blocks.mdc`.
+
+The writing role named `content-author` stops after `bun run validate` and a fence read. It does not approve the entry. A separate `content-reviewer` pass follows `.cursor/skills/hub-review-content/SKILL.md`, reports breaks, and does not edit the note. The entry is done when that pass reports no breaks.
 
 Do not put secrets, credentials, or private work notes in this tree. Do not invent a second frontmatter format.

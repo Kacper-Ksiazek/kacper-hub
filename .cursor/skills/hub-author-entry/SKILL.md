@@ -66,4 +66,4 @@ Read `.cursor/rules/content-blocks.mdc` before you add a block. That registry is
 
 ## Finish
 
-Run `bun run validate`. Fix every line it prints. Then read back every fence: a heading or `[[link]]` that still sits inside a fence is a failed note. Then apply `hub-review-content`.
+Run `bun run validate` from the repo root with Node 24 (`nvm use`). Fix every line it prints. Then read back every fence: a heading or `[[link]]` that still sits inside a fence is a failed note. Stop there. Do not apply `hub-review-content` in this pass. A separate `content-reviewer` pass applies that skill, and that pass is what marks the entry done.
