@@ -1,6 +1,6 @@
 # kacper-learning-hub
 
-Static learning notes. One file per subject; diagrams and examples that teach that subject stay in the note. The site, the JSON API, and `llms.txt` are generated from `content/`.
+Static learning notes. One file per subject; diagrams and examples that teach that subject stay in the note. A `cheatsheet` entry is a command or function list for one tool. The site, the JSON API, and `llms.txt` are generated from `content/`.
 
 ## Commands
 

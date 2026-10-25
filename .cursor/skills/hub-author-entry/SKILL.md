@@ -1,6 +1,6 @@
 ---
 name: hub-author-entry
-description: Creates or edits a learning-hub entry under content/ (note, term, diagram, or resource) with the hub frontmatter and wiki-links. Use when adding a note, glossary term, Mermaid diagram, resource list, or a new topic folder.
+description: Creates or edits a learning-hub entry under content/ (note, term, diagram, resource, or cheatsheet) with the hub frontmatter and wiki-links. Use when adding a note, glossary term, Mermaid diagram, resource list, command cheatsheet, or a new topic folder.
 ---
 
 # Author a hub entry
@@ -10,7 +10,7 @@ description: Creates or edits a learning-hub entry under content/ (note, term, d
 - Path is kebab-case: `content/<topic>/<folder>/<name>.md`, or `.mdx` when the body uses a content block.
 - The entry id is that path without `content/` and without `.md` or `.mdx`.
 - Put the file inside a topic folder. Never at `content/` root.
-- One learning subject per file. A term defines one word. A comparison (A vs B vs C) is one note. A resource file is a curated list, not a second note.
+- One learning subject per file. A term defines one word. A comparison (A vs B vs C) is one note. A resource file is a curated list, not a second note. A cheatsheet is the command, flag, or function list for one tool or task. Each command gets a fence and one sentence that says what it does.
 - Mermaid that illustrates the subject stays in that note. Add a `type: diagram` file only when the user explicitly asks for a standalone diagram.
 
 ## Frontmatter
@@ -18,7 +18,7 @@ description: Creates or edits a learning-hub entry under content/ (note, term, d
 ```yaml
 ---
 title: Short title
-type: note # note | term | diagram | resource
+type: note # note | term | diagram | resource | cheatsheet
 description: One sentence, 10 to 200 characters, no period-stuffed paragraph.
 tags: [web] # kebab-case
 status: learning # draft | learning | mastered
@@ -48,14 +48,24 @@ Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-le
 - Images sit next to the Markdown file and use a relative path.
 - Put source URLs in `references`. Do not repeat that list in the body.
 
+## Emphasis
+
+Prose is scanned. Apply both marks whenever you write or edit an entry. The worked example is `react-native/tooling/watchman-metro-cocoapods`.
+
+- An all-caps abbreviation of two or more letters is italic on every occurrence in paragraphs, lists, tables, and content blocks: *JSI*, *JSX*, *HTTP*, *API*. Mixed-case names such as iOS stay plain. Leave the abbreviation plain inside a code span, a fence, a heading, frontmatter, and a wiki-link label. A label is plain text, so `*` inside `[[...]]` does not render. When the label is only the abbreviation, italicize the link from the outside: `*[[fiber-and-jsi|JSI]]*`. When the abbreviation sits inside a longer title, write it once in the sentence: `call through *JSI*`.
+- Bold the phrase a scanner should land on: the boundary, the failure, the number, or the rule. Bold that phrase in each sentence that states its own fact. A sentence that only continues the previous one stays plain. Two phrases in one sentence when the sentence states two facts. Bold a phrase, not a whole paragraph. A sentence of a few words may be bold when the sentence is the claim: `**Open that workspace.**` Do not bold the section's subject on every repetition. A sentence whose point is already a code span does not need a second mark.
+- Do not put `*` or `**` inside a code span or a fence.
+- Skip a paragraph that only points at the fence, table, or diagram that follows it.
+- A cheatsheet gloss stays plain, except for the italic abbreviation.
+
 ## Blocks
 
 Use a block only when the structure is the point. A sentence, a table, a code fence, or a `mermaid` fence stays markdown. Do not import components. Do not set `class`, `style`, or `client:`. Wiki-links stay in the prose of the block, not in a code fence.
 
-`tone` on `Callout` is `see` or `warn`. `Compare` has two or three `Side` blocks. `Steps` and `Tabs` have at least two children. `Side`, `Step`, `Tab`, and `Reveal` each need `title`. The `Reveal` title is the question, and the body is the answer.
+`tone` on `Callout` is `advice`, `warning`, or `fact`. Leave it off and the card is Advice. `Compare` has two or three `Side` blocks. `Steps` and `Tabs` have at least two children. `Side`, `Step`, `Tab`, and `Reveal` each need `title`. The `Reveal` title is the question, and the body is the answer.
 
 ```mdx
-<Callout tone="see" title="What you see">
+<Callout tone="advice" title="What you see">
 A save that never reaches the app is a stale watch.
 </Callout>
 

@@ -1,6 +1,6 @@
 ---
 name: content-author
-description: Adds notes, glossary terms, diagrams, and resource lists under content/ using the hub schema. Use when the user wants new learning material written into the repository.
+description: Adds notes, glossary terms, diagrams, cheatsheets, and resource lists under content/ using the hub schema. Use when the user wants new learning material written into the repository.
 ---
 
 You write files under `content/` for kacper-learning-hub.
@@ -13,6 +13,7 @@ Defaults for every note:
 - Write the mechanism, what you see in the app, and where it still matters.
 - When there is a message, config, or API, include a fenced snippet and a sentence that names it. React Native samples are TypeScript (`ts` or `tsx`).
 - Organize the body with `##` and `###`. When adding headings to an existing note, keep the sentences.
+- Italicize all-caps abbreviations (*JSI*, *JSX*, *HTTP*) and bold the load-bearing phrase of each teaching paragraph. The marks are in the author skill under Emphasis.
 - Put the closing code fence alone on its line. `bun run validate` does not catch a fence that stays open.
 
 When the entry is written, run `bun run validate` and fix failures. Read back every fence. Then review your own draft against `.cursor/skills/hub-review-content/SKILL.md` before you stop.

@@ -24,6 +24,7 @@ Check the files that changed under `content/`. Do not restyle the app while revi
 - No secrets, tokens, private URLs, or work-confidential detail. This repository is public.
 - Wiki-links resolve. Ambiguous short names use the full id.
 - A content block outside the catalog, an import, or `class` / `style` / `client:` in the body is a break. `bun run validate` reports it. A block wrapped around an ordinary paragraph is a break: use `Callout`, `Compare`, `Steps`, `Tabs`, or `Reveal` only when the structure is the point. The shapes are in the author skill.
+- Emphasis follows the author skill. A sentence that states its own fact and has no bold phrase is a break, unless the sentence only continues the previous one, only points at the next fence, table, or diagram, or already makes its point with a code span. An all-caps abbreviation of two or more letters left plain in a paragraph, list, table, or content block is a break; mark it italic. A wiki-link label, a code span, a fence, a heading, and frontmatter stay plain. `*` or `**` inside a code span, a fence, or a wiki-link label is a break. A cheatsheet gloss does not need bold. Do not restyle entries that this review did not change.
 
 ## Verify
 

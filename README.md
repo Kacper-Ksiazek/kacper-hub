@@ -2,7 +2,7 @@
 
 <img src="public/logo.png" alt="Kafelek, the hub mark" width="72" height="72" />
 
-A static place for learning notes, glossary terms, diagrams, and links. Folders in `content/` become the sidebar. Push to `main` and Vercel publishes the site.
+A static place for learning notes, glossary terms, cheatsheets, diagrams, and links. Folders in `content/` become the sidebar. Push to `main` and Vercel publishes the site.
 
 Topics so far are cybersecurity, React Native, and KacperHub. Notes are added by hand while learning them.
 
@@ -33,7 +33,7 @@ Create `content/<topic>/<folder>/<name>.md`. Use `.mdx` when the note needs a co
 ```yaml
 ---
 title: Attack surface
-type: note # note | term | diagram | resource
+type: note # note | term | diagram | resource | cheatsheet
 description: One sentence used on cards and in search.
 tags: [threat-modeling]
 status: learning # draft | learning | mastered
