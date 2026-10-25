@@ -23,7 +23,7 @@ describe('lintContentBlocks', () => {
   test('accepts the catalog and ignores fenced JSX', () => {
     const body = `${compare}
 
-<Callout tone="warn" title="Watch">
+<Callout tone="warning" title="Watch">
 The fallback watcher is slower.
 </Callout>
 
@@ -69,13 +69,13 @@ import { View } from "react-native";
       'notes/clocks.mdx: <Compare> needs 2 or 3 <Side> blocks',
       'notes/clocks.mdx: <Box> is not a content block',
       'notes/clocks.mdx: content files cannot set class, style, or client:',
-      'notes/clocks.mdx: <Callout> tone must be see or warn',
+      'notes/clocks.mdx: <Callout> tone must be advice, warning, or fact',
       'notes/clocks.mdx: <div> is not allowed in content',
     ]);
   });
 
   test('rejects catalog tags in a markdown file', () => {
-    expect(lintContentBlocks('notes/clocks.md', '<Callout tone="see">A consequence.</Callout>')).toEqual([
+    expect(lintContentBlocks('notes/clocks.md', '<Callout tone="advice">A consequence.</Callout>')).toEqual([
       'notes/clocks.md: <Callout> belongs in an .mdx file',
     ]);
   });
@@ -94,7 +94,7 @@ describe('mdx blocks', () => {
 
   test('resolves a block, a wiki-link inside it, and a mermaid fence', async () => {
     const { code } = await mdxToJs(
-      `<Callout tone="see">See the [[bridge]].</Callout>\n\n\`\`\`mermaid\nflowchart LR\n  a --> b\n\`\`\`\n`,
+      `<Callout tone="advice">See the [[bridge]].</Callout>\n\n\`\`\`mermaid\nflowchart LR\n  a --> b\n\`\`\`\n`,
       {
         jsxImportSource: 'astro',
         mdastPlugins: plugins,

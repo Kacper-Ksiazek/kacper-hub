@@ -1,16 +1,34 @@
 ---
+import Icon from '../Icon.astro';
+
 interface Props {
   tone?: string;
   title?: string;
 }
 
-const { tone = 'see', title } = Astro.props;
-const kind = tone === 'warn' ? 'warn' : 'see';
+const tones = {
+  advice: { label: 'Advice', icon: 'Lightbulb' },
+  warning: { label: 'Warning', icon: 'TriangleAlert' },
+  fact: { label: 'Fun fact', icon: 'Sparkles' },
+} as const;
+
+type Tone = keyof typeof tones;
+
+const { tone = 'advice', title } = Astro.props;
+const kind: Tone = tone === 'warning' || tone === 'fact' ? tone : 'advice';
+const current = tones[kind];
 ---
 
 <aside class:list={['callout', `callout-${kind}`]}>
-  <p class="callout-kicker">{kind === 'warn' ? 'Watch' : 'See'}</p>
-  {title && <p class="callout-title">{title}</p>}
+  <div class="callout-head">
+    <span class="callout-icon">
+      <Icon name={current.icon} size={22} />
+    </span>
+    <div class="callout-headings">
+      <p class="callout-kicker">{current.label}</p>
+      {title && <p class="callout-title">{title}</p>}
+    </div>
+  </div>
   <div class="callout-body">
     <slot />
   </div>

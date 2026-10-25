@@ -1,4 +1,6 @@
 ---
+import Icon from '../Icon.astro';
+
 interface Props {
   title?: string;
 }
@@ -6,9 +8,17 @@ interface Props {
 const { title } = Astro.props;
 ---
 
-<section class="side">
-  {title && <p class="side-title">{title}</p>}
-  <div class="side-body">
+<section class="side side-track">
+  <div class="callout-head">
+    <span class="callout-icon">
+      <Icon name="LayoutGrid" size={22} />
+    </span>
+    <div class="callout-headings">
+      <p class="callout-kicker">Track</p>
+      {title && <p class="callout-title">{title}</p>}
+    </div>
+  </div>
+  <div class="callout-body">
     <slot />
   </div>
 </section>

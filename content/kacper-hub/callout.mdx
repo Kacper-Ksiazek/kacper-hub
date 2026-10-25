@@ -1,32 +1,36 @@
 ---
 title: Callout
 type: note
-description: One consequence, marked see or warn, with an optional title.
+description: One consequence, marked advice, warning, or fact, with an optional title.
 tags: [kacper-hub]
 status: learning
 order: 2
 created: 2026-10-24
-updated: 2026-10-24
+updated: 2026-10-25
 related: [content-blocks, compare]
 ---
 
 ## Komponent `Callout` w `src/components/content/Callout.astro`
 
-A callout holds one thing the reader should not miss. `tone="see"` marks what you observe. `tone="warn"` marks a mix-up. Leave `tone` off and the kicker is still See. The title is optional. The map of every block is [[content-blocks|Content blocks]].
+A callout holds **one thing the reader should not miss**. The word above the title **names the kind**, and the icon sits **beside those two lines**. The body is the **row under that header**. `tone="advice"` is a suggestion, and the kicker reads **Advice**. `tone="warning"` is a mix-up, and the kicker reads **Warning**. `tone="fact"` is a side detail, and the kicker reads **Fun fact**. Leave `tone` off and the card is still **Advice**. **The title is optional.** The map of every block is [[content-blocks|Content blocks]].
 
 The examples use the two clocks from [[watchman-metro-cocoapods|Watchman, Metro, and CocoaPods]].
 
-<Callout tone="see" title="What you see">
-A save that never reaches the app is a stale watch. The file changed on disk. The running screen did not.
+<Callout tone="advice" title="Install Watchman">
+Metro can start without it and **fall back to a slower watcher**.
 </Callout>
 
-<Callout tone="warn" title="Do not mix the clocks">
-Installing a native library does not rebuild the JavaScript bundle.
+<Callout tone="warning" title="Do not mix the clocks">
+Installing a native library **does not rebuild the JavaScript bundle**.
+</Callout>
+
+<Callout tone="fact" title="Watchman only reports paths">
+**It does not parse JavaScript**, and it does not know what a pod is.
 </Callout>
 
 ```mdx
-<Callout tone="see" title="What you see">
-A save that never reaches the app is a stale watch.
+<Callout tone="advice" title="Install Watchman">
+Metro can start without it and fall back to a slower watcher.
 </Callout>
 ```
 
@@ -34,4 +38,4 @@ That fence is the shape of the tag. The note does not import `Callout`.
 
 ## When the fact is not one consequence
 
-Two or three tracks belong in [[compare|Compare]]. An order belongs in [[steps|Steps]].
+**Two or three tracks** belong in [[compare|Compare]]. **An order** belongs in [[steps|Steps]].

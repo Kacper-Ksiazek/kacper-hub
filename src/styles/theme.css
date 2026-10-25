@@ -8,7 +8,10 @@
   --accent: #9f1239;
   --accent-ink: #fff7f7;
   --code-bg: var(--blackberry-50);
-  --warn: var(--blackberry);
+  --warn: #b45309;
+  --advice: #1d4e89;
+  --text-leading: 1.8;
+  --text-tracking: 0.012em;
   color-scheme: light;
 }
 
@@ -22,7 +25,8 @@
   --accent: #fb7185;
   --accent-ink: #2a1016;
   --code-bg: var(--blackberry-900);
-  --warn: var(--ink);
+  --warn: #fbbf24;
+  --advice: #93c5fd;
   color-scheme: dark;
 }
 
@@ -36,6 +40,7 @@
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
   --color-warn: var(--warn);
+  --color-advice: var(--advice);
   --color-snow: var(--snow);
   --color-onyx: var(--onyx);
   --color-gray-50: var(--gray-50);

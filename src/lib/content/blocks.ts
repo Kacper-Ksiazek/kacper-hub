@@ -191,8 +191,14 @@ export function lintContentBlocks(filename: string, body: string): string[] {
     for (const key of REQUIRED_ATTRS[block] ?? []) {
       if (!attrs[key]?.trim()) errors.push(`${filename}: <${block}> needs ${key}`);
     }
-    if (block === 'Callout' && attrs.tone && attrs.tone !== 'see' && attrs.tone !== 'warn') {
-      errors.push(`${filename}: <Callout> tone must be see or warn`);
+    if (
+      block === 'Callout' &&
+      attrs.tone &&
+      attrs.tone !== 'advice' &&
+      attrs.tone !== 'warning' &&
+      attrs.tone !== 'fact'
+    ) {
+      errors.push(`${filename}: <Callout> tone must be advice, warning, or fact`);
     }
   }
 
