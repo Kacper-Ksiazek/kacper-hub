@@ -6,6 +6,6 @@ alwaysApply: false
 
 Content is public Markdown. Before writing or editing files under `content/`, follow `.cursor/skills/hub-author-entry/SKILL.md`. Before finishing, follow `.cursor/skills/hub-review-content/SKILL.md` and run `bun run validate`.
 
-One file per subject. Diagrams and examples that teach that subject stay in the note. Follow the skill's depth, heading, snippet, fence, and emphasis rules. All-caps abbreviations are italic. The load-bearing phrase of a teaching paragraph is bold. `bun run validate` does not catch a fence that stays open. A note that uses a content block is `.mdx` and does not import components. The catalog is `Callout`, `Compare`, `Side`, `Steps`, `Step`, `Tabs`, `Tab`, and `Reveal`.
+One file per subject. Diagrams and examples that teach that subject stay in the note. Follow the skill's depth, heading, snippet, fence, and emphasis rules. All-caps abbreviations are italic. The load-bearing phrase of a teaching sentence is bold. `bun run validate` does not catch a fence that stays open. A note that uses a content block is `.mdx` and does not import components. Choose the block from `.cursor/rules/content-blocks.mdc`.
 
 Do not put secrets, credentials, or private work notes in this tree. Do not invent a second frontmatter format.

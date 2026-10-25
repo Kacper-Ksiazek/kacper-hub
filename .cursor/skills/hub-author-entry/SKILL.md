@@ -1,6 +1,6 @@
 ---
 name: hub-author-entry
-description: Creates or edits a learning-hub entry under content/ (note, term, diagram, resource, or cheatsheet) with the hub frontmatter and wiki-links. Use when adding a note, glossary term, Mermaid diagram, resource list, command cheatsheet, or a new topic folder.
+description: Creates or edits a learning-hub entry under content/ (note, term, diagram, resource, or cheatsheet) with the hub frontmatter, wiki-links, emphasis, and content blocks. Use when adding a note, glossary term, Mermaid diagram, resource list, command cheatsheet, a new topic folder, or a Callout, Compare, Steps, Tabs, or Reveal block.
 ---
 
 # Author a hub entry
@@ -50,56 +50,19 @@ Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-le
 
 ## Emphasis
 
-Prose is scanned. Apply both marks whenever you write or edit an entry. The worked example is `react-native/tooling/watchman-metro-cocoapods`.
+Prose is scanned. Apply both marks whenever you write or edit an entry.
 
-- An all-caps abbreviation of two or more letters is italic on every occurrence in paragraphs, lists, tables, and content blocks: *JSI*, *JSX*, *HTTP*, *API*. Mixed-case names such as iOS stay plain. Leave the abbreviation plain inside a code span, a fence, a heading, frontmatter, and a wiki-link label. A label is plain text, so `*` inside `[[...]]` does not render. When the label is only the abbreviation, italicize the link from the outside: `*[[fiber-and-jsi|JSI]]*`. When the abbreviation sits inside a longer title, write it once in the sentence: `call through *JSI*`.
-- Bold the phrase a scanner should land on: the boundary, the failure, the number, or the rule. Bold that phrase in each sentence that states its own fact. A sentence that only continues the previous one stays plain. Two phrases in one sentence when the sentence states two facts. Bold a phrase, not a whole paragraph. A sentence of a few words may be bold when the sentence is the claim: `**Open that workspace.**` Do not bold the section's subject on every repetition. A sentence whose point is already a code span does not need a second mark.
+- An all-caps abbreviation of two or more letters is italic on every occurrence in paragraphs, lists, tables, and content blocks: *HTTP*, *API*. Mixed-case names such as iOS stay plain. Leave the abbreviation plain inside a code span, a fence, a heading, frontmatter, and a wiki-link label. A label is plain text, so `*` inside `[[...]]` does not render. When the label is only the abbreviation, italicize the link from the outside: `*[[entry-id|API]]*`. When the abbreviation sits inside a longer title, write it once in the sentence: `call through *API*`.
+- Bold the phrase a scanner should land on: the boundary, the failure, the number, or the rule. Bold that phrase in each sentence, list item, or table cell that states its own fact, including the body of a content block. A sentence that only continues the previous one stays plain. Two phrases in one sentence when the sentence states two facts. Bold a phrase, not a whole paragraph. A sentence of a few words may be bold when the sentence is the claim: `**Install it first.**` Do not bold the section's subject on every repetition. A sentence whose point is already a code span does not need a second mark.
 - Do not put `*` or `**` inside a code span or a fence.
 - Skip a paragraph that only points at the fence, table, or diagram that follows it.
 - A cheatsheet gloss stays plain, except for the italic abbreviation.
 
 ## Blocks
 
-Use a block only when the structure is the point. A sentence, a table, a code fence, or a `mermaid` fence stays markdown. Do not import components. Do not set `class`, `style`, or `client:`. Wiki-links stay in the prose of the block, not in a code fence.
+Use a block only when the structure is the point. A sentence, a table, a code fence, or a `mermaid` fence stays markdown.
 
-`tone` on `Callout` is `advice`, `warning`, or `fact`. Leave it off and the card is Advice. `Compare` has two or three `Side` blocks. `Steps` and `Tabs` have at least two children. `Side`, `Step`, `Tab`, and `Reveal` each need `title`. The `Reveal` title is the question, and the body is the answer.
-
-```mdx
-<Callout tone="advice" title="What you see">
-A save that never reaches the app is a stale watch.
-</Callout>
-
-<Compare>
-  <Side title="Save a component">
-  Metro rebuilds the bundle.
-  </Side>
-  <Side title="Change a native library">
-  CocoaPods installs it, then Xcode builds a new binary.
-  </Side>
-</Compare>
-
-<Steps>
-  <Step title="Watchman reports the path">
-  It answers which files changed.
-  </Step>
-  <Step title="Metro rebuilds the bundle">
-  Fast Refresh pushes the modules you saved.
-  </Step>
-</Steps>
-
-<Tabs>
-  <Tab title="React Native">
-  Extend `@react-native/metro-config`.
-  </Tab>
-  <Tab title="Expo">
-  Extend `@expo/metro-config`.
-  </Tab>
-</Tabs>
-
-<Reveal title="Which tool installs a native iOS library?">
-CocoaPods. Saving a component does not.
-</Reveal>
-```
+Read `.cursor/rules/content-blocks.mdc` before you add a block. That registry is the catalog: what each block offers, when to leave the fact as markdown, and the props `bun run validate` accepts. Do not invent a component that is not listed there. Do not import components. The shapes in that file are the tags to copy.
 
 ## Finish
 

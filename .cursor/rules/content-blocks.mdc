@@ -1,0 +1,94 @@
+---
+description: Which content block to use in a hub note, what it offers, and the props validate accepts
+globs: content/**/*.{md,mdx}
+alwaysApply: false
+---
+
+# Content blocks
+
+These tags are the only components a note may use. The page provides them. The note does not import them.
+
+## When
+
+Start from the structure. One fact gets one block. A fact that matches none of these stays a paragraph, a table, a code fence, or a `mermaid` fence.
+
+| Structure | Block |
+| --- | --- |
+| One consequence the reader should not miss | `Callout` |
+| Two or three tracks, no order | `Compare` with `Side` |
+| An order of at least two steps | `Steps` with `Step` |
+| Two or more shapes of one fact | `Tabs` with `Tab` |
+| A question whose answer stays on the page | `Reveal` |
+
+- A fourth track is a table.
+- An order is `Steps`. Tracks with no order are `Compare`.
+- One consequence is `Callout`.
+- A fact the reader must see without opening it is `Callout`. `Reveal` hides the answer behind the question.
+- Two configs or two wordings of one fact are `Tabs`. A sequence the reader follows is `Steps`.
+
+## File
+
+A note that contains a block is `.mdx`. The same tag in `.md` fails validate. Do not import or export. Do not set `class`, `style`, or `client:`. Do not use `div`, `span`, `section`, `article`, `style`, `script`, or `iframe`. An unknown component fails validate. Emphasis and `[[wiki-links]]` stay in the block body. A code fence inside a block is allowed; its closing fence is alone on its line.
+
+`Side` belongs only inside `Compare`. `Step` belongs only inside `Steps`. `Tab` belongs only inside `Tabs`. Those parents contain only their child, with no prose between the children. Every block needs a body. A self-closing tag fails. Attributes are quoted strings, set once.
+
+## Catalog
+
+### `Callout`
+
+One consequence. Optional `title`. `tone` is `advice` (a suggestion; the default; kicker **Advice**), `warning` (a mix-up; kicker **Warning**), or `fact` (a side detail; kicker **Fun fact**). Any other `tone` fails validate.
+
+### `Compare` and `Side`
+
+Two or three tracks that answer one question. `Compare` takes no attributes. Each `Side` needs `title` (the track). The body is what happens on that track.
+
+### `Steps` and `Step`
+
+A numbered sequence. At least two steps, no maximum. `Steps` takes no attributes. Each `Step` needs `title`. The body says what that step does. The number is the position.
+
+### `Tabs` and `Tab`
+
+One fact, switched by shape. At least two tabs, no maximum. `Tabs` takes no attributes. Each `Tab` needs `title` (the shape the reader picks). Arrow keys move across the bar.
+
+### `Reveal`
+
+`title` is the question and is required. The body is the answer. The kicker reads **Check**. The answer stays in the page while the question is closed, so search can still find it.
+
+## Shape
+
+```mdx
+<Callout tone="advice" title="What you see">
+One consequence the reader should not miss.
+</Callout>
+
+<Compare>
+  <Side title="First track">
+  What happens on this track.
+  </Side>
+  <Side title="Second track">
+  What happens on the other track.
+  </Side>
+</Compare>
+
+<Steps>
+  <Step title="First action">
+  What this step does.
+  </Step>
+  <Step title="Second action">
+  What happens after it.
+  </Step>
+</Steps>
+
+<Tabs>
+  <Tab title="First shape">
+  The fact in this shape.
+  </Tab>
+  <Tab title="Second shape">
+  The same fact in another shape.
+  </Tab>
+</Tabs>
+
+<Reveal title="What is the question?">
+The answer.
+</Reveal>
+```
