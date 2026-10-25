@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { lintContentBlocks } from '../src/lib/content/blocks';
+import type { EntryType } from '../src/lib/content/constants';
 import { entrySchema, folderMetaSchema } from '../src/lib/content/schema';
 import { listContentFiles } from '../src/lib/content/fs-index';
 import { splitFrontmatter } from '../src/lib/content/frontmatter';
@@ -15,7 +16,7 @@ const errors: string[] = [];
 const linkInputs: {
   id: string;
   title: string;
-  type: 'note' | 'term' | 'diagram' | 'resource';
+  type: EntryType;
   body: string;
   related: string[];
 }[] = [];

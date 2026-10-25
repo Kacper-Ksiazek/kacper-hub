@@ -2,7 +2,7 @@ export const SCHEMA_VERSION = 1 as const;
 
 export const CONTENT_DIR = 'content';
 
-export const ENTRY_TYPES = ['note', 'term', 'diagram', 'resource'] as const;
+export const ENTRY_TYPES = ['note', 'term', 'diagram', 'resource', 'cheatsheet'] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
 
 export const STATUSES = ['draft', 'learning', 'mastered'] as const;
@@ -25,6 +25,7 @@ export const ENTRY_TYPE_LABELS: Record<EntryType, string> = {
   term: 'Term',
   diagram: 'Diagram',
   resource: 'Resource',
+  cheatsheet: 'Cheatsheet',
 };
 
 export const STATUS_LABELS: Record<Status, string> = {

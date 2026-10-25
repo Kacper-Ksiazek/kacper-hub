@@ -18,6 +18,7 @@ const filters: { value: 'all' | EntryType; label: string }[] = [
   { value: 'term', label: 'Terms' },
   { value: 'diagram', label: 'Diagrams' },
   { value: 'resource', label: 'Links' },
+  { value: 'cheatsheet', label: 'Cheatsheets' },
 ];
 ---
 
@@ -103,12 +104,13 @@ const filters: { value: 'all' | EntryType; label: string }[] = [
 </script>
 
 <script>
-  const types = ['note', 'term', 'diagram', 'resource'];
+  const types = ['note', 'term', 'diagram', 'resource', 'cheatsheet'];
   const labels: Record<string, string> = {
     note: 'Notes',
     term: 'Terms',
     diagram: 'Diagrams',
     resource: 'Links',
+    cheatsheet: 'Cheatsheets',
   };
   const selected = new Set(types);
   const options = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
