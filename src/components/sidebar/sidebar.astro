@@ -1,0 +1,65 @@
+---
+import FolderTree from '../FolderTree.astro';
+import Icon from '../Icon.astro';
+import SearchDialog from '../SearchDialog';
+import type { Hub } from '../../lib/content/hub';
+import TypeFilter from './components/type-filter.astro';
+
+interface Props {
+  hub: Hub;
+  current: string;
+}
+
+const { hub, current } = Astro.props;
+---
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-head">
+    <a class="brand" href="/">
+      <img class="brand-mark" src="/logo.png" alt="" width="52" height="52" />
+      <span class="brand-name">
+        <span class="brand-word">Kacper</span>
+        <span class="brand-hub">Hub</span>
+      </span>
+    </a>
+    <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Toggle color theme">
+      <span class="when-light">
+        <Icon name="Moon" size={18} />
+      </span>
+      <span class="when-dark">
+        <Icon name="Sun" size={18} />
+      </span>
+    </button>
+  </div>
+  <SearchDialog client:load />
+  <TypeFilter />
+  <nav class="tree" aria-label="Content">
+    {hub.root.folders.map((folder) => (
+      <FolderTree folder={folder} hub={hub} current={current} />
+    ))}
+  </nav>
+  <div
+    class="sidebar-resize"
+    role="separator"
+    aria-orientation="vertical"
+    aria-label="Resize sidebar"
+    tabindex="0"
+  ></div>
+</aside>
+<!-- Applies the saved tree before paint, so open folders do not wait for the bundled script. -->
+<script is:inline>
+  try {
+    const saved = JSON.parse(localStorage.getItem('tree-open') || 'null');
+    if (!Array.isArray(saved)) throw new Error('empty');
+    const open = new Set(saved);
+    for (const node of document.querySelectorAll('[data-folder]')) {
+      const on = open.has(node.dataset.folder);
+      node.classList.toggle('is-open', on);
+      const toggle = node.querySelector(':scope > .tree-row > .tree-toggle');
+      if (toggle) toggle.setAttribute('aria-expanded', String(on));
+    }
+  } catch {}
+</script>
+<script>
+  import './sidebar-client';
+</script>

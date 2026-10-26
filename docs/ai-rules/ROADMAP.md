@@ -10,7 +10,7 @@ Living snapshot of the ruleset for kacper-learning-hub. Category agents do not e
 - Vitest (`bun test`)
 - Prettier (`prettier`, `prettier-plugin-astro`)
 - Tailwind 4 via `@tailwindcss/vite`
-- One React island: `src/components/SearchDialog.tsx`, mounted with `client:load` in `src/components/Sidebar.astro`
+- One React island: `src/components/SearchDialog.tsx`, mounted with `client:load` in `src/components/sidebar/sidebar.astro`
 - No ESLint
 
 ## Concept
@@ -46,7 +46,7 @@ Runtime, public content, stable URLs, and content-agent roles. Applies to the wh
 - [x] astro/client-javascript.md
 - [x] astro/hub-rendering.md
 
-New components use a kebab-case folder and a kebab-case `.astro` filename, e.g. `src/components/entry-view/entry-view.astro`. Legacy PascalCase files stay until a later refactor.
+New components use a kebab-case folder and a kebab-case `.astro` filename, e.g. `src/components/entry-view/entry-view.astro`. `Icon.astro`, `FolderTree.astro`, `EntryCard.astro`, and the MDX shells stay single files.
 
 ## typescript
 

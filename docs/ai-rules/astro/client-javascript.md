@@ -6,11 +6,15 @@ Frontmatter JavaScript runs on the server and is stripped from the page. Zero cl
 
 ```astro
 ---
-// FolderView.astro — the script imports relativeDay again; it does not read the frontmatter binding.
+// folder-view/list-client.ts — the script imports relativeDay again; it does not read the frontmatter binding.
 import { relativeDay } from '../lib/content/dates';
 ---
 
-<li data-title={entry.data.title} data-description={entry.data.description} data-updated={entry.summary.updated}>
+<li
+  data-title={entry.data.title}
+  data-description={entry.data.description}
+  data-updated={entry.summary.updated}
+>
   <time datetime={entry.summary.updated}>{relativeDay(entry.summary.updated)}</time>
 </li>
 <script>
@@ -27,7 +31,7 @@ import { relativeDay } from '../lib/content/dates';
 ```
 
 ```astro
-<!-- EntryView.astro -->
+<!-- entry-view.astro -->
 <script>
   import '../scripts/copy-code';
 </script>
@@ -37,7 +41,7 @@ import { relativeDay } from '../lib/content/dates';
 ```
 
 ```astro
-<!-- Sidebar.astro -->
+<!-- sidebar.astro -->
 <SearchDialog client:load />
 ```
 
@@ -51,6 +55,6 @@ const types = ['note', 'term', 'diagram', 'resource', 'cheatsheet'];
 <TypeFilter client:load />
 <script is:inline>
   const selected = new Set(types);
-  // Another ~80 lines of filter, tree, or resize behavior inside Sidebar.astro.
+  // Another ~80 lines of filter, tree, or resize behavior inside sidebar.astro.
 </script>
 ```
