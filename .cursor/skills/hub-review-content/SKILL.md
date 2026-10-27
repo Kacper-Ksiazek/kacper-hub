@@ -1,6 +1,6 @@
 ---
 name: hub-review-content
-description: Reviews learning-hub Markdown for the hub schema, learnable depth, headings, snippets, closed fences, emphasis, content-block choice, link integrity, and public-content rules. Use after writing or editing content/, or when asked to review notes, terms, diagrams, or resources.
+description: Reviews learning-hub Markdown for the hub schema, learnable depth, headings, snippets, closed fences, emphasis, content-block choice, link integrity, and public-content rules. When a source packet is attached, also fails the review if its mechanism, concrete example, or user correction did not survive. Use after writing or editing content/, or when asked to review notes, terms, diagrams, or resources. This role reports breaks and does not edit.
 ---
 
 # Review hub content
@@ -24,7 +24,18 @@ Check the files that changed under `content/`. Do not restyle the app while revi
 - No secrets, tokens, private URLs, or work-confidential detail. This repository is public.
 - Wiki-links resolve. Ambiguous short names use the full id.
 - Block choice follows `.cursor/rules/content-blocks.mdc`. Read it when the diff contains a tag. A block outside that catalog, an import, or `class` / `style` / `client:` in the body is a break. `bun run validate` reports the shape. A block wrapped around an ordinary paragraph is a break. So is a structure the registry assigns to a different block: an order written as `Compare`, tracks with no order written as `Steps`, two shapes of one fact written as `Steps`, or a consequence the reader must see written as `Reveal`.
+- An em dash (`—`) is a break. So is a sentence that only rejects one framing and then announces another. The author skill's Voice section is the check.
 - Emphasis follows the author skill. A sentence, list item, or table cell that states its own fact and has no bold phrase is a break, unless it only continues the previous one, only points at the next fence, table, or diagram, or already makes its point with a code span. The same bold rule applies inside a content block. An all-caps abbreviation of two or more letters left plain in a paragraph, list, table, or content block is a break; mark it italic. A wiki-link label, a code span, a fence, a heading, and frontmatter stay plain. `*` or `**` inside a code span, a fence, or a wiki-link label is a break. A cheatsheet gloss does not need bold. Do not restyle entries that this review did not change.
+
+## Source packet
+
+When the task includes a source packet, read it in full. These are breaks:
+
+- The mechanism from the packet is missing or contradicted.
+- A concrete example, message, config, or API from the packet is missing when the packet contains one.
+- A correction the user made in the packet is missing or undone.
+
+A review with no source packet skips this section.
 
 ## Verify
 

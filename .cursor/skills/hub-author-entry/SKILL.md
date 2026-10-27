@@ -33,7 +33,7 @@ references:
 ---
 ```
 
-Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-level topic can also set `icon` to `Shield`, `Smartphone`, or `BookOpen`.
+Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-level topic can also set `icon`. Icons are Lucide names, drawn from the `lucide` package in `src/components/Icon.astro`. A topic may use only `Shield`, `Smartphone`, or `BookOpen`.
 
 ## Body
 
@@ -47,6 +47,11 @@ Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-le
 - The closing fence is alone on its line. The next sentence starts on the following line. `bun run validate` does not catch a fence that stays open.
 - Images sit next to the Markdown file and use a relative path.
 - Put source URLs in `references`. Do not repeat that list in the body.
+
+## Voice
+
+- Do not use an em dash (`—`). Use a period, comma, colon, or parentheses.
+- State the fact in plain words. Cut a sentence that only rejects one framing and then announces another, and cut a stack of abstract nouns that adds no mechanism.
 
 ## Emphasis
 
@@ -66,4 +71,4 @@ Read `.cursor/rules/content-blocks.mdc` before you add a block. That registry is
 
 ## Finish
 
-Run `bun run validate`. Fix every line it prints. Then read back every fence: a heading or `[[link]]` that still sits inside a fence is a failed note. Then apply `hub-review-content`.
+Run `bun run validate` from the repo root with Node 24 (`nvm use`). Fix every line it prints. Then read back every fence: a heading or `[[link]]` that still sits inside a fence is a failed note. Stop there. Do not apply `hub-review-content` in this pass. A separate `content-reviewer` pass applies that skill, and that pass is what marks the entry done.

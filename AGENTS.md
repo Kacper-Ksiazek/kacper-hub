@@ -13,7 +13,13 @@ Use bun. Node 24 (`nvm use`) is required because Astro 7 refuses older Node.
 
 ## Content
 
-Read `.cursor/skills/hub-author-entry/SKILL.md` before adding or editing an entry. Read `.cursor/skills/hub-review-content/SKILL.md` before you call the entry done. Follow that skill's depth, heading, snippet, fence, and emphasis rules. `bun run validate` does not catch a code fence that stays open. A note that uses a content block is `.mdx` and does not import components. The block catalog, including when to use each one, is `.cursor/rules/content-blocks.mdc`.
+Read `.cursor/skills/hub-author-entry/SKILL.md` before adding or editing an entry. Read `.cursor/rules/content-blocks.mdc` before adding a content block. `bun run validate` does not catch a code fence that stays open. A note that uses a content block is `.mdx` and does not import components.
+
+Roles for every add or update:
+
+- The writing role named `content-author` follows the author skill, runs `bun run validate`, reads every fence, and stops. It does not review the entry and does not spawn another agent.
+- The review role named `content-reviewer` follows `.cursor/skills/hub-review-content/SKILL.md`, reports breaks, and does not edit the entry.
+- Any other agent does not write the note itself. It spawns `content-author` with the full source material, then a fresh `content-reviewer` with the written paths and that same source. On breaks, it resumes the author with the reviewer's full report and runs a fresh reviewer again, up to three review rounds. The entry is done when that reviewer reports no breaks.
 
 Everything under `content/` is public. Do not write secrets, credentials, or private work material.
 
