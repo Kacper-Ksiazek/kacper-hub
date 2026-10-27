@@ -28,10 +28,17 @@ interface Props {
 
 const hub = await loadHub(SITE);
 const path = Astro.params.path;
-if (!path) throw new Error('Missing path');
+
+if (!path) {
+  throw new Error('Missing path');
+}
+
 const folder = Astro.props.kind === 'folder' ? hub.folders.get(path) : undefined;
 const entry = Astro.props.kind === 'entry' ? hub.byId.get(path) : undefined;
-if (!folder && !entry) throw new Error(`Unknown path ${path}`);
+
+if (!folder && !entry) {
+  throw new Error(`Unknown path ${path}`);
+}
 ---
 
 {folder && <FolderView hub={hub} folder={folder} />}
