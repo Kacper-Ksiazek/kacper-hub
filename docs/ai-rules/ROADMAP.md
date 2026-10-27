@@ -35,6 +35,7 @@ Runtime, public content, stable URLs, and content-agent roles. Applies to the wh
 - [x] content/entry-model.md
 - [x] content/blocks-and-wiki-links.md
 - [x] content/prose-standard.md
+- [x] content/prose-voice.md
 
 ## astro
 
@@ -54,6 +55,7 @@ New components use a kebab-case folder and a kebab-case `.astro` filename, e.g. 
 
 - [x] typescript/where-logic-lives.md
 - [x] typescript/imports-and-types.md
+- [x] typescript/statement-spacing.md
 
 ## testing
 
@@ -76,12 +78,4 @@ Tailwind 4 and `src/styles/` (`global.css`, `theme.css`, `palette.css`).
 
 - [x] styling/tailwind-and-theme.md
 - [x] styling/where-css-goes.md
-
-## Intentional skips
-
-- No Svelte or FDD port
-- No Storybook
-- No Playwright
-- No per-component ESLint max-lines
-- No markdown category (Sätteri lives under astro)
-- No git category
+- [x] styling/phone-reading.md
