@@ -1,14 +1,14 @@
 # Thin pages
 
-A route calls `loadHub()` and renders a component. `src/pages/[...path].astro` is the pattern: it builds paths from the hub and dispatches `FolderView` or `EntryView`. `index.astro` and `glossary.astro` still aggregate in the page; that is legacy. A new page stays a route plus a component. `getStaticPaths` may read the hub to emit paths; counts, letter groups, and display sorts belong in the component.
+A route calls `loadHub()` and renders a component. `src/pages/[...path].astro` builds paths from the hub and dispatches `FolderView` or `EntryView`. `index.astro` renders `home/home.astro`. `glossary.astro` renders `glossary/glossary.astro`. A new page stays a route plus a component. `getStaticPaths` may read the hub to emit paths; counts, letter groups, and display sorts belong in the component.
 
 ## Good
 
 ```astro
 ---
 // src/pages/[...path].astro
-import EntryView from '../components/EntryView.astro';
-import FolderView from '../components/FolderView.astro';
+import EntryView from '../components/entry-view/entry-view.astro';
+import FolderView from '../components/folder-view/folder-view.astro';
 import { loadHub } from '../lib/content/hub';
 import { SITE } from '../lib/site';
 
@@ -49,7 +49,7 @@ if (!folder && !entry) {
 
 ```astro
 ---
-// src/pages/index.astro — legacy aggregation. A new page does not grow this in the route.
+// src/pages/index.astro — a page does not grow this in the route.
 const hub = await loadHub(SITE);
 
 const census = ENTRY_TYPES.map((type) => ({

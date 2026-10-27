@@ -1,6 +1,6 @@
 # Hub rendering
 
-Pages and the JSON and text endpoints call `loadHub()` from `src/lib/content/hub.ts`. `getCollection('hub')` stays inside that function. The collection stays the content-layer definition in `src/content.config.ts` (`loader: glob`, ids from `generateId`). Leave `legacy.collectionsBackwardsCompat` unset. MDX components stay the `contentBlocks` map on `EntryView.astro`, passed to `<Content components={contentBlocks} />` after `render()` from `astro:content`. Markdown plugins stay `mdastPlugins` on `processor: satteri(...)` in `astro.config.mjs`. Schemas import `z` from `astro/zod`.
+Pages and the JSON and text endpoints call `loadHub()` from `src/lib/content/hub.ts`. `getCollection('hub')` stays inside that function. The collection stays the content-layer definition in `src/content.config.ts` (`loader: glob`, ids from `generateId`). Leave `legacy.collectionsBackwardsCompat` unset. MDX components stay the `contentBlocks` map on `src/components/entry-view/entry-view.astro`, passed to `<Content components={contentBlocks} />` after `render()` from `astro:content`. Markdown plugins stay `mdastPlugins` on `processor: satteri(...)` in `astro.config.mjs`. Schemas import `z` from `astro/zod`.
 
 Keep `Astro.glob()`, `entry.slug`, `entry.render()`, `z` from `astro:content`, and `ViewTransitions` out of new code. `Astro.glob()` was removed in Astro 6. Calling `entry.render()` logs an error in Astro 7; render with `render(entry)` from `astro:content`. The `slug` property is no longer added to entries; use `entry.id`. Both leftovers are marked for removal in Astro 8. Do not add `ClientRouter` either. Do not add remark or rehype plugins, and do not switch the markdown processor off Sätteri.
 
@@ -15,7 +15,7 @@ export const GET: APIRoute = async () => jsonResponse((await loadHub(SITE)).inde
 
 ```astro
 ---
-// EntryView.astro
+// entry-view.astro
 import { render } from 'astro:content';
 import Callout from './content/Callout.astro';
 import Compare from './content/Compare.astro';

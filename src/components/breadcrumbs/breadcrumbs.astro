@@ -1,0 +1,33 @@
+---
+import Icon from '../Icon.astro';
+import type { Crumb } from './crumbs';
+
+interface Props {
+  crumbs: Crumb[];
+  current?: string;
+}
+
+const { crumbs, current } = Astro.props;
+---
+
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="/">
+    <Icon name="Home" size={15} /> Home
+  </a>
+  {crumbs.map((crumb) => (
+    <>
+      <Icon name="ChevronRight" size={14} class="crumb-sep" />
+      <a href={crumb.href}>
+        <Icon name="Folder" size={15} /> {crumb.label}
+      </a>
+    </>
+  ))}
+  {current && (
+    <>
+      <Icon name="ChevronRight" size={14} class="crumb-sep" />
+      <span class="crumb-current">
+        <Icon name="Folder" size={15} /> {current}
+      </span>
+    </>
+  )}
+</nav>

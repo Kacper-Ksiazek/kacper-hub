@@ -1,0 +1,129 @@
+---
+import Icon from '../Icon.astro';
+import TypeIcon from '../TypeIcon.astro';
+import Breadcrumbs from '../breadcrumbs/breadcrumbs.astro';
+import { folderCrumbs } from '../breadcrumbs/crumbs';
+import HubLayout from '../../layouts/HubLayout.astro';
+import { relativeDay } from '../../lib/content/dates';
+import type { Hub } from '../../lib/content/hub';
+import { pageUrl } from '../../lib/content/paths';
+import { countEntries, type FolderNode } from '../../lib/content/tree';
+import { entriesByType, latestUpdated, presentEntries } from './list';
+
+interface Props {
+  hub: Hub;
+  folder: FolderNode;
+}
+
+const { hub, folder } = Astro.props;
+const entries = presentEntries(folder.entries, (id) => hub.byId.get(id));
+const updatedFor = (id: string) => hub.byId.get(id)?.summary.updated;
+const hasLists = folder.folders.length > 0 || entries.length > 0;
+const groups = entriesByType(entries);
+const crumbs = folderCrumbs(folder.path, (path) => hub.folders.get(path)?.title);
+---
+
+<HubLayout hub={hub} title={folder.title} description={folder.description} current={folder.path}>
+  <div class="entry">
+    <Breadcrumbs crumbs={crumbs} current={folder.title} />
+    <header class="entry-head">
+      <div class="entry-title">
+        <span class="entry-mark">
+          <Icon name={folder.icon ?? 'Folder'} size={26} />
+        </span>
+        <h1>{folder.title}</h1>
+      </div>
+    </header>
+    {folder.description && <p class="lede">{folder.description}</p>}
+    <div class="lede-rule"></div>
+    {hasLists && (
+      <div class="list-tools">
+        <label class="list-search">
+          <Icon name="Search" size={16} />
+          <input type="search" placeholder="Search" aria-label="Search this folder" />
+        </label>
+        <label class="list-sort">
+          <select aria-label="Sort this folder">
+            <option value="title">Title</option>
+            <option value="title-desc">Title, Z–A</option>
+            <option value="updated">Recently updated</option>
+            <option value="updated-asc">Oldest</option>
+          </select>
+          <Icon name="ChevronDown" size={16} />
+        </label>
+      </div>
+    )}
+    {folder.folders.length > 0 && (
+      <ul class="entry-list">
+        {folder.folders.map((child) => {
+          const updated = latestUpdated(child, updatedFor);
+          const files = countEntries(child);
+          return (
+            <li data-title={child.title} data-description={child.description ?? ''} data-updated={updated}>
+              <a class="link-row" href={pageUrl(child.path)}>
+                <span class="link-mark">
+                  <Icon name="Folder" size={18} />
+                </span>
+                <span class="link-copy">
+                  <span class="entry-list-heading">
+                    <span class="link-title">{child.title}</span>
+                    <span class="entry-list-count">
+                      {files} {files === 1 ? 'file' : 'files'}
+                    </span>
+                  </span>
+                  {child.description && <span class="entry-list-desc">{child.description}</span>}
+                </span>
+                {updated && (
+                  <span class="entry-list-date">
+                    <Icon name="Clock" size={14} />
+                    <time datetime={updated} title={updated}>
+                      {relativeDay(updated)}
+                    </time>
+                  </span>
+                )}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+    {groups.map((group) => (
+      <section class="entry-group">
+        {groups.length > 1 && <h2>{group.label}s</h2>}
+        <ul class="entry-list">
+          {group.entries.map((entry) => (
+            <li
+              data-title={entry.data.title}
+              data-description={entry.data.description}
+              data-updated={entry.summary.updated}
+            >
+              <a class="link-row" href={pageUrl(entry.id)}>
+                <span class="link-mark">
+                  <TypeIcon type={entry.data.type} size={18} />
+                </span>
+                <span class="link-copy">
+                  <span class="link-title">{entry.data.title}</span>
+                  <span class="entry-list-desc">{entry.data.description}</span>
+                </span>
+                <span class="entry-list-date">
+                  <Icon name="Clock" size={14} />
+                  <time datetime={entry.summary.updated} title={entry.summary.updated}>
+                    {relativeDay(entry.summary.updated)}
+                  </time>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+    {hasLists && (
+      <p class="list-empty" hidden>
+        No matches.
+      </p>
+    )}
+    <script>
+      import './list-client';
+    </script>
+  </div>
+</HubLayout>
