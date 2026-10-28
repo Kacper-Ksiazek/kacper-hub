@@ -1,0 +1,194 @@
+---
+title: "Expo: the framework around React Native"
+type: note
+description: What Expo is made of (SDK, CLI, Prebuild, Router, Modules API, EAS), how Continuous Native Generation produces the native projects, and why React Native recommends it.
+tags: [react-native, expo, framework, prebuild, eas, expo-router]
+status: learning
+created: 2026-10-28
+updated: 2026-10-28
+related: [new-architecture]
+references:
+  - title: Expo core concepts
+    url: https://docs.expo.dev/core-concepts/
+    kind: docs
+  - title: Use a framework to build React Native apps
+    url: https://reactnative.dev/blog/2024/06/25/use-a-framework-to-build-react-native-apps
+    kind: article
+  - title: Continuous Native Generation (CNG)
+    url: https://docs.expo.dev/workflow/continuous-native-generation/
+    kind: docs
+  - title: "Expo Modules API: Overview"
+    url: https://docs.expo.dev/modules/overview/
+    kind: docs
+  - title: Introduction to Expo Router
+    url: https://docs.expo.dev/router/introduction/
+    kind: docs
+  - title: Expo Application Services
+    url: https://docs.expo.dev/eas/
+    kind: docs
+  - title: Set up your environment (Expo)
+    url: https://docs.expo.dev/get-started/set-up-your-environment/
+    kind: docs
+  - title: Configure with app config
+    url: https://docs.expo.dev/workflow/configuration/
+    kind: docs
+  - title: Introduction to config plugins
+    url: https://docs.expo.dev/config-plugins/introduction/
+    kind: docs
+  - title: Expo Router notation
+    url: https://docs.expo.dev/router/basics/notation/
+    kind: docs
+---
+
+## What Expo is and what problem it solves
+
+The React Native team lists **what a production app needs on top of React Native**: navigation, data fetching, state, upgrading native code between React Native versions, compatible versions of every dependency, and native build tools. Expo is **an open-source framework** for apps that run natively on Android, iOS, and the web that supplies those pieces. What it sits on is covered in [[new-architecture]].
+
+The `expo` npm package can be installed in nearly any React Native project, and Expo states that all features are free, optional, and usable independently. The split to remember is **the open-source framework versus *EAS***. The framework is free, and the React Native team describes *EAS* (Expo Application Services) as an optional paid cloud service.
+
+## The pieces and where each one runs
+
+```mermaid
+flowchart TD
+  A[Your app code<br/>TypeScript] --> B[Expo Router<br/>and Expo SDK modules]
+  B --> C[expo package<br/>Expo CLI, Metro, Prebuild]
+  C --> D[React Native core<br/>New Architecture]
+  C --> E[Generated android<br/>and ios projects]
+  D --> E
+  F[EAS cloud<br/>Build, Submit, Update] -.-> E
+```
+
+Read it top to bottom: app code uses the router and the *SDK* modules, the `expo` package supplies the tooling, React Native core and the generated native projects sit below, and *EAS* is a separate cloud box that builds, submits, and updates the result.
+
+## The parts of Expo, one by one
+
+| Part | What it is | When you touch it |
+| --- | --- | --- |
+| Expo *SDK* | **A suite of well-tested modules** for Android, iOS, and web | **Every time you need a device feature** such as camera or haptics, installed as a package |
+| Expo *CLI* | **A dev server and build tool** that manages dependencies, compiles native apps, and connects to devices | Commands such as `npx expo start` and `npx expo run:ios` (author's usage guidance) |
+| Prebuild | **Generates android and ios folders** from the app config | **Before a native build**, run by `npx expo prebuild` or implicitly by `run:*` and *EAS* Build |
+| Expo Router | **A file-based router** built on React Native Screens | **When you add a screen**, by adding a file to `app` |
+| Expo Modules *API* | **Swift and Kotlin *API*** for native modules and views | **Only when no library covers the need** |
+| Expo Go | **A playground app** for learners to try React Native on a simulator or device | **To try Expo quickly**, per the setup page |
+| *EAS* | **Cloud services** to build, submit, update, and host | **When the app leaves your machine** |
+
+## Continuous Native Generation: native projects as build output
+
+A hand-maintained android and ios folder is **hard to maintain at scale**, and a cross-platform app has one per platform. The *CNG* page says this complexity is multiplied across each platform, and that it complicates upgrades and third-party dependencies. *CNG* (Continuous Native Generation) answers with **short-lived native projects**, generated only when needed, for example when debugging or building.
+
+The generated project is a standard template plus configuration. Expo combines six inputs: the app config file, the arguments to `npx expo prebuild`, the installed `expo` version and its template, autolinking of native modules found in `package.json`, native subscribers that keep side effects out of entry files such as `MainApplication` or `AppDelegate`, and *EAS* Credentials for signing extra targets and entitlements. The developer **maintains the definition of the customizations, not the native code**.
+
+**Manual edits in the generated folders are lost on the next `npx expo prebuild --clean`.** Customizations belong in config plugins, which the docs define as functions that modify native projects during prebuild. The Expo docs call "ejecting from Expo" and "managed versus bare workflow" deprecated concepts, because every Expo project now uses *CNG*. **Prebuild is optional** and can be dropped at any time. For an existing project with hand-managed native folders, the docs say not to run it, since it may overwrite those changes.
+
+## What happens when you run prebuild
+
+<Steps>
+  <Step title="Read the app config">
+  **Expo reads `app.json` or `app.config.ts`**: the app name, bundle identifiers, permissions, and the `plugins` list.
+  </Step>
+  <Step title="Take the template for this expo version">
+  **The installed `expo` version selects the matching native template**, which also lines up with specific React and React Native versions. Upgrading `expo` therefore upgrades the template.
+  </Step>
+  <Step title="Autolink and apply config plugins">
+  **Autolinking and config plugins run here**: native modules from `package.json` link in, and plugins modify the generated projects per the app config.
+  </Step>
+  <Step title="Write android and ios">
+  **Prebuild writes `android` and `ios`**, ready to compile with `npx expo run:android`, `npx expo run:ios`, or *EAS* Build.
+  </Step>
+</Steps>
+
+## An app config with a config plugin
+
+**Shape from the app config docs**, which accept `app.json`, `app.config.js`, or `app.config.ts`. **Plugin name and options are illustrative**, not a recommended setup.
+
+```json
+{
+  "expo": {
+    "name": "My App",
+    "slug": "my-app",
+    "ios": {
+      "bundleIdentifier": "com.example.myapp"
+    },
+    "android": {
+      "package": "com.example.myapp"
+    },
+    "plugins": [
+      ["expo-camera", { "cameraPermission": "Allow the app to use the camera" }]
+    ]
+  }
+}
+```
+
+The `plugins` array is **where a config plugin is declared**, and prebuild applies each entry to the generated projects. A string entry names a plugin, and an array entry adds an options object as the second element. The top-level `expo` object is optional: the docs say that when it exists, **it replaces the root object** and all other keys are ignored.
+
+## Expo Router: routes from files
+
+**Expo Router is a file-based router** built on React Native Screens, so navigation is truly native. **A file in `app` becomes a route**, and every screen is automatically deep linkable. Routes can be typed, production routes are lazily evaluated with deferred bundling in development, and the web gets static rendering. Server-side rendering needs custom infrastructure.
+
+It is tied to Metro through Expo *CLI*, so it **works only in Expo *CLI* projects**. The docs add that Expo *CLI* can be used in any React Native project. React Navigation stays usable in an Expo project. The router docs frame Expo Router like Remix and Next.js for web-only React, and note that lazy bundling was Meta-only first to build the Facebook app.
+
+## A file tree and the routes it creates
+
+```text
+app/
+├── _layout.tsx      # no route: root layout, rendered before any page
+├── index.tsx        # /
+├── settings.tsx     # /settings
+└── profile/
+    └── [id].tsx     # /profile/42
+```
+
+The folder is **the route table**. `index.tsx` is the default route of its directory, a name in square brackets is a dynamic segment that matches any value such as `42`, and `_layout.tsx` is a layout that wraps the pages in its directory, where a stack or tabs navigator is declared. The naming rules come from the Expo Router notation page.
+
+## Native code in Swift and Kotlin: the Expo Modules API
+
+The Expo Modules *API* writes native modules and views in Swift and Kotlin with minimal boilerplate. Expo's docs say it has performance comparable to Turbo Modules, because both use *JSI* instead of the *JSON* message queue. Expo's claim is that call overhead is not the bottleneck: both can run **hundreds of thousands of native method calls per second**, and neither is designed to be as fast as technically possible, only fast where it matters.
+
+The docs give a choice rule: **use Turbo Modules when the module needs C++**, and use the Expo Modules *API* when developer experience matters and depending on `expo` is acceptable. Expo Modules support the New Architecture and are backwards compatible with the old one. **Size impact is negligible**, a few hundred kilobytes, and macOS and tvOS support is experimental.
+
+## Expo Go versus a development build
+
+<Compare>
+  <Side title="Expo Go" kicker="Playground" icon="Lightbulb">
+  **A prebuilt playground app** for learners. It is aimed at students who want to try Expo quickly, and the setup page calls it a playground app that is "limited and not useful for building production-grade projects".
+  </Side>
+  <Side title="Development build" kicker="Your app" icon="Smartphone">
+  **Your own app binary** with Expo's developer tools included. It is compiled with your native code and config plugins, and it supports custom native modules. It is intended for production projects, built through `npx expo run:*` locally or through *EAS* Build in the cloud.
+  </Side>
+</Compare>
+
+## EAS: the cloud half
+
+*EAS* is the cloud side of Expo, which the React Native post calls an optional paid service, and it works with any React Native app, with or without `expo`. The *EAS* page lists these services:
+
+- **Build** compiles and signs Android and iOS apps with custom native code in the cloud.
+- **Submit** uploads the app to Google Play or the App Store.
+- **Update** pushes small bug fixes directly to users.
+- **Workflows** run *CI/CD* jobs.
+- **Hosting** deploys Expo Router and web apps, including *API* routes.
+- **Observe** monitors performance in production, Metadata (beta) uploads store information, and Insights (preview) shows analytics.
+
+**Build runs prebuild when the project has no `android` and `ios` folders**, which is the default for projects made with `npx create-expo-app`, and skips it when those folders are committed. With Update, a small fix reaches users **without a store release**.
+
+## Why Expo became the default
+
+The sources show the following dated facts. **On June 25, 2024**, the React Native team named a framework as the recommended way to start a new app, and wrote that Expo is the only recommended community framework, citing the developer experience it calls best in class and Expo's investment in the ecosystem since the early days. The team's stated reason is that teams either use a framework or build their own, and the common problems (navigation, data, native upgrades, dependency versions, build tools) are solved by every team anyway.
+
+**`init` left core** to `npx @react-native-community/cli@latest init`. Using React Native without a framework remains supported, and **Community *CLI* still works** with the template and Upgrade Helper.
+
+Expo's own list of benefits (vendor claims) comes from its core concepts, router, and *CNG* pages. **Sources do not prove adoption**, so they are listed as claims only:
+
+- **Upgrades without native diffs**, through *CNG* and versioned templates.
+- **One codebase** for Android, iOS, and web.
+- **File routing with deep links** by default.
+- **Native modules in Swift and Kotlin** through *JSI*.
+- **Develop without Xcode or Android Studio.**
+- **Cloud builds** through *EAS*.
+
+*RFC0759* ("React Native Frameworks") describes how another framework can qualify as recommended, and the team says it hopes for more competition. Meta and Microsoft build their own internal frameworks for brownfield apps. **The sources contain no market share numbers**, so this note makes no such claim.
+
+## Where the pitch has limits
+
+<Callout tone="warning" title="A vendor table is Expo's own claim">
+Expo's with-versus-without table is Expo's own claim. The real limits come from the docs: generated native folders mean **customizations must live in config plugins**, Expo Router needs Expo *CLI* with Metro, and the setup page calls Expo Go "limited and not useful for building production-grade projects". The React Native post says Meta and Microsoft build their own frameworks for brownfield apps. Adoption can also be partial, since every feature is optional.
+</Callout>

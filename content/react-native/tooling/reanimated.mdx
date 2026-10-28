@@ -1,0 +1,200 @@
+---
+title: React Native Reanimated
+type: note
+description: How Reanimated runs animation logic on the UI thread via shared values and worklets, and how that differs from the core Animated API on legacy paths.
+tags: [react-native, reanimated, animation, worklets, shared-values, ui-thread]
+status: learning
+created: 2026-10-28
+updated: 2026-10-28
+related: [new-architecture, expo, react-native-gesture-handler, react-native-worklets, skia-and-reanimated, react-navigation-animations]
+references:
+  - title: "Reanimated fundamentals: Getting started"
+    url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/getting-started/
+    kind: docs
+  - title: Reanimated glossary
+    url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary/
+    kind: docs
+  - title: Your first animation
+    url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/your-first-animation/
+    kind: docs
+  - title: Animating styles and props
+    url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/animating-styles-and-props/
+    kind: docs
+  - title: Customizing animations
+    url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/customizing-animation/
+    kind: docs
+  - title: React Native Reanimated repository
+    url: https://github.com/software-mansion/react-native-reanimated
+    kind: repo
+---
+
+## What Reanimated is and what problem it solves
+
+**React Native Reanimated** is Software Mansion's animation library for React Native, aimed at **animations on the UI thread**. It targets smooth interactions by keeping **frame updates off the congested JavaScript render path** and running them on the native *UI* thread instead. Teams often pair it with gesture libraries so **drags and springs stay responsive under load**; **this note stays on animation mechanics, not gesture handlers**.
+
+## Core Animated versus Reanimated on the thread model
+
+<Compare>
+  <Side title="React Native Animated (typical path)" kicker="JS scheduling" icon="Workflow">
+  Many `Animated` updates still **round-trip through JavaScript scheduling** and legacy async native messaging. **Rapid input can stutter when the *JS* thread is busy with React work**, because each frame may wait for a bridge-era path to deliver the next style.
+  </Side>
+  <Side title="Reanimated (UI thread path)" kicker="UI thread" icon="Smartphone">
+  **Shared values and workletized style functions** can update native views on the *UI* thread while React props stay stable. **Motion continues even when JavaScript is mid-render**, because the animated style loop does not need a React commit every frame.
+  </Side>
+</Compare>
+
+## How a shared value ties JavaScript to the UI thread
+
+Read the flow top to bottom: the handler runs on the *JS* thread, the shared value bridges threads, and layout updates apply on the *UI* thread.
+
+```mermaid
+flowchart TD
+  A[Press handler<br/>JavaScript thread] --> B["sv.value = withSpring(...) or withTiming(...)"]
+  B --> C[Shared value<br/>syncs JS and UI copies]
+  C --> D[Inline style on Animated.View<br/>or useAnimatedStyle worklet]
+  D --> E[Native view layout<br/>UI thread]
+```
+
+## Version 4, New Architecture, and the worklets package
+
+**Reanimated 4.x works only with React Native New Architecture (Fabric).** **Old-architecture apps stay on Reanimated 3.x**, which is no longer actively maintained. **Version 4 requires both `react-native-reanimated` and a separate `react-native-worklets` npm package.** On bare React Native Community *CLI* projects, **`react-native-worklets/plugin` must be the last entry in `babel.config.js` `plugins`**, not in `presets`. **Expo *SDK* 50+ starter templates often include that plugin already.** **After install, run `npx expo prebuild` or `pod install` plus a native rebuild, then reset the Metro cache so workletized code is picked up.** Fabric and prebuild are covered in [[new-architecture]] and [[expo]].
+
+## New Architecture is not optional for Reanimated 4
+
+<Callout tone="warning" title="Fabric required for v4">
+**Installing Reanimated 4 on a legacy-architecture project does not match the supported stack.** **Enable the New Architecture** (see [[new-architecture]]) or **stay on the 3.x line instead of mixing versions blindly**.
+</Callout>
+
+## Install and wire Reanimated in a React Native app
+
+<Steps>
+  <Step title="Install packages">
+  Install **`react-native-reanimated` and `react-native-worklets`** from npm. As of the 4.x split they are separate modules and both must be present.
+  </Step>
+  <Step title="Configure Babel on bare RN">
+  Add **`react-native-worklets/plugin` as the last plugin** in `babel.config.js`, never inside `presets`, per the getting-started guide.
+
+```js
+plugins: [
+  ...
+  'react-native-worklets/plugin',
+],
+```
+  </Step>
+  <Step title="Rebuild native projects">
+  Run **`npx expo prebuild`** or `pod install` plus a **full native rebuild** so **the Reanimated and Worklets binaries match the JavaScript version**. Expo projects tie this step to [[expo]] prebuild and `run:*` flows.
+  </Step>
+  <Step title="Reset Metro cache">
+  Start the bundler **with a cache reset** after plugin or native changes so Metro does not serve stale transforms.
+  </Step>
+</Steps>
+
+## Vocabulary the rest of the note reuses
+
+| Term | Mechanism |
+| --- | --- |
+| Animated components | **`Animated.View`**, **`Animated.Text`**, or **`Animated.createAnimatedComponent`** for third-party views that must accept animated styles |
+| Shared values | **`useSharedValue`** returns a ref-like object; read and write only through **`.value`**, which keeps *JS* and *UI* copies in sync |
+| Animation functions | **`withTiming`**, **`withSpring`**, **`withDecay`** drive a shared value toward a target over time or physics |
+| Modifiers | **`withDelay`**, **`withRepeat`**, **`withSequence`**, **`withClamp`** wrap another animation object |
+| Worklets | **UI-thread JavaScript functions** the Babel plugin serializes; Reanimated callbacks are workletized automatically, and you can mark custom functions with the `'worklet';` directive or call **`runOnUI`** |
+
+## Minimal press-driven spring on width
+
+The snippet matches the first-animation tutorial: inline `width` in style, press handler, and **`.value` assignment**.
+
+```tsx
+import { Button, View } from 'react-native';
+import Animated, { useSharedValue, withSpring } from 'react-native-reanimated';
+
+export default function App() {
+  const width = useSharedValue(100);
+
+  const handlePress = () => {
+    width.value = withSpring(Math.random() * 100 + 50);
+  };
+
+  return (
+    <View style={{ flex: 1, alignItems: 'center' }}>
+      <Animated.View
+        style={{
+          width,
+          height: 100,
+          backgroundColor: 'violet',
+        }}
+      />
+      <Button onPress={handlePress} title="Click me" />
+    </View>
+  );
+}
+```
+
+## When inline animated styles stop being enough
+
+Passing a shared value **directly in `style`** works for simple binds such as `width` or `opacity`. JSX cannot read `.value` for math on the render path, so expressions like `width * 5` in the style object belong in **`useAnimatedStyle`**, where the callback runs as a worklet and can branch on shared values. Non-style props (for example an *SVG* circle radius) use **`useAnimatedProps`** and the **`animatedProps`** prop on the animated component.
+
+## Derived transform with useAnimatedStyle
+
+**`useAnimatedStyle`** returns derived styles; the transform multiplies **`translateX.value`** inside the worklet and wraps the result in **`withSpring`**.
+
+```tsx
+import { Button, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+
+export default function App() {
+  const translateX = useSharedValue(0);
+
+  const animatedStyles = useAnimatedStyle(() => ({
+    transform: [{ translateX: withSpring(translateX.value * 2) }],
+  }));
+
+  return (
+    <View style={{ flex: 1, justifyContent: 'center' }}>
+      <Animated.View
+        style={[{ width: 100, height: 100, backgroundColor: 'violet' }, animatedStyles]}
+      />
+      <Button onPress={() => { translateX.value += 10; }} title="Nudge" />
+    </View>
+  );
+}
+```
+
+## Timing curves versus spring physics
+
+<Tabs>
+  <Tab title="withTiming">
+  The second argument is a config object. **`duration`** is in milliseconds and defaults to about **300**. **`easing`** comes from the built-in `Easing` module and defaults to **`Easing.inOut(Easing.quad)`**.
+
+```tsx
+withTiming(sv.value, {
+  duration: 300,
+  easing: Easing.inOut(Easing.quad),
+});
+```
+  </Tab>
+  <Tab title="withSpring">
+  Physics tuning uses **`mass`**, **`stiffness`**, and **`damping`**. Mid-flight `withSpring` returns an animation object, but the shared value **eventually holds a plain number** when the spring settles.
+
+```tsx
+withSpring(sv.value, {
+  mass: 1,
+  stiffness: 100,
+  damping: 10,
+});
+```
+  </Tab>
+</Tabs>
+
+## Layout animations on mount and unmount
+
+**Entering and exiting props** on `Animated.View` animate layout when children mount or unmount, separate from shared-value style loops. Modifiers such as **`.duration`**, **`.easing`**, and **`.springify`** adjust the preset without rewriting the whole animation in `useAnimatedStyle`.
+
+## Why must you write sv.value = 100?
+
+<Reveal title="Can you assign width = 100 instead of width.value = 100?">
+**No.** Reassigning the hook return object does not mutate the synchronized store. Only **`width.value = 100`** updates both the JavaScript and *UI* thread copies, which is the common beginner bug from the first-animation docs.
+</Reveal>

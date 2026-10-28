@@ -1,0 +1,166 @@
+---
+title: React Native Gesture Handler
+type: note
+description: How GestureDetector and Gesture builders recognize native touches and drive Reanimated shared values for drags, pinches, decay, and coordinated gestures.
+tags: [react-native, gesture-handler, reanimated, touch, pan, pinch]
+status: learning
+created: 2026-10-28
+updated: 2026-10-28
+related: [reanimated]
+references:
+  - title: Gesture Handler installation
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/fundamentals/installation
+    kind: docs
+  - title: Pan gesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/pan-gesture/
+    kind: docs
+  - title: Gesture Detectors
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/gesture-detector/
+    kind: docs
+  - title: Your first gesture-driven animation
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/guides/quickstart/
+    kind: docs
+---
+
+## What Gesture Handler is and why it pairs with Reanimated
+
+**React Native Gesture Handler** (*RNGH*) replaces the core **Gesture Responder System** with **native platform touch recognition** wired through declarative builders such as `Gesture.Pan()` and `Gesture.Pinch()`. **Touches are classified on the native side** before your React tree negotiates responders in JavaScript, which keeps drags and pinches responsive under render pressure. With [[reanimated]] installed, **gesture callbacks are workletized by default** and run on the *UI* thread alongside `useSharedValue` and `useAnimatedStyle`, so **translation and scale can update every frame without waiting on React commits**. This note covers recognition and wiring; **animation curves and shared-value rules live in [[reanimated]]**.
+
+## Wire GestureHandlerRootView and GestureDetector
+
+<Steps>
+  <Step title="Install and set the gesture root">
+  Add **`react-native-gesture-handler`** per the installation guide and wrap the app (or the screen subtree) in **`GestureHandlerRootView`** near the entry point so **native handlers attach to a valid root**. **Modal and overlay trees that mount outside the main root** need their own **nested `GestureHandlerRootView`**, or gestures inside the modal will not receive touches.
+  </Step>
+  <Step title="Attach Gesture.Pan to the animated view">
+  Build a chain with **`Gesture.Pan()`** (or another `Gesture.*` builder), pass it to **`GestureDetector`**, and wrap the target **`Animated.View`**. Hold drag offset in a **shared value**, drive layout with **`useAnimatedStyle`**, and keep React props stable while the gesture runs on the *UI* thread.
+  </Step>
+</Steps>
+
+## Pan translation into shared values
+
+The pan chain writes **`translationX`** into a shared value on each update and snaps back with **`withTiming`** on release, matching the official pan quickstart pattern.
+
+```tsx
+import { StyleSheet } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+
+export function DraggableBox() {
+  const position = useSharedValue(0);
+
+  const panGesture = Gesture.Pan()
+    .onUpdate((e) => {
+      position.value = e.translationX;
+    })
+    .onEnd(() => {
+      position.value = withTiming(0);
+    });
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: position.value }],
+  }));
+
+  return (
+    <GestureHandlerRootView style={styles.root}>
+      <GestureDetector gesture={panGesture}>
+        <Animated.View style={[styles.box, animatedStyle]} />
+      </GestureDetector>
+    </GestureHandlerRootView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  box: { width: 100, height: 100, backgroundColor: 'violet' },
+});
+```
+
+## Flick release with withDecay
+
+On **`onEnd`**, assign **`withDecay`** using the gesture velocity so the view **coasts with flick momentum** instead of stopping instantly.
+
+```tsx
+import { useSharedValue, withDecay } from 'react-native-reanimated';
+
+const translateY = useSharedValue(0);
+
+const panGesture = Gesture.Pan()
+  .onUpdate((e) => {
+    translateY.value = e.translationY;
+  })
+  .onEnd((e) => {
+    translateY.value = withDecay({ velocity: e.velocityY });
+  });
+```
+
+## Responder system versus native gestures
+
+<Compare>
+  <Side title="Gesture Responder System" kicker="JS negotiation" icon="Workflow">
+  Core React Native touch handling **bubbles through JavaScript** as views compete for the responder lock. **Heavy React work on the *JS* thread can delay recognition**, and scroll views still rely on **`simultaneousHandlers`**-style refs when you mix custom responders with native scrollables.
+  </Side>
+  <Side title="Gesture Handler" kicker="Native recognition" icon="Smartphone">
+  *RNGH* **recognizes pans, pinches, and taps with native drivers** and exposes them through **`GestureDetector` plus `Gesture.*` builders**. **Pairing with [[reanimated]] keeps updates on the *UI* thread**; legacy **`NativeViewGestureHandler`** paths remain for wrapping plain native views when the new *API* is not enough.
+  </Side>
+</Compare>
+
+## Relations between multiple detectors
+
+Each logical gesture still needs **its own `GestureDetector` and builder instance**. When two detectors must cooperate, chain **`simultaneousWithExternalGesture`**, **`requireExternalGestureToFail`**, or **`blocksExternalGesture`** on the builder so **one gesture can run alongside another, wait for failure, or block rivals** without merging unrelated handlers into one detector. **`Gesture.Simultaneous(pan, pinch)`** composes builders that share one detector when both should fire on the same view; external relations apply when **scroll views, drawers, or sibling detectors** must negotiate on separate targets.
+
+## Pinch combined with pan
+
+**`Gesture.Simultaneous`** runs pan and pinch together, updating **offset and scale shared values** in parallel.
+
+```tsx
+import { StyleSheet } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+
+export function PinchPanCard() {
+  const offsetX = useSharedValue(0);
+  const offsetY = useSharedValue(0);
+  const scale = useSharedValue(1);
+
+  const pan = Gesture.Pan()
+    .onUpdate((e) => {
+      offsetX.value = e.translationX;
+      offsetY.value = e.translationY;
+    });
+
+  const pinch = Gesture.Pinch()
+    .onUpdate((e) => {
+      scale.value = e.scale;
+    });
+
+  const composed = Gesture.Simultaneous(pan, pinch);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: offsetX.value },
+      { translateY: offsetY.value },
+      { scale: scale.value },
+    ],
+  }));
+
+  return (
+    <GestureHandlerRootView style={styles.root}>
+      <GestureDetector gesture={composed}>
+        <Animated.View style={[styles.card, animatedStyle]} />
+      </GestureDetector>
+    </GestureHandlerRootView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  card: { width: 160, height: 160, backgroundColor: 'cornflowerblue' },
+});
+```
+
+## When must gesture code run on JavaScript?
+
+<Reveal title="How do you call navigation or setState from a gesture callback?">
+**Default gesture handlers are *UI*-thread worklets**, so **`navigation.navigate`**, **`setState`**, and other non-worklet *API*s must not run directly inside `onUpdate` or `onEnd`. Enable **`runOnJS(true)`** on the builder when you need the classic bridge, or **`scheduleOnRN`** from Reanimated to queue a function on the JavaScript thread **without blocking the gesture recognition loop**.
+</Reveal>
