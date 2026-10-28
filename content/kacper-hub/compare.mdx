@@ -16,26 +16,26 @@ Compare puts tracks that answer one question side by side. Use two tracks or thr
 
 ### Komponent `Side` w `src/components/content/Side.astro`
 
-Each `Side` needs a `title`. The title is the track. The body is what happens on that track. The examples use **Metro** (JavaScript bundle) and **CocoaPods/Xcode** (native binary) as the two clocks.
+Each `Side` needs a `title`. The title is the track. The body is what happens on that track. Optional `kicker` is the short label above the title (default `Track`). Optional `icon` is a hub Lucide name from `Icon.astro` (default `LayoutGrid`). **Set `kicker` and `icon` when the two tracks need a visible contrast**, not the generic grid label on every column. The examples use **Metro** (JavaScript bundle) and **CocoaPods/Xcode** (native binary) as the two clocks.
 
 <Compare>
-  <Side title="Save a component">
+  <Side title="Save a component" kicker="Metro" icon="Terminal">
   Metro rebuilds the bundle. The native binary stays loaded.
   </Side>
-  <Side title="Change a native library">
+  <Side title="Change a native library" kicker="Native build" icon="Workflow">
   CocoaPods installs it, then Xcode builds a new binary.
   </Side>
-  <Side title="Change both">
+  <Side title="Change both" kicker="Both clocks" icon="Clock">
   Install the library and rebuild the app, then save the component. Fast Refresh only covers the save.
   </Side>
 </Compare>
 
 ```mdx
 <Compare>
-  <Side title="Save a component">
+  <Side title="Save a component" kicker="Metro" icon="Terminal">
   Metro rebuilds the bundle.
   </Side>
-  <Side title="Change a native library">
+  <Side title="Change a native library" kicker="Native build" icon="Workflow">
   CocoaPods installs it, then Xcode builds a new binary.
   </Side>
 </Compare>
