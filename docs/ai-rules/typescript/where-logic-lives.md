@@ -10,7 +10,7 @@ import { relativeDay } from '../lib/content/dates';
 import { loadHub, type HubEntry } from '../lib/content/hub';
 
 // src/scripts/diagrams.ts — shared client DOM; theme helpers stay in src/lib/theme/
-import { darkMermaidThemeVariables, lightMermaidThemeVariables } from '../lib/theme/mermaid';
+import { mermaidSiteConfig } from '../lib/theme/mermaid';
 
 // src/components/entry-view/related.ts next to entry-view.astro
 import type { HubEntry } from '../../lib/content/hub';

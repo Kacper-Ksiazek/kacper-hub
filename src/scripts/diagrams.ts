@@ -1,5 +1,5 @@
 import mermaid from 'mermaid';
-import { darkMermaidThemeVariables, lightMermaidThemeVariables } from '../lib/theme/mermaid';
+import { mermaidSiteConfig } from '../lib/theme/mermaid';
 
 let renderQueue: Promise<void> | null = null;
 let diagramId = 0;
@@ -15,8 +15,7 @@ function configure() {
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'loose',
-      theme: 'base',
-      themeVariables: dark ? darkMermaidThemeVariables() : lightMermaidThemeVariables(),
+      ...mermaidSiteConfig(dark),
     });
   } catch {
     mermaid.initialize({
@@ -76,14 +75,18 @@ export async function renderDiagrams() {
 }
 
 function queueRender() {
-  renderQueue ??= renderDiagrams().catch((error) => {
-    const message = error instanceof Error ? error.message : 'Diagrams failed to load';
-    for (const figure of document.querySelectorAll<HTMLElement>('figure[data-mermaid]:not([data-rendered])')) {
-      showDiagramError(figure, message);
-    }
-  }).finally(() => {
-    renderQueue = null;
-  });
+  renderQueue ??= renderDiagrams()
+    .catch((error) => {
+      const message = error instanceof Error ? error.message : 'Diagrams failed to load';
+      for (const figure of document.querySelectorAll<HTMLElement>(
+        'figure[data-mermaid]:not([data-rendered])',
+      )) {
+        showDiagramError(figure, message);
+      }
+    })
+    .finally(() => {
+      renderQueue = null;
+    });
   return renderQueue;
 }
 
