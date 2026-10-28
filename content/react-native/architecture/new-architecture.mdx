@@ -1,0 +1,203 @@
+---
+title: React Native New Architecture
+type: note
+description: How the New Architecture replaces the async JSON bridge with JSI, and how Fabric, TurboModules, and Codegen build on it.
+tags: [react-native, new-architecture, jsi, fabric, turbomodules, codegen]
+status: learning
+created: 2026-10-28
+updated: 2026-10-28
+related: []
+references:
+  - title: About the New Architecture
+    url: https://reactnative.dev/architecture/landing-page
+    kind: docs
+  - title: Fabric renderer
+    url: https://reactnative.dev/architecture/fabric-renderer
+    kind: docs
+  - title: Turbo Native Modules introduction
+    url: https://reactnative.dev/docs/turbo-native-modules-introduction
+    kind: docs
+---
+
+The New Architecture is the **redesign of React Native internals** that the team has worked on since 2018. It has been **experimental opt-in since React Native 0.68** and **is the default in every project since 0.76**. It has **four parts**: *JSI* (the interface between JavaScript and C++), Fabric (the renderer), TurboModules (native modules), and Codegen (type-checked glue between them).
+
+## Why the legacy bridge had to go
+
+In the legacy architecture the JavaScript thread and the native threads talk through an **asynchronous bridge**. Every message is **serialized to *JSON*** and put on a queue. The other side **parses it later, on its own thread**. That design has four consequences:
+
+- **No synchronous calls.** JavaScript cannot ask native code for a value and use it in the same step.
+- **A layout jump with `onLayout`.** You measure a view in the `onLayout` event and set state from it. That update can apply after the previous render was already painted, so the user sees an intermediate state.
+- **Serialization cost for large data.** A camera frame buffer is about 30 *MB*, roughly 2 *GB* per second. **The bridge could not carry that**, which is why real-time frame processing was out of reach.
+- **Every native module loaded at startup**, whether the screen used it or not.
+
+## The legacy bridge and the New Architecture side by side
+
+```mermaid
+flowchart LR
+  subgraph Legacy
+    L1[JavaScript] --> L2[JSON bridge queue] --> L3[Native]
+  end
+  subgraph New
+    N1[JavaScript] -->|direct reference via JSI| N2[Shared C++ layer<br/>Fabric and TurboModules]
+    N2 --> N3[Platform: iOS or Android]
+  end
+```
+
+Read each subgraph left to right. In the legacy flow every call passes through the queue as *JSON*. In the new flow JavaScript holds a reference to the C++ layer and calls into it directly.
+
+## JSI: JavaScript holds a C++ object
+
+*JSI* (JavaScript Interface) is a **C++ interface to the JavaScript engine**. Hermes is the default engine, and *JSI* is engine-agnostic, so the engine can be swapped without changing the code on top. With *JSI*, JavaScript can **hold a reference to a C++ object and call its methods directly**, with no serialization, and the call can be synchronous. The reverse also works: C++ can hold JavaScript values.
+
+Everything else in the New Architecture is **built on this**. The same mechanism lets libraries **expose databases, images, or audio samples as objects** instead of copied payloads. Core components such as `View` and `Text` also **stop paying the serialization cost** when they initialize and re-render.
+
+## A JSI host object in C++
+
+```cpp
+#include <jsi/jsi.h>
+
+using namespace facebook;
+
+class CounterHostObject : public jsi::HostObject {
+ public:
+  jsi::Value get(jsi::Runtime& rt, const jsi::PropNameID& name) override {
+    auto prop = name.utf8(rt);
+
+    if (prop == "increment") {
+      return jsi::Function::createFromHostFunction(
+          rt,
+          name,
+          0,
+          [this](jsi::Runtime& rt, const jsi::Value&, const jsi::Value*, size_t) {
+            count_ += 1;
+            return jsi::Value(count_);
+          });
+    }
+
+    return jsi::Value::undefined();
+  }
+
+ private:
+  int count_ = 0;
+};
+```
+
+This is **a sketch of the design**. When JavaScript reads `counter.increment`, the runtime calls `get` and receives a real function. **Calling it runs the C++ lambda in the same call stack**. That is the layer that replaces a bridge message.
+
+The object reaches JavaScript when native code installs it, for example with `rt.global().setProperty(rt, "counter", jsi::Object::createFromHostObject(rt, std::make_shared<CounterHostObject>()));`. The lambda captures `this`, so **the host object must outlive the function** it returned.
+
+## Fabric: the new renderer
+
+Fabric is the renderer. It **turns React elements into a shadow tree in a shared C++ core**, runs the Yoga layout engine over that tree, and commits the result to the host views. Because the core is C++ and shared, behavior is **more consistent across platforms** and easier to bring to new ones. A few points matter in practice:
+
+- **The shadow tree is immutable.** A new render produces a new tree, which makes thread-safe layout possible.
+- **View flattening is on by default on both iOS and Android.** It began as an Android performance fix and removes host views that only exist for layout.
+- **Host components are initialized lazily**, which gives faster startup.
+- **Props reach the host without *JSON*.** The renderer reads JavaScript values directly through *JSI*.
+- **Layout is synchronous.** Fabric can measure and render a React surface synchronously, so embedding a React Native view in a host view no longer causes a jump. Take a tooltip that must sit next to a target view: it needs the target's position before it can render. In legacy code you call `targetRef.current?.measureInWindow(...)` and then `setTargetRect(...)` inside `onLayout`. That update is **not guaranteed to land in the same commit**, so the first render paints the tooltip in the wrong place and a later commit moves it. The New Architecture version makes the same two calls inside `useLayoutEffect(() => { ... }, [setTargetRect])`, so the measurement and `setTargetRect` happen **in one commit, with no wrong-place frame**.
+- **React 18 concurrent features work.** These are **Suspense for data fetching, transitions, and automatic batching**. `startTransition` marks an update as lower priority, so React can interrupt rendering it for a more urgent one. `useTransition` does the same and also returns `isPending`.
+
+## Render, commit, mount
+
+```mermaid
+flowchart TD
+  A[React render<br/>React element tree] --> B[Shadow tree created in C++]
+  B --> C[Layout with Yoga in C++]
+  C --> D[Commit<br/>new tree is promoted]
+  D --> E[Mount<br/>diff applied to native views<br/>on the UI thread]
+```
+
+Read it top to bottom. Render produces elements, which become a shadow tree. Layout runs in C++, the commit promotes that tree, and mount applies the difference to the native views on the *UI* thread.
+
+## Three trees, in order
+
+Fabric works with **three trees: the React element tree, the shadow tree, and the host view tree**. **Yoga is a layout engine, a C++ flexbox library, and is not a tree.** It runs over the shadow tree and writes size and position into its nodes. Take `<View><Text>Hi</Text></View>` as the running example.
+
+<Steps>
+  <Step title="React element tree">
+  **React builds it in *JS* during render.** It holds **plain descriptions of what to show** (type, props, children), with **no layout and no native views**. The example is two elements: a `View` that contains a `Text`.
+  </Step>
+  <Step title="Shadow tree">
+  **The shared C++ core builds it from the element tree**, with one shadow node per element, plus nodes that exist only for layout. **It is immutable**: an update creates a new tree that shares the unchanged nodes. **Yoga runs over this tree** and gives each node a computed frame. The example becomes **two shadow nodes**, and **Yoga sets the frame of each**.
+  </Step>
+  <Step title="Host view tree">
+  **This is the *UI* tree of real native views**, `UIView` on iOS and `android.view.View` on Android. **Mount applies the diff between the previous and the new committed shadow tree** to these views on the *UI* thread. **View flattening leaves fewer views than shadow nodes**, because a view that only exists for layout gets no native view. The example becomes native views for the `View` and the `Text`, or fewer if a node is only there for layout.
+  </Step>
+</Steps>
+
+## TurboModules and Codegen
+
+TurboModules are **native modules exposed through *JSI***. They load **lazily on first use** instead of all at startup. Codegen reads a typed spec written in Flow or TypeScript and **generates the C++ and platform glue**. If the JavaScript side and the native side disagree, the build fails, so the mismatch never reaches runtime.
+
+A Turbo Native Module is three things: **the spec, the native code you write, and the generated interfaces**. The workflow has four steps: **define the spec, configure Codegen, use the spec in app code, implement the generated interfaces natively**.
+
+- **The spec file name starts with `Native`** (for example `NativeLocalStorage.ts`) and lives in a `specs` folder.
+- **`codegenConfig` in `package.json`** names the spec, sets `type` to `modules`, and points `jsSrcsDir` at `specs`.
+- **On Android**, Codegen runs through the Gradle task `generateCodegenArtifactsFromSchema` during the build. You implement the generated spec class and register it through a `BaseReactPackage`.
+- **On iOS**, CocoaPods adds Codegen as script phases, so it runs on `pod install`. You implement the generated protocol in an Objective-C++ class and map it with `codegenConfig.ios.modulesProvider`.
+- **The same mechanism covers Fabric component props.** Codegen uses the JavaScript component declaration as the source of truth and generates C++ structs for the props.
+
+## A TurboModule spec
+
+```ts
+import type {TurboModule} from 'react-native';
+import {TurboModuleRegistry} from 'react-native';
+
+export interface Spec extends TurboModule {
+  setItem(value: string, key: string): void;
+  getItem(key: string): string | null;
+  removeItem(key: string): void;
+  clear(): void;
+  // Addition to the docs example: an async method.
+  getItemAsync(key: string): Promise<string | null>;
+}
+
+export default TurboModuleRegistry.getEnforcing<Spec>('NativeLocalStorage');
+```
+
+This is the single source of truth that Codegen turns into native interfaces. `getItem` is synchronous and returns the value directly, which the bridge could not do. `getItemAsync` is an addition to the docs example, to show the `Promise` form. `TurboModuleRegistry.getEnforcing` **throws if the module is missing**, while `TurboModuleRegistry.get` returns `null`.
+
+## Threading changes
+
+<Compare>
+  <Side title="Legacy" kicker="Async bridge" icon="Workflow">
+  The work is split across **fixed *JS*, *UI*, and shadow threads**. They communicate **only through the asynchronous, batched bridge**.
+  </Side>
+  <Side title="New Architecture" kicker="JSI" icon="Smartphone">
+  **Render can run on any thread**, and JavaScript can **call the *UI* thread synchronously through *JSI***. Events carry priorities, so an urgent interaction can run ahead of other work.
+  </Side>
+</Compare>
+
+## Legacy versus new, piece by piece
+
+| Piece | Legacy | New Architecture |
+| --- | --- | --- |
+| Communication | **Async bridge**, *JSON* messages on a queue | **Direct calls through *JSI*** |
+| Renderer | Old renderer, **async layout** | **Fabric**, shared C++ core, sync layout possible |
+| Native modules | Plain native modules, **all loaded at startup** | **TurboModules, loaded lazily** on first use |
+| Type safety | Mismatch **found at runtime** | **Codegen fails the build** on a mismatch |
+| Startup | Every module **initialized up front** | **Lazy** host components and modules |
+| Sync calls | **Not possible** | **Possible** through *JSI* |
+
+## What it does not give you for free
+
+<Callout tone="warning" title="Enabling it is not an automatic speedup">
+Turning the New Architecture on **may not improve performance or *UX* by itself**. Serialization may not have been the bottleneck in your app. Gains such as **synchronous layout and transitions need code changes**. Libraries must support the New Architecture too, and the **interop layer** lets old modules and components keep working in the meantime.
+</Callout>
+
+## Enabling and opting out
+
+<Tabs>
+  <Tab title="Android">
+  In `android/gradle.properties`, **`newArchEnabled=true` turns it on**, and setting it to `newArchEnabled=false` opts out.
+  </Tab>
+  <Tab title="iOS">
+  It is **on by default since 0.76**. To opt out, add `ENV['RCT_NEW_ARCH_ENABLED'] = '0'` in the main scope of `ios/Podfile`, then run `bundle exec pod install`.
+  </Tab>
+</Tabs>
+
+## Check yourself
+
+<Reveal title="Why can JSI call a native function synchronously when the bridge could not?">
+Because JavaScript holds a **direct reference to a C++ object** and invokes its method **in the same call stack**. The bridge instead enqueued a serialized *JSON* message that another thread handled later.
+</Reveal>
