@@ -60,6 +60,16 @@ a {
   gap: 0.5rem;
 }
 
+.sidebar-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.sidebar-collapse {
+  display: none;
+}
+
 .sidebar-resize {
   position: absolute;
   top: 0;
@@ -1918,8 +1928,33 @@ h1 {
 }
 
 @media (min-width: 761px) {
+  .sidebar-collapse {
+    display: inline-flex;
+  }
+
   .topbar {
     display: none;
+  }
+
+  [data-sidebar-collapsed='true'] .shell {
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+
+  [data-sidebar-collapsed='true'] .sidebar {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    visibility: hidden;
+    border-right-width: 0;
+  }
+
+  [data-sidebar-collapsed='true'] .topbar {
+    display: flex;
+  }
+
+  [data-sidebar-collapsed='true'] .nav-toggle {
+    display: inline-flex;
   }
 }
 

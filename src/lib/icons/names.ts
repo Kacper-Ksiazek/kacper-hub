@@ -20,6 +20,7 @@ export const HUB_ICON_NAMES = [
   'Link',
   'Menu',
   'Moon',
+  'PanelLeftClose',
   'Search',
   'Shield',
   'Smartphone',

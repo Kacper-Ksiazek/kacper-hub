@@ -38,6 +38,9 @@ const { hub, title, description = SITE_DESCRIPTION, current = '' } = Astro.props
       if (storedWidth >= 280 && storedWidth <= 560) {
         document.documentElement.style.setProperty('--sidebar-width', `${storedWidth}px`);
       }
+      if (localStorage.getItem('sidebar-collapsed') === 'true') {
+        document.documentElement.dataset.sidebarCollapsed = 'true';
+      }
     </script>
   </head>
   <body>
@@ -61,12 +64,6 @@ const { hub, title, description = SITE_DESCRIPTION, current = '' } = Astro.props
       </div>
     </div>
     <script>
-      const sidebar = document.getElementById('sidebar');
-      const toggle = document.querySelector('.nav-toggle');
-      toggle?.addEventListener('click', () => {
-        const open = sidebar?.classList.toggle('is-open') ?? false;
-        toggle.setAttribute('aria-expanded', String(open));
-      });
       document.getElementById('theme-toggle')?.addEventListener('click', () => {
         const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
         document.documentElement.dataset.theme = next;
