@@ -608,6 +608,8 @@ h1 {
   --tw-prose-pre-code: var(--ink);
   --tw-prose-quotes: var(--muted);
   --tw-prose-bullets: var(--muted);
+  --tw-prose-th-borders: var(--line);
+  --tw-prose-td-borders: color-mix(in srgb, var(--line) 70%, transparent);
   --code-font: 0.88rem;
   --code-line: calc(var(--code-font) * 1.5);
   --code-copy-size: 1.85rem;
@@ -740,8 +742,69 @@ h1 {
   border: 1px solid var(--line);
 }
 
-.prose table {
-  font-size: 1em;
+.prose :where(table):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  width: 100%;
+  max-width: 100%;
+  margin: 1.25rem 0;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--bg-raised);
+  font-size: 0.98rem;
+  line-height: 1.55;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  overflow: hidden;
+}
+
+.prose :where(thead):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  background: var(--bg-sunken);
+}
+
+.prose :where(th):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-transform: none;
+}
+
+.prose :where(td):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  padding: 0.75rem 0.9rem;
+  vertical-align: top;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.prose :where(tbody tr:last-child td):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  border-bottom: 0;
+}
+
+.prose :where(tbody tr:nth-child(even) td):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  background: color-mix(in srgb, var(--bg-sunken) 55%, var(--bg-raised));
+}
+
+.prose :where(th:first-child, td:first-child):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  width: 24%;
+}
+
+.prose :where(thead tr:first-child th:first-child):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  border-top-left-radius: 0.75rem;
+}
+
+.prose :where(thead tr:first-child th:last-child):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  border-top-right-radius: 0.75rem;
+}
+
+.prose :where(tbody tr:last-child td:first-child):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  border-bottom-left-radius: 0.75rem;
+}
+
+.prose :where(tbody tr:last-child td:last-child):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  border-bottom-right-radius: 0.75rem;
 }
 
 .prose a.wiki-link {
@@ -1428,6 +1491,13 @@ h1 {
   border-radius: 1rem;
 }
 
+.diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
 .diagram[data-diagram-busy] {
   position: relative;
   min-height: 5rem;
@@ -1719,17 +1789,21 @@ h1 {
 
 .prose li.step {
   margin: 0;
-  padding: 0;
 }
 
 .prose li.step::marker {
   content: '';
 }
 
+.prose li.step,
 .step {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.15rem 0.85rem;
+  padding: 0.9rem 1rem 1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--bg-raised);
   counter-increment: step;
 }
 
@@ -1737,13 +1811,13 @@ h1 {
   grid-row: 1 / span 2;
   display: grid;
   place-items: center;
-  width: 2.05rem;
-  height: 2.05rem;
-  margin-top: 0.35rem;
+  width: 2.65rem;
+  height: 2.65rem;
+  margin-top: 0.15rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 16%, var(--bg-raised));
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-sunken));
   color: var(--accent);
-  font-size: 0.92rem;
+  font-size: 1.08rem;
   font-weight: 650;
 }
 
