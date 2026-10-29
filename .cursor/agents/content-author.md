@@ -15,7 +15,7 @@ Defaults for every note:
 - Write the mechanism, what you see in the app, and where it still matters.
 - When there is a message, config, or API, include a fenced snippet and a sentence that names it. React Native samples are TypeScript (`ts` or `tsx`).
 - Organize the body with `##` and `###`. When adding headings to an existing note, keep the sentences.
-- Italicize all-caps abbreviations (*HTTP*, *API*) and bold the load-bearing phrase of each teaching sentence. The marks are in the author skill under Emphasis.
+- Italicize all-caps abbreviations (*HTTP*, *API*). The rule is in the author skill under Emphasis.
 - Choose a content block only from `.cursor/rules/content-blocks.mdc`. A block belongs in `.mdx` and is not imported.
 - Put the closing code fence alone on its line. `bun run validate` does not catch a fence that stays open.
 

@@ -12,7 +12,7 @@ related: [callout, compare, steps, tabs, reveal]
 
 ## How you choose
 
-Start at the question. Each branch is **one block**, and the name in the table opens that block's note.
+Start at the question. Each branch is one block, and the name in the table opens that block's note.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 220}} }%%
@@ -33,11 +33,11 @@ flowchart TD
 | Two shapes of one fact | [[tabs]] |
 | A question whose answer stays on the page | [[reveal]] |
 
-A fact that matches none of them stays **a paragraph, a table, or a fence**.
+A fact that matches none of them stays a paragraph, a table, or a fence.
 
 ## A tag, not an import
 
-An `.mdx` note names the block. The file does not import it. A `.md` note stays markdown, and a tag from this list in a `.md` file **fails the build**. Do not set `class`, `style`, or `client:` on a block. The build rejects those, and it rejects a tag outside this list.
+An `.mdx` note names the block. The file does not import it. A `.md` note stays markdown, and a tag from this list in a `.md` file fails the build. Do not set `class`, `style`, or `client:` on a block. The build rejects those, and it rejects a tag outside this list.
 
 ```mdx
 <Callout tone="advice" title="What you see">

@@ -8,6 +8,8 @@
   --accent: #9f1239;
   --accent-ink: #fff7f7;
   --code-bg: var(--blackberry-50);
+  --code-inline-bg: var(--blackberry-50);
+  --code-inline-border: color-mix(in srgb, var(--blackberry-200) 28%, transparent);
   --warn: #b45309;
   --advice: #1d4e89;
   --text-leading: 1.8;
@@ -25,6 +27,8 @@
   --accent: #fb7185;
   --accent-ink: #2a1016;
   --code-bg: var(--blackberry-900);
+  --code-inline-bg: var(--blackberry-700);
+  --code-inline-border: color-mix(in srgb, var(--blackberry-500) 42%, var(--blackberry-600));
   --warn: #fbbf24;
   --advice: #93c5fd;
   color-scheme: dark;

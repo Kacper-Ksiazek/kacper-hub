@@ -18,11 +18,11 @@ references:
 
 ## What stack transitions control
 
-**`@react-navigation/stack`** wraps each route in a **card container** whose motion you shape with **`cardStyleInterpolator`**. That function receives **`{ current, next, layouts, insets }`** and returns styles for the card (opacity, transform, overlay, shadow) while the navigator pushes or pops. **`headerStyleInterpolator`** applies the same progress model to the header bar. These hooks run on React Navigation's **Animated** *API* path, not on [[reanimated]] worklets by default. **Use stack interpolators for route chrome**; **use [[reanimated]] when per-screen UI must animate on the *UI* thread** outside the card wrapper.
+`@react-navigation/stack` wraps each route in a card container whose motion you shape with `cardStyleInterpolator`. That function receives `{ current, next, layouts, insets }` and returns styles for the card (opacity, transform, overlay, shadow) while the navigator pushes or pops. `headerStyleInterpolator` applies the same progress model to the header bar. These hooks run on React Navigation's Animated *API* path, not on [[reanimated]] worklets by default. Use stack interpolators for route chrome; **use [[reanimated]] when per-screen UI must animate on the *UI* thread** outside the card wrapper.
 
 ## How current and next progress behave
 
-On a push from screen A to B, **B's `current.progress` runs 0→1** while **A keeps `current.progress` at 1** and **`next.progress` on A runs 0→1** to drive the outgoing card.
+On a push from screen A to B, B's `current.progress` runs 0→1 while A keeps `current.progress` at 1 and `next.progress` on A runs 0→1 to drive the outgoing card.
 
 ```mermaid
 flowchart TD
@@ -34,7 +34,7 @@ flowchart TD
 
 ## Minimal fade via cardStyleInterpolator
 
-A custom **`cardStyleInterpolator`** maps **`current.progress`** to **`cardStyle.opacity`** for the entering screen; pair **`next.progress`** on the screen below when you want the outgoing card to fade in sync.
+A custom `cardStyleInterpolator` maps `current.progress` to `cardStyle.opacity` for the entering screen; pair `next.progress` on the screen below when you want the outgoing card to fade in sync.
 
 ```tsx
 import { createStackNavigator } from '@react-navigation/stack';
@@ -70,25 +70,25 @@ function AppStack() {
 
 <Compare>
   <Side title="Stack Animated interpolators" kicker="Presets" icon="LayoutGrid">
-  **`CardStyleInterpolators.forHorizontalIOS`**, **`forVerticalIOS`**, **`forFadeFromBottomAndroid`**, and related exports **encode platform-style push/pop without hand-written `interpolate` calls**. **They are enough when you only need standard card motion and header parallax** on the stack navigator's built-in Animated driver.
+  `CardStyleInterpolators.forHorizontalIOS`, `forVerticalIOS`, `forFadeFromBottomAndroid`, and related exports encode platform-style push/pop without hand-written `interpolate` calls. They are enough when you only need standard card motion and header parallax on the stack navigator's built-in Animated driver.
   </Side>
   <Side title="Reanimated custom transitions" kicker="UI thread" icon="Smartphone">
-  **Per-screen choreography beyond the card shell** (shared values, layout animations, coordinated lists) usually lives in **screen components with [[reanimated]]**, or in **`@react-navigation/native-stack`** / community patterns that **wire Reanimated shared values into custom interpolators**. **Stack presets do not replace workletized content** inside each route.
+  Per-screen choreography beyond the card shell (shared values, layout animations, coordinated lists) usually lives in screen components with [[reanimated]], or in `@react-navigation/native-stack` / community patterns that wire Reanimated shared values into custom interpolators. Stack presets do not replace workletized content inside each route.
   </Side>
 </Compare>
 
 ## Gestures on the stack card
 
-**Horizontal dismiss** on iOS-style stacks ties a **pan gesture** to **transition progress** so the card follows the finger and finishes or snaps back on release. **`@react-navigation/stack`** exposes **`gestureEnabled`**, **`gestureDirection`**, and **`gestureResponseDistance`**; under the hood the gesture pipeline expects **[[react-native-gesture-handler]]** so pans compete cleanly with scroll views. **Gesture-driven progress writes into the same Animated values the interpolator reads**, so **`cardStyleInterpolator` output stays in sync with finger position** during an interactive pop.
+Horizontal dismiss on iOS-style stacks ties a pan gesture to transition progress so the card follows the finger and finishes or snaps back on release. `@react-navigation/stack` exposes `gestureEnabled`, `gestureDirection`, and `gestureResponseDistance`; under the hood the gesture pipeline expects [[react-native-gesture-handler]] so pans compete cleanly with scroll views. Gesture-driven progress writes into the same Animated values the interpolator reads, so `cardStyleInterpolator` output stays in sync with finger position during an interactive pop.
 
 ## Shared elements at a high level
 
 <Callout tone="advice" title="Matching views across routes">
-**Shared element transitions** need **the same visual identity on two routes**: a **shared tag or id** (`react-native-shared-element`) or **Reanimated 3+ shared transition props** so one element **morphs from source layout to destination layout** during the navigation animation. **Experimental APIs and package names change by React Navigation and Reanimated version**, so **confirm the doc set for your stack (`stack` vs `native-stack`) before shipping**. Details of worklets and shared values stay in [[reanimated]].
+Shared element transitions need the same visual identity on two routes: a shared tag or id (`react-native-shared-element`) or Reanimated 3+ shared transition props so one element morphs from source layout to destination layout during the navigation animation. Experimental APIs and package names change by React Navigation and Reanimated version, so confirm the doc set for your stack (`stack` vs `native-stack`) before shipping. Details of worklets and shared values stay in [[reanimated]].
 </Callout>
 
 ## Which screen owns progress during a push?
 
 <Reveal title="For screens A then B, whose progress animates 0 to 1?">
-**Screen B's `current.progress` animates from 0 to 1** while it enters. **Screen A keeps `current.progress` at 1** and uses **`next.progress` (0→1)** to style the card that sits underneath or slides away.
+Screen B's `current.progress` animates from 0 to 1 while it enters. Screen A keeps `current.progress` at 1 and uses `next.progress` (0→1) to style the card that sits underneath or slides away.
 </Reveal>

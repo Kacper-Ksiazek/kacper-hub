@@ -27,17 +27,17 @@ references:
 
 ## Which tool runs which command
 
-**Three prefixes** cover every command below. `npx expo` runs on the laptop, and `eas` talks to Expo's cloud. What each tool is lives in [[expo]].
+Three prefixes cover every command below. `npx expo` runs on the laptop, and `eas` talks to Expo's cloud. What each tool is lives in [[expo]].
 
 | Command prefix | What it talks to | Needs an Expo account |
 | --- | --- | --- |
-| `npx expo ...` (Expo *CLI*) | **Local dev and prebuild** on the machine: dev server, local builds, prebuild, install, lint, config | **Optional**: signing in lets the dev server *code sign* manifests |
-| `npx create-expo-app` | **Creates the project folder** from a template on the machine | **Not mentioned** on the page |
-| `eas ...` (*EAS* *CLI*) | **Cloud build and update** through *EAS* Build and *EAS* Update | **Yes**: the build guide lists an Expo account as a prerequisite |
+| `npx expo ...` (Expo *CLI*) | Local dev and prebuild on the machine: dev server, local builds, prebuild, install, lint, config | Optional: signing in lets the dev server *code sign* manifests |
+| `npx create-expo-app` | Creates the project folder from a template on the machine | Not mentioned on the page |
+| `eas ...` (*EAS* *CLI*) | Cloud build and update through *EAS* Build and *EAS* Update | Yes: the build guide lists an Expo account as a prerequisite |
 
 ## Create a project
 
-`create-expo-app` creates and sets up a new project. The tag `default@sdk-58` is taken from the docs page on the day of writing (2026-10-28), so **the *SDK* tag tracks the docs date**. Without `--template` during the *SDK* 58 transition period, the page says `@latest` creates an *SDK* 57 project, which is **the one Expo Go on a physical device needs**.
+`create-expo-app` creates and sets up a new project. The tag `default@sdk-58` is taken from the docs page on the day of writing (2026-10-28), so **the *SDK* tag tracks the docs date**. Without `--template` during the *SDK* 58 transition period, the page says `@latest` creates an *SDK* 57 project, which is the one Expo Go on a physical device needs.
 
 ```sh
 npx create-expo-app@latest --template default@sdk-58
@@ -101,7 +101,7 @@ Skips generating `AGENTS.md` and `.claude/settings.json`.
 
 ## Create a project with each package manager
 
-**Same command, four package managers**, per the build and update guides, here with the app name `my-app`.
+Same command, four package managers, per the build and update guides, here with the app name `my-app`.
 
 <Tabs>
   <Tab title="npm">
@@ -128,7 +128,7 @@ Skips generating `AGENTS.md` and `.claude/settings.json`.
 
 ## Run the dev server
 
-`npx expo start` **opens a dev build when `expo-dev-client` is installed**, and Expo Go otherwise. The server runs Metro on `http://localhost:8081` by default. The Expo *CLI* page does not list `--clear` for `start`, so it is not included here.
+`npx expo start` opens a dev build when `expo-dev-client` is installed, and Expo Go otherwise. The server runs Metro on `http://localhost:8081` by default. The Expo *CLI* page does not list `--clear` for `start`, so it is not included here.
 
 ```sh
 npx expo start
@@ -174,7 +174,7 @@ Starts the server on the first available port instead of the default 8081.
 
 ## Terminal UI shortcuts
 
-**Keys work while `npx expo start` runs.** The table lists only keys named on the Expo *CLI* page.
+Keys work while `npx expo start` runs. The table lists only keys named on the Expo *CLI* page.
 
 | Key | Action |
 | --- | --- |
@@ -256,12 +256,12 @@ yarn expo install typescript -- -D
 
 Passes everything after `--` to the package manager, here `yarn add typescript -D`.
 
-To use a version different from the recommended one, **exclude packages in `expo.install.exclude`** in `package.json`, which skips version checking for them.
+To use a version different from the recommended one, exclude packages in `expo.install.exclude` in `package.json`, which skips version checking for them.
 
 ## Why install is not npm install
 
 <Callout tone="advice" title="Use expo install for packages that touch react-native">
-Unlike the web, React Native is not backwards compatible, so an npm package often needs **the exact version that matches the installed `react-native`**. `npx expo install` uses Expo's list of known working versions, which the page calls a best-effort tool. `npm install` has no such list and takes whatever version the registry resolves.
+Unlike the web, React Native is not backwards compatible, so an npm package often needs the exact version that matches the installed `react-native`. `npx expo install` uses Expo's list of known working versions, which the page calls a best-effort tool. `npm install` has no such list and takes whatever version the registry resolves.
 </Callout>
 
 ## Build and inspect locally
@@ -408,7 +408,7 @@ Signs out of the Expo account.
   npx expo install expo-dev-client
   ```
 
-  **`eas whoami` checks the account.** `eas build:configure` prepares the project for *EAS* Build, and `expo-dev-client` makes the build a development build.
+  `eas whoami` checks the account. `eas build:configure` prepares the project for *EAS* Build, and `expo-dev-client` makes the build a development build.
   </Step>
   <Step title="Build">
   Pick the platform with `--platform`, and label the build with `--message`.
@@ -420,7 +420,7 @@ Signs out of the Expo account.
   eas build:list
   ```
 
-  `eas build:list` shows the builds. **A store build needs a store membership**: the page names Google Play Developer (a one-time $25 *USD* fee) and the Apple Developer Program ($99 *USD*), both as stated on that page.
+  `eas build:list` shows the builds. A store build needs a store membership: the page names Google Play Developer (a one-time $25 *USD* fee) and the Apple Developer Program ($99 *USD*), both as stated on that page.
   </Step>
   <Step title="Configure and publish an update">
   `eas update:configure` writes `runtimeVersion` and `updates.url`, and adds `extra.eas.projectId` when the project had no *EAS* service before.
@@ -436,7 +436,7 @@ Signs out of the Expo account.
 
 ## EAS CLI reference
 
-**`eas build` waits by default**, until the build finishes, and it can be interrupted when you prefer not to wait.
+`eas build` waits by default, until the build finishes, and it can be interrupted when you prefer not to wait.
 
 ```sh
 npm install --global eas-cli

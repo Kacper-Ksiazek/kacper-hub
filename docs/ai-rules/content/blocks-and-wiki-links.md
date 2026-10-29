@@ -10,7 +10,7 @@ A note may use only `Callout`, `Compare`, `Side`, `Steps`, `Step`, `Tabs`, `Tab`
 The map of every block is [[content-blocks|Content blocks]].
 
 <Callout tone="advice" title="Install Watchman">
-  Metro can start without it and **fall back to a slower watcher**.
+  Metro can start without it and fall back to a slower watcher.
 </Callout>
 
 <Compare>

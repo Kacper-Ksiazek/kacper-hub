@@ -33,9 +33,9 @@ references:
 
 ## What Yoga is, and what it is not
 
-Yoga is **an embeddable, portable layout engine** written in C++ that targets web standards, which here means flexbox. Yoga is a library: **not a tree and not a renderer.** It owns no views and draws nothing. A host program builds Yoga nodes, sets styles on them, asks for a layout, and reads the resulting frames back.
+Yoga is an embeddable, portable layout engine written in C++ that targets web standards, which here means flexbox. Yoga is a library: not a tree and not a renderer. It owns no views and draws nothing. A host program builds Yoga nodes, sets styles on them, asks for a layout, and reads the resulting frames back.
 
-The three trees in [[new-architecture]] are easy to get mixed up with Yoga. The three trees are the React element tree, the shadow tree, and the host view tree (the *UI* tree). Yoga is none of them. It is **the layout engine on the shadow tree** and writes position and size into its nodes.
+The three trees in [[new-architecture]] are easy to get mixed up with Yoga. The three trees are the React element tree, the shadow tree, and the host view tree (the *UI* tree). Yoga is none of them. It is the layout engine on the shadow tree and writes position and size into its nodes.
 
 ## Input and output of a layout pass
 
@@ -47,7 +47,7 @@ flowchart LR
   D --> E[Host mounts native views<br/>with those frames]
 ```
 
-Read it left to right. A styled node tree and the available size of the root go into a single call. Out come **left, top, width, and height on every node**. The host uses those frames when it mounts native views.
+Read it left to right. A styled node tree and the available size of the root go into a single call. Out come left, top, width, and height on every node. The host uses those frames when it mounts native views.
 
 ## The Yoga node API in C
 
@@ -55,8 +55,8 @@ Yoga exposes a plain C *API* of opaque handles. A `YGNodeRef` is a handle to one
 
 ### Build the tree
 
-- **`YGNodeNew`** creates a node.
-- **`YGNodeInsertChild(node, child, index)`** attaches a child at an index.
+- `YGNodeNew` creates a node.
+- `YGNodeInsertChild(node, child, index)` attaches a child at an index.
 
 ### Set flex styles
 
@@ -72,7 +72,7 @@ Yoga exposes a plain C *API* of opaque handles. A `YGNodeRef` is a handle to one
 - `YGNodeStyleSetPadding`
 - `YGNodeStyleSetGap`
 
-**Width and height setters also have percent and auto forms**, for example:
+Width and height setters also have percent and auto forms, for example:
 
 - `YGNodeStyleSetWidthPercent`
 - `YGNodeStyleSetWidthAuto`
@@ -81,7 +81,7 @@ The same pattern exists for height and for padding on each edge.
 
 ### Calculate layout and read frames
 
-**`YGNodeCalculateLayout` runs the layout pass** on the tree. After it finishes, the **`YGNodeLayoutGet*` readers** return each edge and dimension:
+`YGNodeCalculateLayout` runs the layout pass on the tree. After it finishes, the **`YGNodeLayoutGet*` readers** return each edge and dimension:
 
 - `YGNodeLayoutGetLeft`
 - `YGNodeLayoutGetTop`
@@ -90,14 +90,14 @@ The same pattern exists for height and for padding on each edge.
 - `YGNodeLayoutGetWidth`
 - `YGNodeLayoutGetHeight`
 
-Rounding happens at the end of the pass. **`YGNodeLayoutGetRawWidth`** returns the width before rounding.
+Rounding happens at the end of the pass. `YGNodeLayoutGetRawWidth` returns the width before rounding.
 
 ### Clone and parent links
 
-- **`YGNodeClone`** copies a node without an owner set.
-- **`YGNodeGetOwner`** and **`YGNodeGetParent`** read the owner and parent links.
+- `YGNodeClone` copies a node without an owner set.
+- `YGNodeGetOwner` and `YGNodeGetParent` read the owner and parent links.
 
-Use **`YGNodeFree`** or **`YGNodeFreeRecursive`** when the host drops a subtree.
+Use `YGNodeFree` or `YGNodeFreeRecursive` when the host drops a subtree.
 
 ## Building a tree and reading the layout
 
@@ -135,7 +135,7 @@ int main() {
 }
 ```
 
-Read it top to bottom as build, layout, read, free. The root is fixed at 300 points, and the children carry no size, only `flex` 1, 2, and 3. They split the main axis in the ratio 1 : 2 : 3, which is **1/6, 2/6, and 3/6 of 300, so widths of 50, 100, and 150**. Each left is the sum of the widths before it: 0, 50, 150. The cross axis uses the default `stretch`, so each child also gets the root height of 100. `YGUndefined` for the available size means the root's own fixed width and height decide, and `YGDirectionLTR` is the owner direction.
+Read it top to bottom as build, layout, read, free. The root is fixed at 300 points, and the children carry no size, only `flex` 1, 2, and 3. They split the main axis in the ratio 1 : 2 : 3, which is 1/6, 2/6, and 3/6 of 300, so widths of 50, 100, and 150. Each left is the sum of the widths before it: 0, 50, 150. The cross axis uses the default `stretch`, so each child also gets the root height of 100. `YGUndefined` for the available size means the root's own fixed width and height decide, and `YGDirectionLTR` is the owner direction.
 
 ## Reading a layout pass step by step
 
@@ -143,13 +143,13 @@ The four steps are a general summary of the flexbox algorithm, not read from `Ca
 
 <Steps>
   <Step title="Resolve size from the style">
-  **Width and height resolve from points, percent, or `auto`**, for example measured text.
+  Width and height resolve from points, percent, or `auto`, for example measured text.
   </Step>
   <Step title="Size along the main axis">
-  Children start from their `flexBasis`. Leftover space is then **split by `flexGrow`**, and an overflow is cut by `flexShrink`.
+  Children start from their `flexBasis`. Leftover space is then split by `flexGrow`, and an overflow is cut by `flexShrink`.
   </Step>
   <Step title="Place and align">
-  `justifyContent` positions children along the main axis, and `alignItems` and `alignSelf` position them along the cross axis. **Absolute children leave the flow** and use their containing block.
+  `justifyContent` positions children along the main axis, and `alignItems` and `alignSelf` position them along the cross axis. Absolute children leave the flow and use their containing block.
   </Step>
   <Step title="Write the frames">
   Every node ends with a computed left, top, width, and height, readable through the **`YGNodeLayoutGet*`** readers listed above.
@@ -158,21 +158,21 @@ The four steps are a general summary of the flexbox algorithm, not read from `Ca
 
 ## Text and measure functions
 
-**Yoga cannot size text**, because it knows nothing about fonts. A leaf node gets a **`YGMeasureFunc`** callback instead. The host installs it with **`YGNodeSetMeasureFunc`**. Yoga calls it during layout, possibly several times with different constraints, so **the callback has to be cheap**.
+Yoga cannot size text, because it knows nothing about fonts. A leaf node gets a `YGMeasureFunc` callback instead. The host installs it with `YGNodeSetMeasureFunc`. Yoga calls it during layout, possibly several times with different constraints, so the callback has to be cheap.
 
-The callback receives `width`, `widthMode`, `height`, and `heightMode`, and returns a **`YGSize`** (`width` and `height`). To reach host state from inside the callback:
+The callback receives `width`, `widthMode`, `height`, and `heightMode`, and returns a `YGSize` (`width` and `height`). To reach host state from inside the callback:
 
-- **`YGNodeSetContext`** stores a `void*` on the node.
-- **`YGNodeGetContext`** reads that pointer back in the callback.
-- **`YGNodeSetBaselineFunc`** supplies a baseline the same way when the host needs one.
+- `YGNodeSetContext` stores a `void*` on the node.
+- `YGNodeGetContext` reads that pointer back in the callback.
+- `YGNodeSetBaselineFunc` supplies a baseline the same way when the host needs one.
 
 ### Measure modes
 
-The three **`YGMeasureMode`** values are constraints from the parent:
+The three `YGMeasureMode` values are constraints from the parent:
 
-- **`Undefined`**: no constraint from the parent, so the node reports the size it wants.
-- **`AtMost`**: up to the given size, as large as the node wants.
-- **`Exactly`**: the parent decided the size, and the node gets those bounds.
+- `Undefined`: no constraint from the parent, so the node reports the size it wants.
+- `AtMost`: up to the given size, as large as the node wants.
+- `Exactly`: the parent decided the size, and the node gets those bounds.
 
 The host runs its own text layout inside the callback.
 
@@ -212,39 +212,39 @@ void setUpLabel(YGNodeRef label, const char* text) {
 }
 ```
 
-Read it as **the one place where the engine asks the host a question**: how big is this text under these limits. When the width is `Exactly` or `AtMost` and smaller than the full text, the sketch wraps to more lines and grows the height by 20 per line. A real host replaces the body with its font and text layout code.
+Read it as the one place where the engine asks the host a question: how big is this text under these limits. When the width is `Exactly` or `AtMost` and smaller than the full text, the sketch wraps to more lines and grows the height by 20 per line. A real host replaces the body with its font and text layout code.
 
 ## Dirty flags and re-layout
 
 Dirty state tells Yoga which nodes must run again on the next pass. The main calls:
 
-- **`YGNodeIsDirty`** reports whether a node or its subtree changed since the last layout.
-- **`YGNodeMarkDirty`** marks a node dirty when the host changes something Yoga cannot see, **required for nodes with a measure function** when measured content changes.
-- **`YGNodeSetDirtiedFunc`** registers a callback that runs when a change dirties the node.
+- `YGNodeIsDirty` reports whether a node or its subtree changed since the last layout.
+- `YGNodeMarkDirty` marks a node dirty when the host changes something Yoga cannot see, required for nodes with a measure function when measured content changes.
+- `YGNodeSetDirtiedFunc` registers a callback that runs when a change dirties the node.
 
-A later **`YGNodeCalculateLayout`** reuses cached results for nodes that are not dirty. In `CalculateLayout.cpp` the entry check treats a node as needing a visit when it is dirty and not yet laid out in this pass, when its config version changed, or when the owner direction changed. In that case it clears the cached layout and measurements. Yoga keeps one cache for layouts and one for measurements, and `CalculateLayout.cpp` handles nodes with a measure function specially, because they are the most expensive to measure. This note read that file for those points only.
+A later `YGNodeCalculateLayout` reuses cached results for nodes that are not dirty. In `CalculateLayout.cpp` the entry check treats a node as needing a visit when it is dirty and not yet laid out in this pass, when its config version changed, or when the owner direction changed. In that case it clears the cached layout and measurements. Yoga keeps one cache for layouts and one for measurements, and `CalculateLayout.cpp` handles nodes with a measure function specially, because they are the most expensive to measure. This note read that file for those points only.
 
 After a pass, the host reads frames only where something moved:
 
-- **`YGNodeGetHasNewLayout`** reports that a node or its subtree may have changed since the last calculation.
-- **`YGNodeSetHasNewLayout`** clears that flag after the host reads the new frame.
+- `YGNodeGetHasNewLayout` reports that a node or its subtree may have changed since the last calculation.
+- `YGNodeSetHasNewLayout` clears that flag after the host reads the new frame.
 
-Together those flags act as **a to-do list of nodes whose frames need to be read again**.
+Together those flags act as a to-do list of nodes whose frames need to be read again.
 
 ## Where Yoga fits in Fabric
 
 In Fabric the shadow tree is built in the shared C++ core, and layout runs there after the shadow tree is built, before commit and mount. Host views only receive finished frames. Yoga is the engine of that layout step and is never a tree: the tree is the shadow tree, as in [[new-architecture]].
 
-Two statements here are general knowledge and need a check against the React Native source: **each `ShadowNode` holds a Yoga node**, and Fabric clones nodes instead of mutating them. **Immutable tree fits clone-not-mutate**, as in [[new-architecture]]. Whether `YGNodeClone` is the Yoga call behind that cloning is general knowledge to verify in the React Native source too.
+Two statements here are general knowledge and need a check against the React Native source: each `ShadowNode` holds a Yoga node, and Fabric clones nodes instead of mutating them. Immutable tree fits clone-not-mutate, as in [[new-architecture]]. Whether `YGNodeClone` is the Yoga call behind that cloning is general knowledge to verify in the React Native source too.
 
 ## Yoga defaults differ from the web
 
 <Compare>
   <Side title="Web (CSS)" kicker="Browser" icon="Workflow">
-  **`flexDirection` defaults to `row`**, with `alignContent` `stretch` and `flexShrink` `1`.
+  `flexDirection` defaults to `row`, with `alignContent` `stretch` and `flexShrink` `1`.
   </Side>
   <Side title="React Native" kicker="Yoga" icon="Smartphone">
-  **Column, flex-start, flexShrink 0**: `flexDirection` defaults to `column`, `alignContent` to `flex-start`, and `flexShrink` to `0`. `flex` accepts a single number.
+  Column, flex-start, flexShrink 0: `flexDirection` defaults to `column`, `alignContent` to `flex-start`, and `flexShrink` to `0`. `flex` accepts a single number.
   </Side>
 </Compare>
 
@@ -252,11 +252,11 @@ Two statements here are general knowledge and need a check against the React Nat
 
 | Mistake | What Yoga does | Fix |
 | --- | --- | --- |
-| Expecting **row** by default | Lays children out in a **column** | Set `flexDirection: 'row'` |
-| **`alignItems: 'stretch'`** looks wrong | Stretch applies only when **the child has no fixed cross-axis size**, so `width: 50` blocks it | Remove the fixed cross-axis size |
-| **Percent** on an absolute child | Resolves against **the containing block**, not the direct parent | Check which ancestor is the containing block: one with a `position` other than static or a transform |
-| **Forgot `YGNodeMarkDirty`** after measure content changed | Yoga cannot see the content change, so the node is not marked dirty | Call `YGNodeMarkDirty` when the content changes |
+| Expecting row by default | Lays children out in a column | Set `flexDirection: 'row'` |
+| `alignItems: 'stretch'` looks wrong | Stretch applies only when the child has no fixed cross-axis size, so `width: 50` blocks it | Remove the fixed cross-axis size |
+| Percent on an absolute child | Resolves against the containing block, not the direct parent | Check which ancestor is the containing block: one with a `position` other than static or a transform |
+| Forgot `YGNodeMarkDirty` after measure content changed | Yoga cannot see the content change, so the node is not marked dirty | Call `YGNodeMarkDirty` when the content changes |
 
 <Callout tone="warning" title="Layout is not painting">
-**Yoga only computes frames.** A wrong-looking screen is a layout input problem: a style, the parent size, or a default. As general knowledge, a slow screen can come from many nodes or an expensive measure callback.
+Yoga only computes frames. A wrong-looking screen is a layout input problem: a style, the parent size, or a default. As general knowledge, a slow screen can come from many nodes or an expensive measure callback.
 </Callout>
