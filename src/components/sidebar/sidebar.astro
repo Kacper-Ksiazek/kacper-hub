@@ -22,14 +22,25 @@ const { hub, current } = Astro.props;
         <span class="brand-hub">Hub</span>
       </span>
     </a>
-    <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Toggle color theme">
-      <span class="when-light">
-        <Icon name="Moon" size={18} />
-      </span>
-      <span class="when-dark">
-        <Icon name="Sun" size={18} />
-      </span>
-    </button>
+    <div class="sidebar-head-actions">
+      <button
+        class="icon-button sidebar-collapse"
+        type="button"
+        aria-controls="sidebar"
+        aria-expanded="true"
+        aria-label="Hide navigation"
+      >
+        <Icon name="PanelLeftClose" size={18} />
+      </button>
+      <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Toggle color theme">
+        <span class="when-light">
+          <Icon name="Moon" size={18} />
+        </span>
+        <span class="when-dark">
+          <Icon name="Sun" size={18} />
+        </span>
+      </button>
+    </div>
   </div>
   <SearchDialog client:load />
   <TypeFilter />

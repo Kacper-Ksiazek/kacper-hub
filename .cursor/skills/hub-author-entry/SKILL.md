@@ -15,9 +15,11 @@ description: Creates or edits a learning-hub entry under content/ (note, term, d
 
 ## Frontmatter
 
+`title` is the name of the subject, at most 40 characters. It is not a sentence, and it does not list the parts in parentheses. Those parts stay in the body. `entrySchema` rejects a longer title.
+
 ```yaml
 ---
-title: Short title
+title: Short title # the name, at most 40 characters; parts stay in the body
 type: note # note | term | diagram | resource | cheatsheet
 description: One sentence, 10 to 200 characters, no period-stuffed paragraph.
 tags: [web] # kebab-case
@@ -43,7 +45,7 @@ Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-le
 - Write enough to learn the mechanism: what the code does, what you see in the product, and where it still matters. One concrete example per section. Delete a repeated introduction, not the example that makes the point.
 - Use `##` for the main parts and `###` for the pieces inside them. A section longer than a short paragraph gets a heading before it is published. When organizing an existing note, insert the headings and keep the sentences.
 - When the subject has a message, config, or API, include a fenced snippet and one sentence that names what it is. React Native samples are `ts` or `tsx`. Say when an example is the shape of the design rather than a captured payload.
-- Diagrams use a `mermaid` fence inside the section they explain. Add one sentence that says how to read it.
+- Diagrams use a `mermaid` fence inside the section they explain. Add one sentence that says how to read it. The fence is structure and labels only. Do not add `%%{init}%%`, `classDef`, `style`, or a node `class` to set color, font, or spacing. The site applies one look to every diagram from `src/scripts/diagrams.ts` and `src/lib/theme/mermaid.ts`. Break a label with `<br/>` when it should wrap.
 - The closing fence is alone on its line. The next sentence starts on the following line. `bun run validate` does not catch a fence that stays open.
 - Images sit next to the Markdown file and use a relative path.
 - Put source URLs in `references`. Do not repeat that list in the body.
@@ -67,7 +69,7 @@ Prose is scanned. Apply both marks whenever you write or edit an entry.
 
 Use a block only when the structure is the point. A sentence, a table, a code fence, or a `mermaid` fence stays markdown.
 
-Read `.cursor/rules/content-blocks.mdc` before you add a block. That registry is the catalog: what each block offers, when to leave the fact as markdown, and the props `bun run validate` accepts. Do not invent a component that is not listed there. Do not import components. The shapes in that file are the tags to copy.
+Read `.cursor/rules/content-blocks.mdc` before you add a block. That registry is the catalog: what each block offers, when to leave the fact as markdown, and the props `bun run validate` accepts. Do not invent a component that is not listed there. Do not import components. The shapes in that file are the tags to copy. On `Compare`, set each `Side` `kicker` and `icon` when the default **Track** / grid icon would hide the contrast between tracks.
 
 ## Finish
 

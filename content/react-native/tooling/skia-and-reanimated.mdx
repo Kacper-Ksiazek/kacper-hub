@@ -1,0 +1,116 @@
+---
+title: Skia with Reanimated
+type: note
+description: How react-native-skia accepts Reanimated shared values on Canvas props, plus when custom Skia drawing beats animating standard views.
+tags: [react-native, skia, reanimated, canvas, animation, drawing]
+status: learning
+created: 2026-10-28
+updated: 2026-10-28
+related: [reanimated]
+references:
+  - title: Skia animations with Reanimated
+    url: https://wcandillon.github.io/react-native-skia/docs/animations/animations
+    kind: docs
+  - title: React Native Skia repository
+    url: https://github.com/Shopify/react-native-skia
+    kind: repo
+---
+
+## What Skia adds beyond Reanimated views
+
+**`@shopify/react-native-skia`** (npm package **`react-native-skia`**) brings **Skia 2D drawing** to a React Native **`Canvas`**, so you paint circles, paths, gradients, and shaders instead of only moving **`View`** layout. **[[reanimated]]** already drives smooth motion on **`Animated.View`** through shared values and worklets; Skia is the layer when **the pixels on screen are custom vector or shader art**, not just translated rectangles. From **Skia 2.10+ with Reanimated v4**, the same shared and derived values can feed Skia props **without `createAnimatedComponent` or `useAnimatedProps` on Skia nodes**.
+
+## Pass shared values directly to Skia props
+
+The **`HelloWorld`-style bind** passes **`useSharedValue`** and **`useDerivedValue`** return values straight into **`Circle`** geometry props.
+
+```tsx
+import { Canvas, Circle } from '@shopify/react-native-skia';
+import { useSharedValue } from 'react-native-reanimated';
+
+export function GrowingCircle() {
+  const r = useSharedValue(0);
+
+  return (
+    <Canvas style={{ flex: 1 }}>
+      <Circle cx={r} cy={r} r={r} color="cyan" />
+    </Canvas>
+  );
+}
+```
+
+## Skia Canvas versus Animated views
+
+<Compare>
+  <Side title="Reanimated on views" kicker="Views" icon="Smartphone">
+  **Opacity, transforms, and layout** on standard React Native components stay the default path. **Shared values in `style` or `useAnimatedStyle`** move boxes, fade screens, and spring cards with **no custom draw loop**.
+  </Side>
+  <Side title="Skia on Canvas" kicker="Canvas" icon="Sparkles">
+  **Paths, gradients, blend modes, and shaders** live in Skia primitives under **`Canvas`**. **The same shared values** can drive **`cx`**, stroke width, or gradient stops when **drawing is the product**, not a wrapper around a **`View`**.
+  </Side>
+</Compare>
+
+## Grouped props with select and useFrameCallback
+
+**`select(circle, "cx")`** (and the same for **`"cy"`**, **`"r"`**) lets **one object-shaped shared value** drive several Skia props with **a single subscription** instead of three derived values. **`useFrameCallback`** is a natural fit when **every frame recomputes plain numbers** (for example orbit math) and assigns **`circle.value = { cx, cy, r }`** inside a worklet. **Reanimated only animates what you assign to `.value` directly**, not **`withTiming` or `withSpring` nested on object keys**; keep keys as plain numbers in the callback, or build the object inside **`useDerivedValue`** from separately animated shared values.
+
+## Animate gradient colors on Canvas
+
+**Skia stores colors in its own format**, so **`interpolateColor` from Reanimated does not match gradient props**. Use **`interpolateColors`** from **`@shopify/react-native-skia`** inside **`useDerivedValue`** for stop arrays.
+
+```tsx
+import {
+  Canvas,
+  Fill,
+  LinearGradient,
+  interpolateColors,
+  vec,
+} from '@shopify/react-native-skia';
+import { useWindowDimensions } from 'react-native';
+import {
+  useDerivedValue,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import { useEffect } from 'react';
+
+const startColors = ['rgba(34, 193, 195, 0.4)', 'rgba(63, 94, 251, 1)'];
+const endColors = ['rgba(253, 29, 29, 0.4)', 'rgba(252, 70, 107, 1)'];
+
+export function AnimatedGradient() {
+  const { width, height } = useWindowDimensions();
+  const colorsIndex = useSharedValue(0);
+
+  useEffect(() => {
+    colorsIndex.value = withRepeat(
+      withTiming(1, { duration: 4000 }),
+      -1,
+      true,
+    );
+  }, [colorsIndex]);
+
+  const gradientColors = useDerivedValue(() => [
+    interpolateColors(colorsIndex.value, [0, 1], startColors),
+    interpolateColors(colorsIndex.value, [0, 1], endColors),
+  ]);
+
+  return (
+    <Canvas style={{ flex: 1 }}>
+      <Fill>
+        <LinearGradient
+          start={vec(0, 0)}
+          end={vec(width, height)}
+          colors={gradientColors}
+        />
+      </Fill>
+    </Canvas>
+  );
+}
+```
+
+## When is Skia unnecessary?
+
+<Reveal title="Do you need Skia for a sliding card or fade?">
+**No.** **Standard screen transitions** (slide, fade, scale on **`View`**) need only **[[reanimated]]** and native layout. **Reach for Skia when custom drawing** (charts, signatures, game sprites, procedural backgrounds) **is what you ship**, not when you are animating stock *UI* chrome.
+</Reveal>

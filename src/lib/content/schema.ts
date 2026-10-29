@@ -9,7 +9,7 @@ export const referenceSchema = z.object({
 
 export const entrySchema = z
   .object({
-    title: z.string().min(1).max(80),
+    title: z.string().min(1).max(40),
     type: z.enum(ENTRY_TYPES),
     description: z.string().min(10).max(200),
     tags: z.array(z.string().regex(KEBAB_CASE, 'tags must be kebab-case')).default([]),

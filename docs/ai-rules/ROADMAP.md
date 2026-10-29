@@ -79,3 +79,4 @@ Tailwind 4 and `src/styles/` (`global.css`, `theme.css`, `palette.css`).
 - [x] styling/tailwind-and-theme.md
 - [x] styling/where-css-goes.md
 - [x] styling/phone-reading.md
+- [x] styling/mermaid.md

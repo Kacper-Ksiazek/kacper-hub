@@ -10,7 +10,7 @@ Check the files that changed under `content/`. Do not restyle the app while revi
 ## Standards
 
 - Frontmatter matches `.cursor/skills/hub-author-entry/SKILL.md`. `aliases` only on `type: term`.
-- `description` is one sentence a card can show. Title is the name, not a sentence.
+- `description` is one sentence a card can show. Title is the name, not a sentence, and it is at most 40 characters. A parenthetical list of parts on the title is a break.
 - The body teaches one subject: the mechanism, what you see in the product, and where it still matters. Delete restated introductions and "in this note we will". Do not shorten a note that already teaches that subject.
 - A diagram extracted into its own file while it illustrates a note is a break. Fold the fence back into the note. A standalone diagram is allowed only when the user asked for one.
 - A note that only names the parts, with no worked example where a message, config, or API exists, is too thin.
@@ -18,7 +18,7 @@ Check the files that changed under `content/`. Do not restyle the app while revi
 - When the subject has a message, config, or API, the body includes a fenced snippet and a sentence that names it. React Native samples are `ts` or `tsx`.
 - A closing fence that shares its line with the next paragraph is a break. The closing fence is alone on its line.
 - Terms define the word and point at the note that uses it. Notes do not re-define a term that already has a glossary file; they `[[link]]` it.
-- Diagrams include a Mermaid fence and a sentence that tells the reader what to look at.
+- Diagrams include a Mermaid fence and a sentence that tells the reader what to look at. A fence that sets `%%{init}%%`, `classDef`, `style`, or a node `class` for color, font, or spacing is a break. The site theme owns the look. Labels and structure stay. A `<br/>` in a label is fine.
 - Resource URLs live in `references` only. The body does not repeat that list.
 - `status` is honest: `draft` if unfinished, `learning` while it is active material, `mastered` only when the author says so.
 - No secrets, tokens, private URLs, or work-confidential detail. This repository is public.

@@ -21,4 +21,9 @@ describe('entrySchema', () => {
     expect(entrySchema.safeParse({ ...valid, tags: ['Web Security'] }).success).toBe(false);
     expect(entrySchema.safeParse({ ...valid, updated: '2026-10-01' }).success).toBe(false);
   });
+
+  test('rejects a title longer than 40 characters', () => {
+    expect(entrySchema.safeParse({ ...valid, title: 'x'.repeat(40) }).success).toBe(true);
+    expect(entrySchema.safeParse({ ...valid, title: 'x'.repeat(41) }).success).toBe(false);
+  });
 });

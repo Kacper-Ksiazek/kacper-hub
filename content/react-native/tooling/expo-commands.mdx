@@ -1,0 +1,523 @@
+---
+title: Expo commands cheatsheet
+type: cheatsheet
+description: The Expo CLI, create-expo-app, and EAS CLI commands for creating a project, running it, installing dependencies, building, and publishing updates.
+tags: [react-native, expo, cli, eas, cheatsheet]
+status: learning
+created: 2026-10-28
+updated: 2026-10-28
+related: [expo]
+references:
+  - title: Expo CLI
+    url: https://docs.expo.dev/more/expo-cli/
+    kind: docs
+  - title: create-expo-app
+    url: https://docs.expo.dev/more/create-expo/
+    kind: docs
+  - title: Create your first build (EAS Build)
+    url: https://docs.expo.dev/build/setup/
+    kind: docs
+  - title: Get started with EAS Update
+    url: https://docs.expo.dev/eas-update/getting-started/
+    kind: docs
+  - title: Continuous Native Generation (CNG)
+    url: https://docs.expo.dev/workflow/continuous-native-generation/
+    kind: docs
+---
+
+## Which tool runs which command
+
+**Three prefixes** cover every command below. `npx expo` runs on the laptop, and `eas` talks to Expo's cloud. What each tool is lives in [[expo]].
+
+| Command prefix | What it talks to | Needs an Expo account |
+| --- | --- | --- |
+| `npx expo ...` (Expo *CLI*) | **Local dev and prebuild** on the machine: dev server, local builds, prebuild, install, lint, config | **Optional**: signing in lets the dev server *code sign* manifests |
+| `npx create-expo-app` | **Creates the project folder** from a template on the machine | **Not mentioned** on the page |
+| `eas ...` (*EAS* *CLI*) | **Cloud build and update** through *EAS* Build and *EAS* Update | **Yes**: the build guide lists an Expo account as a prerequisite |
+
+## Create a project
+
+`create-expo-app` creates and sets up a new project. The tag `default@sdk-58` is taken from the docs page on the day of writing (2026-10-28), so **the *SDK* tag tracks the docs date**. Without `--template` during the *SDK* 58 transition period, the page says `@latest` creates an *SDK* 57 project, which is **the one Expo Go on a physical device needs**.
+
+```sh
+npx create-expo-app@latest --template default@sdk-58
+```
+
+Creates a project from the default template, which has multiple screens, Expo Router, and TypeScript.
+
+```sh
+npx create-expo-app@latest --template blank
+```
+
+Creates a project with the minimum npm dependencies and no navigation.
+
+```sh
+npx create-expo-app@latest --template blank-typescript
+```
+
+Creates the blank template with TypeScript enabled.
+
+```sh
+npx create-expo-app@latest --template tabs
+```
+
+Creates a project with file-based routing through Expo Router and TypeScript.
+
+```sh
+npx create-expo-app@latest --template bare-minimum
+```
+
+Creates the blank template with the android and ios folders, and runs `npx expo prebuild` during setup.
+
+```sh
+npx create-expo-app --example with-router
+```
+
+Creates a project from an example in the expo/examples repository, here one that sets up Expo Router.
+
+```sh
+npx create-expo-app --example
+```
+
+Shows an interactive list of examples to choose from.
+
+```sh
+npx create-expo-app@latest --yes
+```
+
+Creates the project with the default options and skips the questions.
+
+```sh
+npx create-expo-app@latest --no-install
+```
+
+Skips installing npm dependencies or CocoaPods.
+
+```sh
+npx create-expo-app@latest --no-agents-md
+```
+
+Skips generating `AGENTS.md` and `.claude/settings.json`.
+
+## Create a project with each package manager
+
+**Same command, four package managers**, per the build and update guides, here with the app name `my-app`.
+
+<Tabs>
+  <Tab title="npm">
+  ```sh
+  npx create-expo-app@latest my-app --template default@sdk-58
+  ```
+  </Tab>
+  <Tab title="yarn">
+  ```sh
+  yarn create expo-app my-app --template default@sdk-58
+  ```
+  </Tab>
+  <Tab title="pnpm">
+  ```sh
+  pnpm create expo-app my-app --template default@sdk-58
+  ```
+  </Tab>
+  <Tab title="bun">
+  ```sh
+  bun create expo my-app --template default@sdk-58
+  ```
+  </Tab>
+</Tabs>
+
+## Run the dev server
+
+`npx expo start` **opens a dev build when `expo-dev-client` is installed**, and Expo Go otherwise. The server runs Metro on `http://localhost:8081` by default. The Expo *CLI* page does not list `--clear` for `start`, so it is not included here.
+
+```sh
+npx expo start
+```
+
+Starts the dev server, and `npx expo` alone is an alias for it.
+
+```sh
+npx expo start --go
+```
+
+Always launches the app in Expo Go.
+
+```sh
+npx expo start --dev-client
+```
+
+Always launches the app in a development build.
+
+```sh
+npx expo start --tunnel
+```
+
+Serves the app from a public tunnel *URL* (through ngrok) for a device that cannot reach the laptop on the *LAN*, which needs `@expo/ngrok` installed first, is slower than a local connection, and cannot be combined with `--offline`.
+
+```sh
+npx expo start --localhost
+```
+
+Serves the project on localhost only instead of the default *LAN* connection.
+
+```sh
+npx expo start --offline
+```
+
+Stops the *CLI* from making network requests, for work without a connection.
+
+```sh
+npx expo start --port 0
+```
+
+Starts the server on the first available port instead of the default 8081.
+
+## Terminal UI shortcuts
+
+**Keys work while `npx expo start` runs.** The table lists only keys named on the Expo *CLI* page.
+
+| Key | Action |
+| --- | --- |
+| A | Open the project on a connected Android device. |
+| Shift + A | Select an Android device or emulator to open. |
+| I | Open the project in an iOS Simulator. |
+| Shift + I | Select an iOS Simulator to open. |
+| W | Open the project in a web browser (may require webpack). |
+| R | Reload the app on any connected device. |
+| S | Switch the launch target between Expo Go and development builds. |
+| M | Open the dev menu on any connected native device (web not supported). |
+| Shift + M | Choose more commands for connected devices: performance monitor, element inspector, reload, dev menu. |
+| J | Open React Native DevTools for a device that uses Hermes. |
+| O | Open the project code in an editor, set by the `EXPO_EDITOR` and `EDITOR` environment variables. |
+| E | Show the dev server *URL* as a *QR* code in the terminal. |
+| ? | Show all Terminal *UI* commands. |
+
+## Install dependencies the Expo way
+
+`npx expo install` is the drop-in replacement for `npm install` that picks versions known to work with the installed `react-native`.
+
+```sh
+npx expo install expo-camera
+```
+
+Installs one package at a version that works with the project's `react-native`.
+
+```sh
+npx expo install typescript expo-sms
+```
+
+Installs several packages in one command.
+
+```sh
+npx expo install --check
+```
+
+Lists installed packages with wrong versions and prompts to fix them, and exits with a non-zero code in *CI*.
+
+```sh
+npx expo install --fix
+```
+
+Updates every invalid package version, in any environment.
+
+```sh
+npx expo install react-native expo-sms --check
+```
+
+Checks only the named packages.
+
+```sh
+npx expo install expo-camera --npm
+```
+
+Forces npm for the install, and without a flag the manager follows the lockfile.
+
+```sh
+npx expo install expo-camera --yarn
+```
+
+Forces yarn for the install.
+
+```sh
+npx expo install expo-camera --pnpm
+```
+
+Forces pnpm for the install.
+
+```sh
+npx expo install expo-camera --bun
+```
+
+Forces bun for the install.
+
+```sh
+yarn expo install typescript -- -D
+```
+
+Passes everything after `--` to the package manager, here `yarn add typescript -D`.
+
+To use a version different from the recommended one, **exclude packages in `expo.install.exclude`** in `package.json`, which skips version checking for them.
+
+## Why install is not npm install
+
+<Callout tone="advice" title="Use expo install for packages that touch react-native">
+Unlike the web, React Native is not backwards compatible, so an npm package often needs **the exact version that matches the installed `react-native`**. `npx expo install` uses Expo's list of known working versions, which the page calls a best-effort tool. `npm install` has no such list and takes whatever version the registry resolves.
+</Callout>
+
+## Build and inspect locally
+
+**`run:*` builds locally**, per the Expo *CLI* page, and the rest of this section covers prebuild, export, config, lint, customize, and the account commands.
+
+```sh
+npx expo prebuild
+```
+
+Generates the native android and ios folders for the project.
+
+```sh
+npx expo prebuild --clean
+```
+
+Deletes the existing native folders and generates them again, per the Continuous Native Generation page, so track changes in source control first, as the Expo *CLI* page advises.
+
+```sh
+npx expo prebuild -p ios
+```
+
+Generates only the ios folder, using the `-p ios` form that the Expo *CLI* page shows for prebuild.
+
+```sh
+npx expo run:android
+```
+
+Compiles and runs the Android app locally, which needs Android Studio and Java.
+
+```sh
+npx expo run:android --variant release
+```
+
+Builds the release variant of the Android app, which is not automatically code signed for the Play Store.
+
+```sh
+npx expo run:ios
+```
+
+Compiles and runs the iOS app locally, which only works on a Mac with Xcode.
+
+```sh
+npx expo run:ios --configuration Release
+```
+
+Builds the iOS app in the Release configuration, which is not automatically code signed for the App Store.
+
+```sh
+npx expo run:ios --device
+```
+
+Lists connected and virtual devices to pick the one to build on.
+
+```sh
+npx expo run:ios --device generic
+```
+
+Builds a simulator app without targeting a specific device, useful in *CI*.
+
+```sh
+npx expo run:ios --configuration Release --device generic --output ./build
+```
+
+Builds a Release simulator app and copies it to `./build`.
+
+```sh
+npx expo export
+```
+
+Bundles the JavaScript and assets into the `dist` directory.
+
+```sh
+npx expo config
+```
+
+Prints the evaluated app config.
+
+```sh
+npx expo config --full
+```
+
+Includes all project config data.
+
+```sh
+npx expo config --json
+```
+
+Prints the config as *JSON*.
+
+```sh
+npx expo config --type public
+```
+
+Shows one config type, set with `-t, --type`, where the types are `public`, `prebuild`, and `introspect`.
+
+```sh
+npx expo lint
+```
+
+Sets up ESLint with Expo settings and runs it on the `src`, `app`, and `components` directories.
+
+```sh
+npx expo customize
+```
+
+Generates default project files such as `babel.config.js`, `metro.config.js`, and `tsconfig.json`.
+
+```sh
+npx expo register
+```
+
+Registers an Expo account.
+
+```sh
+npx expo login
+```
+
+Signs in to the Expo account so the dev server can code sign manifests.
+
+```sh
+npx expo whoami
+```
+
+Shows which account is currently authenticated.
+
+```sh
+npx expo logout
+```
+
+Signs out of the Expo account.
+
+## From local code to a store build and an update
+
+<Steps>
+  <Step title="Sign in and configure">
+  Install *EAS* *CLI* and sign in once, then configure the project and add the development client.
+
+  ```sh
+  npm install --global eas-cli
+  eas login
+  eas whoami
+  eas build:configure
+  npx expo install expo-dev-client
+  ```
+
+  **`eas whoami` checks the account.** `eas build:configure` prepares the project for *EAS* Build, and `expo-dev-client` makes the build a development build.
+  </Step>
+  <Step title="Build">
+  Pick the platform with `--platform`, and label the build with `--message`.
+
+  ```sh
+  eas build --platform android
+  eas build --platform ios
+  eas build --platform all --message "Some message"
+  eas build:list
+  ```
+
+  `eas build:list` shows the builds. **A store build needs a store membership**: the page names Google Play Developer (a one-time $25 *USD* fee) and the Apple Developer Program ($99 *USD*), both as stated on that page.
+  </Step>
+  <Step title="Configure and publish an update">
+  `eas update:configure` writes `runtimeVersion` and `updates.url`, and adds `extra.eas.projectId` when the project had no *EAS* service before.
+
+  ```sh
+  eas update:configure
+  eas update --channel preview --message "Fix typo" --environment preview
+  ```
+
+  The second command publishes JavaScript and asset changes without a new build, and **the `--environment` flag is required in *SDK* 55 and later**. The channel is set on the build profiles in `eas.json`, such as `preview` and `production`. The channel and environment values above are examples.
+  </Step>
+</Steps>
+
+## EAS CLI reference
+
+**`eas build` waits by default**, until the build finishes, and it can be interrupted when you prefer not to wait.
+
+```sh
+npm install --global eas-cli
+```
+
+Installs *EAS* *CLI* globally with npm.
+
+```sh
+yarn global add eas-cli
+```
+
+Installs *EAS* *CLI* globally with yarn.
+
+```sh
+pnpm add --global eas-cli
+```
+
+Installs *EAS* *CLI* globally with pnpm.
+
+```sh
+bun add --global eas-cli
+```
+
+Installs *EAS* *CLI* globally with bun.
+
+```sh
+npx eas-cli@latest
+```
+
+Runs *EAS* *CLI* without a global install, and replaces `eas` in the other commands.
+
+```sh
+eas login
+```
+
+Signs in to the Expo account, and can be skipped when Expo *CLI* is already signed in.
+
+```sh
+eas whoami
+```
+
+Shows whether and as whom the terminal is signed in.
+
+```sh
+eas build:configure
+```
+
+Configures an Android or iOS project for *EAS* Build.
+
+```sh
+eas build --platform all
+```
+
+Builds for Android and iOS at the same time, and `--platform android` or `--platform ios` builds one.
+
+```sh
+eas build --platform ios --message "Some message"
+```
+
+Attaches a note to the build that shows on the website.
+
+```sh
+eas build:list
+```
+
+Lists builds, an alternative to the build dashboard.
+
+```sh
+eas update:configure
+```
+
+Updates the app config with `runtimeVersion` and `updates.url`, and adds `extra.eas.projectId` when missing.
+
+```sh
+eas update --channel [channel-name] --message "[message]" --environment [environment-name]
+```
+
+Publishes an update bundle to the channel, and the bracketed parts are placeholders.
+
+## Easy mixups
+
+<Callout tone="warning" title="Three commands that change more than they look like">
+`npx expo prebuild --clean` deletes the existing android and ios folders before generating them, so manual edits there are lost, per the Continuous Native Generation page. **A project that has android and ios folders makes *EAS* Build skip prebuild**, and a project without them makes it run prebuild, per the same page. `--tunnel` and `--localhost` change who can reach the dev server: the tunnel *URL* is public to any device with a network connection, and localhost limits the server to the machine itself.
+</Callout>

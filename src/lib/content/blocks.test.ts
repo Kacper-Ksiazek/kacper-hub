@@ -74,6 +74,18 @@ import { View } from "react-native";
     ]);
   });
 
+  test('rejects an unknown Side icon', () => {
+    expect(
+      lintContentBlocks(
+        'notes/clocks.mdx',
+        `<Compare>
+  <Side title="One" icon="NotAnIcon">Body.</Side>
+  <Side title="Two">Body.</Side>
+</Compare>`,
+      ),
+    ).toEqual(['notes/clocks.mdx: <Side> icon must be a hub icon name from Icon.astro']);
+  });
+
   test('rejects catalog tags in a markdown file', () => {
     expect(lintContentBlocks('notes/clocks.md', '<Callout tone="advice">A consequence.</Callout>')).toEqual([
       'notes/clocks.md: <Callout> belongs in an .mdx file',

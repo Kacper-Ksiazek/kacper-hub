@@ -1,0 +1,116 @@
+---
+title: React Native Worklets
+type: note
+description: The react-native-worklets package, Babel plugin order, workletization, and UI-thread scheduling that Reanimated 4 requires on the New Architecture.
+tags: [react-native, worklets, reanimated, babel, ui-thread, new-architecture]
+status: learning
+created: 2026-10-28
+updated: 2026-10-28
+related: [reanimated, new-architecture]
+references:
+  - title: Worklets getting started
+    url: https://docs.swmansion.com/react-native-worklets/docs/fundamentals/getting-started/
+    kind: docs
+  - title: Reanimated worklets guide
+    url: https://docs.swmansion.com/react-native-reanimated/docs/guides/worklets/
+    kind: docs
+---
+
+## What the Worklets package is
+
+**`react-native-worklets` is its own npm package** that sits beside **`react-native-reanimated` on Reanimated 4.x**. It owns **a separate JavaScript runtime on the native *UI* thread** so animation and gesture code can run **without waiting on the React render queue**. The Babel plugin **turns marked functions into serializable worklet objects** that runtime can load and execute. **[[reanimated]] builds shared values, animated styles, and layout presets on top of that split**, and **Reanimated 4 lists Worklets as required only when the app runs the [[new-architecture]] (Fabric) stack**. Reanimated 3.x bundled worklet machinery differently; **the standalone package is the v4 contract**.
+
+## Install and place the Babel plugin last
+
+<Steps>
+  <Step title="Install react-native-worklets">
+  Add **`react-native-worklets` from npm alongside `react-native-reanimated` 4.x**. **Both packages must be present before a native rebuild**; **installing only Reanimated 4 leaves the *UI* runtime missing**.
+  </Step>
+  <Step title="Add react-native-worklets/plugin last">
+  On bare React Native Community *CLI* projects, put **`react-native-worklets/plugin` as the last entry in `babel.config.js` `plugins`**, never in `presets`. **Expo *SDK* 54+ starter templates often ship that line already**; compare your template before duplicating it.
+
+```ts
+plugins: [
+  ...
+  'react-native-worklets/plugin',
+],
+```
+  </Step>
+  <Step title="Rebuild native and clear Metro">
+  After the plugin or package version changes, run **`npx expo prebuild`** or **`pod install` plus a full native rebuild**, then **start Metro with a cache reset** so Babel re-transforms worklet bodies.
+  </Step>
+</Steps>
+
+## Mark a function with the worklet directive
+
+The **`'worklet';` directive** tells the plugin to serialize **`myWorklet`** for the *UI* runtime.
+
+```ts
+function myWorklet() {
+  'worklet';
+  console.log('Hello from a worklet');
+}
+```
+
+## Automatic workletization in Reanimated
+
+**Reanimated workletizes many callbacks for you**, so **`useAnimatedStyle` runs on the *UI* thread without an explicit directive**.
+
+```tsx
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+
+export function Box() {
+  const opacity = useSharedValue(1);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+  }));
+
+  return <Animated.View style={[{ width: 100, height: 100 }, style]} />;
+}
+```
+
+## scheduleOnUI versus scheduleOnRN
+
+<Compare>
+  <Side title="UI runtime" kicker="From JavaScript" icon="Smartphone">
+  **`scheduleOnUI` or `runOnUI`** queues a worklet on the *UI* thread from a press handler or other *JS* code. Use it when **a one-off *UI*-thread function** should run outside `useAnimatedStyle`.
+
+```tsx
+import { scheduleOnUI } from 'react-native-worklets';
+
+scheduleOnUI(() => {
+  'worklet';
+  // runs on the UI runtime
+});
+```
+  </Side>
+  <Side title="RN runtime" kicker="From a worklet" icon="Workflow">
+  **`scheduleOnRN` or `runOnJS`** hops back to the React Native JavaScript runtime from inside a worklet. Use it for **navigation, `setState`, or third-party libraries** that must stay on *JS*.
+
+```tsx
+import { scheduleOnRN } from 'react-native-worklets';
+
+function onGestureEnd() {
+  'worklet';
+  scheduleOnRN(() => {
+    router.push('/done');
+  });
+}
+```
+  </Side>
+</Compare>
+
+Reanimated 4 docs name **`scheduleOnUI` / `scheduleOnRN`**; older examples still say **`runOnUI` / `runOnJS`**. **The thread direction is the same**: *UI* worklets call into *JS* only through the *RN* scheduling helpers.
+
+## Reanimated 4 depends on Worklets
+
+<Callout tone="fact" title="Not optional for v4">
+**Reanimated 4 requires `react-native-reanimated`, `react-native-worklets`, and Fabric.** **Stay on Reanimated 3.x on legacy architecture**; v3 embedded worklets differently and does not replace this package on a v4 install.
+</Callout>
+
+## Why can a large theme object hurt worklet performance?
+
+<Reveal title="Why capture only the color field?">
+**Worklets capture every closure variable their body references**, and **large objects inflate serialized worklet size and *UI*-thread setup**. **Assign `const color = theme.colors.primary` before the worklet** and read **`color` inside the worklet** so only the string crosses the boundary, not the whole theme tree.
+</Reveal>

@@ -12,6 +12,15 @@ The map of every block is [[content-blocks|Content blocks]].
 <Callout tone="advice" title="Install Watchman">
   Metro can start without it and **fall back to a slower watcher**.
 </Callout>
+
+<Compare>
+  <Side title="Legacy bridge" kicker="Async" icon="Workflow">
+  One track of the comparison.
+  </Side>
+  <Side title="JSI path" kicker="Direct" icon="Smartphone">
+  The other track.
+  </Side>
+</Compare>
 ```
 
 ## Bad

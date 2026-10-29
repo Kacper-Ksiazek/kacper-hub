@@ -1,20 +1,24 @@
 ---
+import { isHubIconName, type HubIconName } from '../../lib/icons/names';
 import Icon from '../Icon.astro';
 
 interface Props {
   title?: string;
+  kicker?: string;
+  icon?: string;
 }
 
-const { title } = Astro.props;
+const { title, kicker = 'Track', icon } = Astro.props;
+const iconName: HubIconName = icon && isHubIconName(icon) ? icon : 'LayoutGrid';
 ---
 
 <section class="side side-track">
   <div class="callout-head">
     <span class="callout-icon">
-      <Icon name="LayoutGrid" size={22} />
+      <Icon name={iconName} size={22} />
     </span>
     <div class="callout-headings">
-      <p class="callout-kicker">Track</p>
+      <p class="callout-kicker">{kicker}</p>
       {title && <p class="callout-title">{title}</p>}
     </div>
   </div>

@@ -1,3 +1,4 @@
+import { isHubIconName } from '../icons/names';
 import { stripCodeSpans } from './links';
 
 const CATALOG = ['Callout', 'Compare', 'Side', 'Steps', 'Step', 'Tabs', 'Tab', 'Reveal'] as const;
@@ -14,7 +15,7 @@ const REQUIRED_PARENT: Partial<Record<BlockName, BlockName>> = {
 const ALLOWED_ATTRS: Record<BlockName, readonly string[]> = {
   Callout: ['tone', 'title'],
   Compare: [],
-  Side: ['title'],
+  Side: ['title', 'kicker', 'icon'],
   Steps: [],
   Step: ['title'],
   Tabs: [],
@@ -199,6 +200,9 @@ export function lintContentBlocks(filename: string, body: string): string[] {
       attrs.tone !== 'fact'
     ) {
       errors.push(`${filename}: <Callout> tone must be advice, warning, or fact`);
+    }
+    if (block === 'Side' && attrs.icon && !isHubIconName(attrs.icon)) {
+      errors.push(`${filename}: <Side> icon must be a hub icon name from Icon.astro`);
     }
   }
 

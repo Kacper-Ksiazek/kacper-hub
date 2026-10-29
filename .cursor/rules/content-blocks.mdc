@@ -40,7 +40,7 @@ One consequence. Optional `title`. `tone` is `advice` (a suggestion; the default
 
 ### `Compare` and `Side`
 
-Two or three tracks that answer one question. `Compare` takes no attributes. Each `Side` needs `title` (the track). The body is what happens on that track.
+Two or three tracks that answer one question. `Compare` takes no attributes. Each `Side` needs `title` (the track). The body is what happens on that track. Optional `kicker` labels the track in the header (default **Track**). Optional `icon` is a hub Lucide name from `Icon.astro` (default `LayoutGrid`). Name each track in `kicker` and `icon` when the default would hide the contrast (for example Legacy versus New Architecture).
 
 ### `Steps` and `Step`
 
@@ -62,10 +62,10 @@ One consequence the reader should not miss.
 </Callout>
 
 <Compare>
-  <Side title="First track">
+  <Side title="Legacy bridge" kicker="Async" icon="Workflow">
   What happens on this track.
   </Side>
-  <Side title="Second track">
+  <Side title="JSI path" kicker="Direct" icon="Smartphone">
   What happens on the other track.
   </Side>
 </Compare>

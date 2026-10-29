@@ -7,6 +7,49 @@ import {
   typeFilterLabel,
 } from './filters';
 
+const sidebarCollapsedKey = 'sidebar-collapsed';
+const desktopNav = () => matchMedia('(min-width: 761px)').matches;
+const sidebar = document.getElementById('sidebar');
+const navToggle = document.querySelector<HTMLButtonElement>('.nav-toggle');
+const sidebarCollapse = document.querySelector<HTMLButtonElement>('.sidebar-collapse');
+
+const syncNavToggle = () => {
+  const collapsed = document.documentElement.dataset.sidebarCollapsed === 'true';
+  if (navToggle) {
+    navToggle.setAttribute('aria-expanded', String(!collapsed));
+    navToggle.setAttribute('aria-label', collapsed ? 'Show navigation' : 'Open menu');
+  }
+  sidebarCollapse?.setAttribute('aria-expanded', String(!collapsed));
+};
+
+const setSidebarCollapsed = (collapsed: boolean) => {
+  if (collapsed) {
+    document.documentElement.dataset.sidebarCollapsed = 'true';
+    localStorage.setItem(sidebarCollapsedKey, 'true');
+    sidebar?.classList.remove('is-open');
+  } else {
+    delete document.documentElement.dataset.sidebarCollapsed;
+    localStorage.removeItem(sidebarCollapsedKey);
+  }
+  syncNavToggle();
+};
+
+syncNavToggle();
+
+sidebarCollapse?.addEventListener('click', () => {
+  if (!desktopNav()) return;
+  setSidebarCollapsed(true);
+});
+
+navToggle?.addEventListener('click', () => {
+  if (desktopNav() && document.documentElement.dataset.sidebarCollapsed === 'true') {
+    setSidebarCollapsed(false);
+    return;
+  }
+  const open = sidebar?.classList.toggle('is-open') ?? false;
+  navToggle.setAttribute('aria-expanded', String(open));
+});
+
 const types = SIDEBAR_ENTRY_TYPES;
 let selected = new Set<string>(types);
 const options = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
