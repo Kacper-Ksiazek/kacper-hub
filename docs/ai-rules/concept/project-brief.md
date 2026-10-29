@@ -22,6 +22,6 @@ Notes live in one place the owner can open in a browser and an agent can load wi
 
 Local commands from `AGENTS.md` are `bun run dev`, `bun run validate`, `bun test`, and `bun run build`. CI also runs `bun run check`.
 
-## Outside this phase
+## Still out of scope
 
-This phase writes rules only. It does not refactor the app, install ESLint, or migrate `content/`. Legacy PascalCase component files stay until a later refactor.
+Do not install ESLint or migrate `content/` as part of a component edit. Large views live in kebab-case folders; `Icon.astro`, `FolderTree.astro`, `EntryCard.astro`, and the MDX shells stay single files.

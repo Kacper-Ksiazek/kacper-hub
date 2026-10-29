@@ -1,32 +1,9 @@
 ---
-import HubLayout from '../layouts/HubLayout.astro';
+import Glossary from '../components/glossary/glossary.astro';
 import { loadHub } from '../lib/content/hub';
-import { pageUrl } from '../lib/content/paths';
 import { SITE } from '../lib/site';
 
 const hub = await loadHub(SITE);
-const groups = new Map<string, typeof hub.glossary.terms>();
-for (const term of hub.glossary.terms) {
-  const letter = term.title[0]?.toUpperCase() ?? '#';
-  groups.set(letter, [...(groups.get(letter) ?? []), term]);
-}
 ---
 
-<HubLayout hub={hub} title="Glossary" description="Terms used across the notes.">
-  <h1>Glossary</h1>
-  <p class="lede">Short definitions. Notes link here when a term has exactly one entry.</p>
-  {[...groups.entries()].map(([letter, terms]) => (
-    <section>
-      <h2>{letter}</h2>
-      <ul>
-        {terms.map((term) => (
-          <li>
-            <a href={pageUrl(term.id)}>{term.title}</a>
-            {term.aliases.length > 0 && <span class="badge">{term.aliases.join(', ')}</span>}
-            <p>{term.description}</p>
-          </li>
-        ))}
-      </ul>
-    </section>
-  ))}
-</HubLayout>
+<Glossary hub={hub} />

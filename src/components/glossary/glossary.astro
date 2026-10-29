@@ -1,0 +1,32 @@
+---
+import HubLayout from '../../layouts/HubLayout.astro';
+import type { Hub } from '../../lib/content/hub';
+import { pageUrl } from '../../lib/content/paths';
+import { groupByLetter } from './letters';
+
+interface Props {
+  hub: Hub;
+}
+
+const { hub } = Astro.props;
+const groups = groupByLetter(hub.glossary.terms);
+---
+
+<HubLayout hub={hub} title="Glossary" description="Terms used across the notes.">
+  <h1>Glossary</h1>
+  <p class="lede">Short definitions. Notes link here when a term has exactly one entry.</p>
+  {groups.map(([letter, terms]) => (
+    <section>
+      <h2>{letter}</h2>
+      <ul>
+        {terms.map((term) => (
+          <li>
+            <a href={pageUrl(term.id)}>{term.title}</a>
+            {term.aliases.length > 0 && <span class="badge">{term.aliases.join(', ')}</span>}
+            <p>{term.description}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</HubLayout>

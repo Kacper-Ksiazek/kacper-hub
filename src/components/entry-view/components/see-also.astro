@@ -1,0 +1,32 @@
+---
+import TypeIcon from '../../TypeIcon.astro';
+import type { Hub } from '../../../lib/content/hub';
+import { pageUrl } from '../../../lib/content/paths';
+
+interface Props {
+  hub: Hub;
+  ids: string[];
+}
+
+const { hub, ids } = Astro.props;
+---
+
+{ids.length > 0 && (
+  <section class="entry-section" aria-labelledby="see-also-heading">
+    <h2 id="see-also-heading">See also</h2>
+    {ids.map((id) => {
+      const item = hub.byId.get(id);
+      return (
+        <a class="link-row" href={pageUrl(id)}>
+          <span class="link-mark">
+            <TypeIcon type={item?.data.type ?? 'note'} size={18} />
+          </span>
+          <span class="link-copy">
+            <span class="link-title">{item?.data.title ?? id}</span>
+            <span class="link-meta">{item?.data.description}</span>
+          </span>
+        </a>
+      );
+    })}
+  </section>
+)}
