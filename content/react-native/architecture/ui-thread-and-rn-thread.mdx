@@ -1,0 +1,148 @@
+---
+title: UI thread and RN thread
+type: note
+description: How the JS thread's RN runtime and the main thread's UI runtime split React from Reanimated worklets, and how shared values cross that split.
+tags: [react-native, ui-thread, js-thread, rn-runtime, reanimated, worklets]
+status: learning
+created: 2026-10-30
+updated: 2026-10-30
+related: [reanimated, react-native-worklets, new-architecture, react-native-gesture-handler]
+references:
+  - title: Worklets runtime kinds
+    url: https://docs.swmansion.com/react-native-worklets/docs/fundamentals/runtimeKinds/
+    kind: docs
+  - title: Running worklet functions on the UI runtime
+    url: https://docs.swmansion.com/react-native-worklets/docs/guides/running-on-the-ui-runtime/
+    kind: docs
+  - title: scheduleOnRN
+    url: https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnRN/
+    kind: docs
+  - title: useSharedValue
+    url: https://docs.swmansion.com/react-native-reanimated/docs/core/useSharedValue/
+    kind: docs
+  - title: useAnimatedStyle
+    url: https://docs.swmansion.com/react-native-reanimated/docs/core/useAnimatedStyle/
+    kind: docs
+  - title: Reanimated performance
+    url: https://docs.swmansion.com/react-native-reanimated/docs/guides/performance/
+    kind: docs
+  - title: React Native threading model
+    url: https://reactnative.dev/architecture/threading-model
+    kind: docs
+---
+
+## Two JavaScript runtimes on two threads
+
+The app has one *RN* runtime, executed by React Native's *JS* thread, and one *UI* runtime, a Worklet runtime that mostly runs on the *UI* (main) thread. They do not share memory. The main thread is the only thread that manipulates host views, and the *JS* thread is where React's render phase runs. [[reanimated]] puts animation math on the *UI* runtime so a long React render does not freeze that motion: a spring keeps updating a host view while React is still walking a large list. [[reanimated]] and [[react-native-worklets]] own the *API*s, and [[new-architecture]] owns Fabric mount. Worker runtimes are extra Worklet runtimes on their own threads, and they sit outside this note.
+
+## What each runtime is allowed to touch
+
+<Compare>
+  <Side title="RN runtime" kicker="JS thread" icon="Workflow">
+  React render, `setState`, navigation, and ordinary libraries run here, on the *JS* thread. This is the only runtime with React Native *API*s and component state. A long render drops *JS* frames. Native scrolling can continue because the scroll view lives on the main thread.
+  </Side>
+  <Side title="UI runtime" kicker="Main thread" icon="Smartphone">
+  Workletized animation calculations and synchronous native events run here, mostly on the main thread, so a touch can update a style on the same frame. There is one *UI* runtime per app. A heavy worklet drops *UI* frames because drawing and this JavaScript share that thread. Gesture callbacks that [[react-native-gesture-handler]] workletizes belong on this side.
+  </Side>
+</Compare>
+
+## One frame while React is still rendering
+
+Read left to right. The *JS* thread stays inside React render on the *RN* runtime. The *UI* thread runs the worklet, reads the shared value synchronously, and updates the host view. The return arrow is `scheduleOnRN`, used only when that frame must change React state.
+
+```mermaid
+flowchart LR
+  Render[JS thread<br/>RN runtime<br/>React render]
+  Worklet[UI thread<br/>runs the worklet]
+  SV[Shared value<br/>synchronous read]
+  Host[Host view]
+  Worklet --> SV --> Host
+  Worklet -->|scheduleOnRN| Render
+```
+
+## Shared values are the data both runtimes can see
+
+A shared value is one mutable cell both runtimes can reach, because the runtimes do not share a heap. A write on the *UI* runtime is synchronous: a worklet that sets `sv.value` to `150` reads `150` on the next line, and the host view can use that number on the same frame. A write on the *RN* runtime is asynchronous, so the next read on the *JS* thread still sees the previous value. Changing `.value` updates styles and syncs the threads, and it does not re-render React, so a drag can move a box while the component function stays idle. Reading or writing during render is a side effect and is forbidden. Replacing the object keeps reactivity, as in `sv.value = { x: 50, y: 0 }`. Assigning a field in place, such as `sv.value.x = 50`, or pushing onto an array in place, such as `sv.value.push(1)`, loses reactivity. `get` and `set` are the React Compiler forms of `.value`.
+
+## How a read or write behaves on each thread
+
+A worklet can read and write on the frame that is drawing. A press handler that reads `.value` stalls the *JS* thread until the *UI* thread answers, and a press handler that writes `.value` still sees the previous number on the next line.
+
+| Runtime | Read | Write |
+| --- | --- | --- |
+| *UI* runtime | Synchronous | Synchronous |
+| *RN* runtime | Blocks the *JS* thread until the *UI* thread returns the value | Scheduled onto the *UI* thread, and a following read on that same thread still returns the old value |
+
+## A JavaScript write is still old on the next line
+
+The snippet `staleSharedValueRead` starts a shared value at 100, adds 50 on the *RN* runtime, and logs `sv.value`, which still prints 100.
+
+```tsx
+import { Button } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
+
+export function staleSharedValueRead() {
+  const sv = useSharedValue(100);
+
+  const onPress = () => {
+    sv.value += 50;
+    console.log(sv.value);
+  };
+
+  return <Button title="Add 50" onPress={onPress} />;
+}
+```
+
+## A JavaScript read blocks the JS thread
+
+<Callout tone="warning" title="Read it on the UI runtime">
+A `.value` read on the *RN* runtime blocks the *JS* thread until the *UI* thread returns the value. A busy *UI* thread, or several reads of the same cell, stretches that wait until *JS* frames drop. Read the shared value in a worklet on the *UI* runtime, where the read is synchronous.
+</Callout>
+
+## Crossing from one runtime to the other
+
+<Compare>
+  <Side title="Onto the UI runtime" kicker="From RN" icon="Smartphone">
+  `scheduleOnUI` queues a worklet asynchronously and returns nothing. `runOnUIAsync` returns a `Promise` of a serializable result and does not block the caller. `runOnUISync` blocks the caller until the worklet returns, and it has no web support. `useAnimatedStyle` and gesture worklets are already on the *UI* runtime, so they do not need these calls.
+  </Side>
+  <Side title="Back to the RN runtime" kicker="From a worklet" icon="Workflow">
+  `scheduleOnRN` runs a function on the *RN* runtime so a finished animation or gesture can `setState` or navigate. The function must already exist in *RN* scope, in the component body or at module scope. A function created inside the *UI* callback does not exist on the *RN* runtime, and the call fails. Called from the *RN* runtime itself, `scheduleOnRN` is only `queueMicrotask`. From a Worklet runtime, the call is serialized and handed to React Native's scheduler.
+  </Side>
+</Compare>
+
+## scheduleOnRN only accepts a function defined on the RN runtime
+
+The snippet `scheduleOnRnFromUi` defines `onFinished` in the component body, then calls `scheduleOnRN(onFinished)` from inside `scheduleOnUI`, which is the shape that reaches React state.
+
+```tsx
+import { useState } from 'react';
+import { Button } from 'react-native';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+
+export function scheduleOnRnFromUi() {
+  const [done, setDone] = useState(false);
+
+  const onFinished = () => {
+    setDone(true);
+  };
+
+  const start = () => {
+    scheduleOnUI(() => {
+      'worklet';
+      scheduleOnRN(onFinished);
+    });
+  };
+
+  return <Button title={done ? 'Done' : 'Run'} onPress={start} />;
+}
+```
+
+## useAnimatedStyle runs on the JS thread first
+
+The `useAnimatedStyle` updater runs on the JavaScript thread and immediately after on the *UI* thread. Code written as if only the *UI* runtime exists can throw on that first pass, before the worklet context is in place. `global._WORKLET` is set only on the *UI* pass, so a branch on that flag runs that call only on the *UI* pass. Mutating a shared value inside the updater is undefined and can loop, as when the updater assigns `sv.value = withTiming(1)` and then reads `sv.value` for `opacity`. Keep static fields in `StyleSheet` and only the changing fields in the updater: width and background color stay in `StyleSheet`, and the updater returns `opacity` from the shared value. The animation *API* itself stays in [[reanimated]].
+
+## Why does the log after a JS write show the old number?
+
+<Reveal title="Why does the log after a JS write show the old number?">
+An *RN*-runtime write is scheduled onto the *UI* thread, so the following read on the *JS* thread has not waited for it and prints the value from before the assignment.
+</Reveal>
