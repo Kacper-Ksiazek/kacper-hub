@@ -1,0 +1,324 @@
+---
+title: Recognizable gestures
+type: note
+description: Each recognizer on its own picture and the short snippet that performs it.
+tags: [react-native, gesture-handler, tap, pan, pinch, fling]
+created: 2026-11-01
+updated: 2026-11-01
+order: 5
+related: [react-native-gesture-handler, reanimated]
+references:
+  - title: Gestures API
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/category/gestures-api/
+    kind: docs
+  - title: Tap gesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/tap-gesture/
+    kind: docs
+  - title: Long press gesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/long-press-gesture/
+    kind: docs
+  - title: Fling gesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/fling-gesture/
+    kind: docs
+  - title: Pan gesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/pan-gesture/
+    kind: docs
+  - title: Pinch gesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/pinch-gesture/
+    kind: docs
+  - title: Rotation gesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/rotation-gesture/
+    kind: docs
+  - title: Hover gesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/hover-gesture/
+    kind: docs
+  - title: Native gesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/native-gesture/
+    kind: docs
+  - title: Manual gesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/manual-gesture/
+    kind: docs
+  - title: Upgrading to Gesture Handler 3
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/guides/upgrading-to-3/
+    kind: docs
+---
+
+## What a recognizer accepts
+
+React Native Gesture Handler (*RNGH*) gives each touch pattern its own picture and snippet below. `GestureHandlerRootView`, `GestureDetector`, and composition stay in [[react-native-gesture-handler]].
+
+## The recognizers
+
+### Tap
+
+A tap is discrete: it activates and ends together. Press 1 appears for that moment, then the circle returns. You read `x` and `y` on the detector view.
+
+<Pair>
+  <Figure caption="The circle grows, turns accent, and Press 1 flashes with the tap.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A muted circle grows, turns accent, and shows Press 1 for a tap">
+      <rect class="fig-stroke-line" x="24" y="16" width="272" height="108" rx="18" stroke-width="3" />
+      <g class="fig-tap">
+        <circle class="fig-live" cx="160" cy="78" r="16" />
+        <g class="fig-mark">
+          <text class="fig-ink" x="160" y="52" text-anchor="middle">Press 1</text>
+        </g>
+      </g>
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const gesture = Gesture.Tap().onEnd(() => {
+  console.log('tap');
+});
+```
+  </Sample>
+</Pair>
+
+### Long press
+
+A long press waits `minDuration` (default 500 ms), then `duration` is how long it was held. Press 1 shows 500 ms before the circle turns accent, stays through the hold, and both return together.
+
+<Pair>
+  <Figure caption="The circle grows, turns accent, and Press 1 stays while the press is held.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A muted circle grows, turns accent, and shows Press 1 through a long press">
+      <rect class="fig-stroke-line" x="24" y="16" width="272" height="108" rx="18" stroke-width="3" />
+      <g class="fig-hold">
+        <circle class="fig-live" cx="160" cy="78" r="16" />
+        <g class="fig-mark">
+          <text class="fig-ink" x="160" y="52" text-anchor="middle">Press 1</text>
+        </g>
+      </g>
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const gesture = Gesture.LongPress().onEnd((e, success) => {
+  if (success) console.log(e.duration);
+});
+```
+  </Sample>
+</Pair>
+
+### Fling
+
+A fling is a fast move in a `Directions` value, and it has no translation stream. Press 1 shows as the flick starts, the circle shoots that way, and both return when it ends.
+
+<Pair>
+  <Figure caption="The circle grows, turns accent, and flings right while Press 1 is visible.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A muted circle grows, turns accent, and flings right while Press 1 is visible">
+      <rect class="fig-stroke-line" x="24" y="16" width="272" height="108" rx="18" stroke-width="3" />
+      <line class="fig-stroke-line" x1="40" y1="78" x2="280" y2="78" stroke-width="2" />
+      <g class="fig-fling">
+        <circle class="fig-live" cx="64" cy="78" r="16" />
+        <g class="fig-mark">
+          <text class="fig-ink" x="64" y="52" text-anchor="middle">Press 1</text>
+        </g>
+      </g>
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const gesture = Gesture.Fling()
+  .direction(Directions.RIGHT)
+  .onStart(() => {
+    offset.value = withTiming(offset.value + 10);
+  });
+```
+  </Sample>
+</Pair>
+
+### Pan
+
+A pan drags the circle across the surface. You read `translationX` and `translationY` on `onUpdate`. The Press 1 mark appears as the drag starts, and the circle returns when it ends. The wiring of the full drag stays in [[react-native-gesture-handler]].
+
+<Pair>
+  <Figure caption="The circle grows, turns accent, and pans while finger 1 is visible.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A muted circle grows, turns accent, and pans across a surface while finger 1 is visible">
+      <rect class="fig-stroke-line" x="24" y="16" width="272" height="108" rx="18" stroke-width="3" />
+      <line class="fig-stroke-line" x1="24" y1="70" x2="296" y2="70" stroke-width="2" />
+      <line class="fig-stroke-line" x1="160" y1="16" x2="160" y2="124" stroke-width="2" />
+      <g class="fig-pan">
+        <circle class="fig-live" cx="78" cy="74" r="16" />
+        <g class="fig-mark">
+          <text class="fig-ink" x="78" y="50" text-anchor="middle">Press 1</text>
+        </g>
+      </g>
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const gesture = Gesture.Pan().onUpdate((e) => {
+  x.value = e.translationX;
+  y.value = e.translationY;
+});
+```
+  </Sample>
+</Pair>
+
+### Pinch
+
+A pinch reports `scale`, and that scale starts at 1.
+
+<Pair>
+  <Figure caption="Scale grows from 1.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A rose circle grows">
+      <circle class="fig-rose fig-pulse" cx="160" cy="70" r="28" />
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const gesture = Gesture.Pinch()
+  .onUpdate((e) => {
+    scale.value = savedScale.value * e.scale;
+  })
+  .onEnd(() => {
+    savedScale.value = scale.value;
+  });
+```
+  </Sample>
+</Pair>
+
+### Rotation
+
+A rotation reports radians around `anchorX` and `anchorY`.
+
+<Pair>
+  <Figure caption="A finger sits on the arc around the pivot.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A rose circle sits on an arc">
+      <path class="fig-stroke-line" d="M 100 88 A 60 60 0 0 0 220 88" stroke-width="3" stroke-linecap="round" />
+      <circle class="fig-rose fig-pulse" cx="220" cy="88" r="12" />
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const gesture = Gesture.Rotation().onUpdate((e) => {
+  rotation.value += e.rotation;
+});
+
+const style = useAnimatedStyle(() => ({
+  transform: [{ rotateZ: `${(rotation.value * 180) / Math.PI}deg` }],
+}));
+```
+  </Sample>
+</Pair>
+
+### Hover
+
+A hover tracks a pointer above the view, and it is not a press.
+
+<Pair>
+  <Figure caption="The pointer slides above the card.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A rose pointer slides above a card">
+      <rect class="fig-stroke-line" x="48" y="64" width="224" height="48" rx="12" stroke-width="3" />
+      <circle class="fig-rose fig-slide" cx="70" cy="40" r="10" />
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const gesture = Gesture.Hover();
+```
+  </Sample>
+</Pair>
+
+### Native
+
+A native gesture lets a `ScrollView` join the gesture system as the direct child of `GestureDetector`.
+
+<Pair>
+  <Figure caption="A block springs in from the left.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A rose block springs in from the left">
+      <rect class="fig-stroke-line" x="24" y="48" width="272" height="44" rx="22" stroke-width="3" />
+      <rect class="fig-rose fig-spring" x="36" y="56" width="76" height="28" rx="14" />
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const native = Gesture.Native();
+const pan = Gesture.Pan().blocksExternalGesture(native);
+```
+  </Sample>
+</Pair>
+
+### Manual
+
+Manual has no activation rule, so you call `activate()` yourself.
+
+<Pair>
+  <Figure caption="The block springs into the slot when you activate it.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A rose block springs into a slot">
+      <rect class="fig-stroke-line" x="24" y="48" width="272" height="44" rx="22" stroke-width="3" />
+      <rect class="fig-rose fig-spring" x="208" y="56" width="76" height="28" rx="14" />
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const gesture = Gesture.Manual().onTouchesDown((_event, stateManager) => {
+  stateManager.activate();
+});
+```
+  </Sample>
+</Pair>
+
+## The same callbacks in both APIs
+
+<Tabs>
+  <Tab title="Builder">
+  Gesture Handler 2 chains `Gesture.Tap` with `numberOfTaps(2)`, `maxDuration(250)`, and `onStart`. The 3.x gesture pages still print the builder. `onTouchesCancelled` is the builder name for the touch cancel callback. These samples are the shape of the design.
+
+```ts
+const gesture = Gesture.Tap()
+  .numberOfTaps(2)
+  .maxDuration(250)
+  .onStart(() => {
+    console.log('Double tap!');
+  });
+```
+
+  `onEnd` reads a second `success` argument. `success` true means the gesture finished after it had activated.
+
+```ts
+const gesture = Gesture.Tap().onEnd((event, success) => {
+  if (success) {
+    console.log('Gesture succeeded!');
+  }
+});
+```
+  </Tab>
+  <Tab title="Hook">
+  `useTapGesture` takes `numberOfTaps: 2`, `maxDuration: 250`, and `onActivate`. The matching hooks are `useLongPressGesture`, `useFlingGesture`, `usePanGesture`, `usePinchGesture`, `useRotationGesture`, `useHoverGesture`, `useNativeGesture`, and `useManualGesture`. `onChange` is gone, and its change fields are folded into `onUpdate`. These samples are the shape of the design.
+
+```ts
+const gesture = useTapGesture({
+  numberOfTaps: 2,
+  maxDuration: 250,
+  onActivate: () => {
+    console.log('Double tap!');
+  },
+});
+```
+
+  `onDeactivate` reads `event.canceled`. The gesture succeeded when `canceled` is false.
+
+```ts
+const gesture = useTapGesture({
+  onDeactivate: (event) => {
+    if (!event.canceled) {
+      console.log('Gesture succeeded!');
+    }
+  },
+});
+```
+  </Tab>
+</Tabs>
+
+## Do not mix the two APIs
+
+<Callout tone="warning" title="Relations stay together">
+A relation cannot be set between a hook gesture and a builder gesture. `Gesture.Exclusive`, `Gesture.Simultaneous`, and `Gesture.Race` stay on the builder. In the same order, the hook names are `useExclusiveGestures`, `useSimultaneousGestures`, and `useCompetingGestures`. `ForceTouch` exists on the builder and has no hook.
+</Callout>
+
+## Why a tap ends as soon as it activates
+
+<Reveal title="Why does a tap end as soon as it activates?">
+A tap is discrete. The moment its criteria are met, `onActivate` and `onDeactivate` run together and there is no `onUpdate` stream. A pan stays active and keeps sending `onUpdate` until the finger lifts.
+</Reveal>

@@ -1,0 +1,401 @@
+---
+title: Reanimated API cheatsheet
+type: cheatsheet
+description: The Reanimated 4 hooks, types, components, and functions used to animate on the UI thread.
+tags: [react-native, reanimated, cheatsheet, typescript, animation]
+created: 2026-10-31
+updated: 2026-10-31
+order: 3
+related: [reanimated, react-native-worklets]
+references:
+  - title: "Reanimated fundamentals: Getting started"
+    url: https://docs.swmansion.com/react-native-reanimated/docs/
+    kind: docs
+  - title: Core
+    url: https://docs.swmansion.com/react-native-reanimated/docs/category/core/
+    kind: docs
+  - title: useSharedValue
+    url: https://docs.swmansion.com/react-native-reanimated/docs/core/useSharedValue/
+    kind: docs
+  - title: useAnimatedStyle
+    url: https://docs.swmansion.com/react-native-reanimated/docs/core/useAnimatedStyle/
+    kind: docs
+  - title: useDerivedValue
+    url: https://docs.swmansion.com/react-native-reanimated/docs/core/useDerivedValue/
+    kind: docs
+  - title: createAnimatedComponent
+    url: https://docs.swmansion.com/react-native-reanimated/docs/core/createAnimatedComponent/
+    kind: docs
+  - title: Animations
+    url: https://docs.swmansion.com/react-native-reanimated/docs/category/animations/
+    kind: docs
+  - title: withTiming
+    url: https://docs.swmansion.com/react-native-reanimated/docs/animations/withTiming/
+    kind: docs
+  - title: withSpring
+    url: https://docs.swmansion.com/react-native-reanimated/docs/animations/withSpring/
+    kind: docs
+  - title: Scroll
+    url: https://docs.swmansion.com/react-native-reanimated/docs/category/scroll/
+    kind: docs
+  - title: Utilities
+    url: https://docs.swmansion.com/react-native-reanimated/docs/category/utilities/
+    kind: docs
+  - title: Layout animations
+    url: https://docs.swmansion.com/react-native-reanimated/docs/category/layout-animations/
+    kind: docs
+  - title: Device
+    url: https://docs.swmansion.com/react-native-reanimated/docs/category/device/
+    kind: docs
+  - title: Advanced APIs
+    url: https://docs.swmansion.com/react-native-reanimated/docs/category/advanced-apis/
+    kind: docs
+  - title: useAnimatedReaction
+    url: https://docs.swmansion.com/react-native-reanimated/docs/advanced/useAnimatedReaction/
+    kind: docs
+  - title: measure
+    url: https://docs.swmansion.com/react-native-reanimated/docs/advanced/measure/
+    kind: docs
+  - title: Worklets
+    url: https://docs.swmansion.com/react-native-reanimated/docs/guides/worklets/
+    kind: docs
+  - title: Migrating from Reanimated 3.x to 4.x
+    url: https://docs.swmansion.com/react-native-reanimated/docs/guides/migration-from-3.x/
+    kind: docs
+  - title: react-native-reanimated public exports
+    url: https://github.com/software-mansion/react-native-reanimated/blob/main/packages/react-native-reanimated/src/index.ts
+    kind: repo
+---
+
+## What this list is
+
+Reanimated 4 runs on the New Architecture, covered in [[new-architecture]]. The list has four groups: hooks, types, components, and functions together with the `'worklet'` directive. Shared-value mechanics stay in [[reanimated]]. The *UI* runtime stays in [[react-native-worklets]]. *CSS* animations, jest helpers, `makeMutable`, `dispatchCommand`, and `setNativeProps` stay off this list.
+
+## Hooks
+
+| Hook | Returns | Job |
+| --- | --- | --- |
+| `useSharedValue` | `SharedValue` | Holds the value both threads share. Do not read or write it during render. The React Compiler uses `get` and `set`. |
+| `useAnimatedStyle` | Animated style | Style for an Animated component. The updater is workletized, runs on the *JS* thread and then the *UI* thread, and must not assign a shared value. |
+| `useAnimatedProps` | Animated props | Props passed to the component as `animatedProps`. |
+| `useDerivedValue` | Readonly `DerivedValue` | Builds a value from other shared values. The updater runs on the *UI* thread. |
+| `useAnimatedReaction` | Nothing | Takes `prepare` and `react` worklets. `react` receives the current prepared value and the previous one, which is `null` on the first run. `react` must not write the shared value that `prepare` read. |
+| `useAnimatedRef` | `AnimatedRef` | Ref for `measure`, `scrollTo`, and `useScrollOffset`. |
+| `useScrollOffset` | `SharedValue` of the offset | Tracks a scrollable offset. `useScrollViewOffset` is the deprecated alias. |
+| `useAnimatedScrollHandler` | `ScrollHandler` | An `onScroll` worklet for an Animated scrollable. |
+| `useFrameCallback` | Frame-callback handle | Runs a worklet every frame. |
+| `useTimestamp` | `SharedValue` | The frame timestamp. |
+| `useAnimatedKeyboard` | `AnimatedKeyboardInfo` | Keyboard height and state. Deprecated in 4.x. |
+| `useReducedMotion` | `boolean` | The system reduced-motion setting. |
+| `useAnimatedSensor` | Sensor reading | Reads a device sensor. |
+| `useEvent`, `useHandler`, `useComposedEventHandler` | Event-handler pieces | The low-level pieces the scroll hooks are built from. |
+
+## Hook signatures
+
+`useSharedValue` stores the number, `useDerivedValue` builds a readonly value on the *UI* thread, `useAnimatedStyle` reads the shared value with `get` and passes that style to `Animated.View`, and `useAnimatedReaction` compares the current prepared value with the previous one.
+
+```tsx
+import Animated, {
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+} from 'react-native-reanimated';
+
+export function Meter() {
+  const progress = useSharedValue(0);
+  const doubled = useDerivedValue(() => progress.get() * 2);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: progress.get(),
+  }));
+
+  useAnimatedReaction(
+    () => progress.get(),
+    (current, previous) => {
+      if (previous !== null && current !== previous) {
+        doubled.get();
+      }
+    },
+  );
+
+  return <Animated.View style={style} />;
+}
+```
+
+## Shared values during render
+
+<Callout tone="warning" title="Keep shared-value access out of render">
+Writing or reading `.value`, `get`, or `set` while the component function renders is a side effect. Those calls belong in `useAnimatedStyle`, a gesture or event callback, or an effect. Assigning a shared value updates the animated style and does not re-render React.
+</Callout>
+
+## Types and interfaces
+
+| Name | What you annotate |
+| --- | --- |
+| `SharedValue` | The object from `useSharedValue`: `value`, `get`, `set`, the listener methods `addListener` and `removeListener`, and `modify`. |
+| `DerivedValue` | A readonly `SharedValue` from `useDerivedValue`. `set` on it is deprecated. |
+| `AnimatedStyle` | The style object passed to an Animated component. |
+| `AnimatedProps` | The props object passed as `animatedProps`. |
+| `AnimatableValue` | `number`, `string`, or `number[]`, including suffixed strings such as `90deg` and color strings. |
+| `WithTimingConfig` | Config for `withTiming`. `duration` defaults to 300. `easing` defaults to `Easing.inOut(Easing.quad)`. `reduceMotion` selects the reduced-motion behavior. |
+| `WithSpringConfig` | Two exclusive arms. Physics is `stiffness` plus `damping`. Duration is `duration` plus `dampingRatio`. Shared fields are `mass`, `velocity`, `overshootClamping`, `energyThreshold`, `reduceMotion`, and `clamp`. On the type, `clamp` is `{ min, max }` and sits on the duration arm. |
+| `WithDecayConfig` | Config for `withDecay`: `velocity`, `deceleration` (default 0.998), `clamp` as a pair of numbers, `velocityFactor`, `rubberBandEffect`, `rubberBandFactor`, and `reduceMotion`. |
+| `ReduceMotion` | `System`, `Always`, and `Never`. |
+| `Extrapolation`, `ExtrapolationType` | How `interpolate` treats a number past the input range. `Extrapolate` is the deprecated name. |
+| `AnimatedRef` | The ref from `useAnimatedRef`. |
+| `MeasuredDimensions` | The object from `measure`: `x`, `y`, `width`, `height`, `pageX`, `pageY`. |
+| `AnimationCallback` | Completion callback. Arguments are `finished` and `current`. |
+| `EasingFunction` | The curve stored on `WithTimingConfig.easing`. |
+| `AnimatedKeyboardInfo`, `KeyboardState` | `height` and `state` shared values. `KeyboardState` is `UNKNOWN`, `OPENING`, `OPEN`, `CLOSING`, and `CLOSED`. |
+| `FrameInfo` | The object a frame callback receives: `timestamp`, `timeSincePreviousFrame` (`null` on the first frame), and `timeSinceFirstFrame`. |
+| `ScrollHandler` | The handler from `useAnimatedScrollHandler`, passed to `onScroll`. |
+
+## Type shapes
+
+These are the public 4.x shapes for a shared value, a derived value, the timing config, both arms of the spring config (including `energyThreshold`), `ReduceMotion`, and a `measure` result. This is the type shape, not a value captured at runtime.
+
+```ts
+interface SharedValue<Value = unknown> {
+  value: Value;
+  get(): Value;
+  set(value: Value | ((value: Value) => Value)): void;
+  addListener: (listenerID: number, listener: (value: Value) => void) => void;
+  removeListener: (listenerID: number) => void;
+  modify: (modifier?: (value: Value) => Value, forceUpdate?: boolean) => void;
+}
+
+interface DerivedValue<Value = unknown>
+  extends Readonly<Omit<SharedValue<Value>, 'set'>> {
+  /** @deprecated Derived values are readonly. */
+  set: SharedValue<Value>['set'];
+}
+
+interface WithTimingConfig {
+  duration?: number;
+  easing?: EasingFunction;
+  reduceMotion?: ReduceMotion;
+}
+
+type WithSpringConfig = {
+  mass?: number;
+  overshootClamping?: boolean;
+  energyThreshold?: number;
+  velocity?: number;
+  reduceMotion?: ReduceMotion;
+} & (
+  | {
+      stiffness?: number;
+      damping?: number;
+      duration?: never;
+      dampingRatio?: never;
+      clamp?: never;
+    }
+  | {
+      stiffness?: never;
+      damping?: never;
+      duration?: number;
+      dampingRatio?: number;
+      clamp?: { min?: number; max?: number };
+    }
+);
+
+enum ReduceMotion {
+  System = 'system',
+  Always = 'always',
+  Never = 'never',
+}
+
+interface MeasuredDimensions {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  pageX: number;
+  pageY: number;
+}
+```
+
+## Components
+
+| Surface | What it renders |
+| --- | --- |
+| `Animated.View`, `Animated.Text`, `Animated.Image`, `Animated.ScrollView`, `Animated.FlatList` | The five components on the default `Animated` export. |
+| `createAnimatedComponent` | Wraps any other component so `style` and `animatedProps` can animate. A function component needs `forwardRef`. |
+| `LayoutAnimationConfig` | Skips entering and exiting for a subtree (`skipEntering`, `skipExiting`). |
+| `ReducedMotionConfig` | Overrides reduced-motion behavior for a subtree (`mode`). |
+| `PerformanceMonitor` | A frame-time overlay shipped with the package. |
+| `SharedTransitionBoundary` | A boundary for shared-element transitions, shipped with the package. |
+| `entering`, `exiting`, `layout` | Props on an Animated view. They run a layout builder when the view mounts, unmounts, or changes layout. |
+
+## Animated components
+
+`Animated.View` takes a `useAnimatedStyle` style, `entering={FadeIn}`, and `exiting={FadeOut}`. `Animated.createAnimatedComponent(TextInput)` takes the object from `useAnimatedProps` as `animatedProps`.
+
+```tsx
+import { TextInput } from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
+
+const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
+
+export function Field() {
+  const opacity = useSharedValue(1);
+  const text = useSharedValue('Hi');
+
+  const style = useAnimatedStyle(() => ({
+    opacity: opacity.get(),
+  }));
+
+  const animatedProps = useAnimatedProps(() => ({
+    text: text.get(),
+    defaultValue: text.get(),
+  }));
+
+  return (
+    <>
+      <Animated.View style={style} entering={FadeIn} exiting={FadeOut} />
+      <AnimatedTextInput animatedProps={animatedProps} />
+    </>
+  );
+}
+```
+
+## Functions and the worklet directive
+
+| Name | What it does |
+| --- | --- |
+| `'worklet'` | Marks a function for the Babel plugin. On the *RN* runtime the directive is a no-op string, and the function is not hoisted. Reanimated callbacks are workletized without the directive. |
+| `scheduleOnUI` | Imported from `react-native-worklets`. Takes the function and its arguments in one call: `scheduleOnUI(fn, arg)`. |
+| `scheduleOnRN` | Imported from `react-native-worklets`. Same one-call shape, from a worklet back to the *RN* runtime: `scheduleOnRN(fn, arg)`. |
+| `runOnUI` | Deprecated re-export from `react-native-reanimated`. Took arguments in a second call: `runOnUI(fn)(arg)`. |
+| `runOnJS` | Deprecated re-export from `react-native-reanimated`. Took arguments in a second call: `runOnJS(fn)(arg)`. |
+| `withTiming` | Builds a duration animation. Assign it to a shared value or return it from a style updater. |
+| `withSpring` | Builds a spring on the physics arm or the duration arm. Same assignment sites. The 4.x default is `GentleSpringConfig`. |
+| `withDecay` | Builds a friction animation from a velocity. Same assignment sites. |
+| `withDelay` | Wraps an animation and waits before it starts. |
+| `withSequence` | Wraps animations and runs them one after another. |
+| `withRepeat` | Wraps an animation and repeats it. |
+| `withClamp` | Wraps an animation and limits its numeric range. |
+| `cancelAnimation` | Stops the animation on a shared value. |
+| `Easing` | Supplies the curve for `withTiming` and for layout builders. The timing default is `Easing.inOut(Easing.quad)`. |
+| `GentleSpringConfig` | Ready-made physics spring: damping 120, mass 4, stiffness 900. `GentleSpringConfigWithDuration` is duration 550 and dampingRatio 1. |
+| `SnappySpringConfig` | Ready-made physics spring: damping 110, mass 4, stiffness 900, `overshootClamping` true. `SnappySpringConfigWithDuration` is duration 550, dampingRatio 0.92, and the same clamp. |
+| `WigglySpringConfig` | Ready-made physics spring: damping 90, mass 4, stiffness 900. `WigglySpringConfigWithDuration` is duration 550 and dampingRatio 0.75. |
+| `Reanimated3DefaultSpringConfig` | Restores the 3.x physics defaults: damping 10, mass 1, stiffness 100. `Reanimated3DefaultSpringConfigWithDuration` is duration 1333 and dampingRatio 0.5. |
+| `interpolate` | Maps a number from an input range to an output range. |
+| `clamp` | Limits a number to a minimum and a maximum. |
+| `interpolateColor` | Maps a number to colors. |
+| `Extrapolation.CLAMP`, `Extrapolation.EXTEND`, `Extrapolation.IDENTITY` | Say what `interpolate` does past the input range. |
+| `measure` | Runs on the *UI* thread and returns `MeasuredDimensions` or `null`. |
+| `scrollTo` | Scrolls an Animated ref on the *UI* thread. |
+| Fade, Bounce, Flip, LightSpeed, Pinwheel, Roll, Rotate, Slide, Stretch, Zoom | Entering and exiting builders. Each family has In and Out, plus a direction suffix where that family defines one. |
+| `LinearTransition`, `SequencedTransition`, `FadingTransition`, `JumpingTransition`, `CurvedTransition`, `EntryExitTransition`, `Keyframe` | Layout transitions, plus `Keyframe` for a custom series of stops. |
+| `duration`, `delay`, `easing`, `springify`, `withInitialValues`, `withTargetValues` | Builder methods. `duration` and `easing` have no effect after `springify`. `withInitialValues` sets the starting style. `withTargetValues` sets the style the animation aims at. Define builders outside the component. |
+
+## Animation modifiers
+
+`withTiming`, `withSpring` on the duration and `dampingRatio` arm, and `withDecay` are assigned to shared values. One `withTiming` step is then wrapped in `withRepeat`, `withSequence`, and `withDelay` on `width`, `cancelAnimation` stops that shared value, and `interpolate` maps the number with `Extrapolation.CLAMP`.
+
+```ts
+import {
+  cancelAnimation,
+  Extrapolation,
+  interpolate,
+  withDecay,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+
+export function play(
+  width: SharedValue<number>,
+  scale: SharedValue<number>,
+  speed: SharedValue<number>,
+): number {
+  width.set(withTiming(120, { duration: 300 }));
+  scale.set(withSpring(1.2, { duration: 550, dampingRatio: 1 }));
+  speed.set(withDecay({ velocity: 8 }));
+
+  const step = withTiming(40, { duration: 200 });
+  width.set(withDelay(100, withSequence(step, withRepeat(step, 2, true))));
+  cancelAnimation(width);
+
+  return interpolate(width.get(), [0, 120], [0, 1], Extrapolation.CLAMP);
+}
+```
+
+## Worklet directive and thread hops
+
+`paint` starts with the `'worklet'` directive. `scheduleOnUI`, imported from `react-native-worklets`, takes `paint` and an argument in the same call. `scheduleOnRN` takes `onFinished`, which is defined in the component body. A function created inside the *UI* callback cannot be passed to `scheduleOnRN`.
+
+```ts
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+
+function paint(opacity: number) {
+  'worklet';
+  console.log(opacity);
+}
+
+export function Box() {
+  const onFinished = () => {
+    console.log('settled');
+  };
+
+  const start = () => {
+    scheduleOnUI(paint, 1);
+    scheduleOnUI(() => {
+      'worklet';
+      scheduleOnRN(onFinished);
+      // const createdHere = () => {};
+      // scheduleOnRN(createdHere) fails: a function created inside the UI callback cannot be passed to scheduleOnRN
+    });
+  };
+
+  return start;
+}
+```
+
+## Entering, exiting, and layout
+
+The builders are declared outside the component. `Animated.View` receives `FadeIn.duration(300).delay(100)`, `FadeOut`, and `LinearTransition`. A second view receives `FadeInUp.springify()`, and a third receives `FadeInDown.withInitialValues`. `duration` and `easing` do nothing once `springify` is set: `springify()` with no argument clears a duration stored earlier, and `easing` is applied only while the builder still uses timing.
+
+```tsx
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeInUp,
+  FadeOut,
+  LinearTransition,
+} from 'react-native-reanimated';
+
+const enter = FadeIn.duration(300).delay(100);
+const exit = FadeOut;
+const layout = LinearTransition;
+const springUp = FadeInUp.springify();
+const dropIn = FadeInDown.withInitialValues({ opacity: 0 });
+
+export function Panel() {
+  return (
+    <>
+      <Animated.View entering={enter} exiting={exit} layout={layout} />
+      <Animated.View entering={springUp} />
+      <Animated.View entering={dropIn} />
+    </>
+  );
+}
+```
+
+## Where do scheduleOnUI and scheduleOnRN come from?
+
+<Reveal title="Where do scheduleOnUI and scheduleOnRN come from?">
+`scheduleOnUI` and `scheduleOnRN` are imported from `react-native-worklets`. `runOnUI` and `runOnJS` from `react-native-reanimated` are deprecated re-exports and pass arguments in a second call, as in `runOnUI(paint)(1)`. `useScrollViewOffset` is the deprecated name of `useScrollOffset`. `useWorkletCallback` and `useAnimatedGestureHandler` are removed in 4.x.
+</Reveal>
