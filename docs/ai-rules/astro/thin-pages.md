@@ -1,6 +1,6 @@
 # Thin pages
 
-A route calls `loadHub()` and renders a component. `src/pages/[...path].astro` builds paths from the hub and dispatches `FolderView` or `EntryView`. `index.astro` renders `home/home.astro`. `glossary.astro` renders `glossary/glossary.astro`. A new page stays a route plus a component. `getStaticPaths` may read the hub to emit paths; counts, letter groups, and display sorts belong in the component.
+A route calls `loadHub()` and renders a component. `src/pages/[...path].astro` builds paths from the hub and dispatches `FolderView` or `EntryView`. `index.astro` renders `home/home.astro`. A new page stays a route plus a component. `getStaticPaths` may read the hub to emit paths; counts, letter groups, and display sorts belong in the component.
 
 ## Good
 

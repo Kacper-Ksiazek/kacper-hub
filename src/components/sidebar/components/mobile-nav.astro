@@ -1,0 +1,25 @@
+---
+import type { Hub } from '../../../lib/content/hub';
+import MobileNavPanel from './mobile-nav-panel.astro';
+
+interface Props {
+  hub: Hub;
+  current: string;
+}
+
+const { hub, current } = Astro.props;
+---
+
+<div class="mobile-nav">
+  <div class="mobile-nav-chrome">
+    <nav class="mobile-nav-crumbs" aria-label="Folder path">
+      <ol class="mobile-nav-crumbs-list"></ol>
+    </nav>
+  </div>
+  <div class="mobile-nav-viewport">
+    <div class="mobile-nav-stack"></div>
+  </div>
+  <div class="mobile-nav-store" aria-hidden="true">
+    <MobileNavPanel folder={hub.root} hub={hub} current={current} />
+  </div>
+</div>

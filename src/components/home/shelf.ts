@@ -3,9 +3,6 @@ import { relativeDay } from '../../lib/content/dates';
 
 const PLURALS: Record<EntryType, string> = {
   note: 'notes',
-  term: 'terms',
-  diagram: 'diagrams',
-  resource: 'resources',
   cheatsheet: 'cheatsheets',
 };
 

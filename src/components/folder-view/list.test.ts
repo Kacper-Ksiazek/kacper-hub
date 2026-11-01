@@ -18,8 +18,11 @@ describe('folder list', () => {
   });
 
   test('groups entries in type order and skips empty types', () => {
-    const groups = entriesByType([{ data: { type: 'term' as const } }, { data: { type: 'note' as const } }]);
-    expect(groups.map((group) => group.type)).toEqual(['note', 'term']);
+    const groups = entriesByType([
+      { data: { type: 'cheatsheet' as const } },
+      { data: { type: 'note' as const } },
+    ]);
+    expect(groups.map((group) => group.type)).toEqual(['note', 'cheatsheet']);
     expect(groups[0]?.label).toBe('Note');
   });
 

@@ -1,9 +1,0 @@
----
-import Glossary from '../components/glossary/glossary.astro';
-import { loadHub } from '../lib/content/hub';
-import { SITE } from '../lib/site';
-
-const hub = await loadHub(SITE);
----
-
-<Glossary hub={hub} />

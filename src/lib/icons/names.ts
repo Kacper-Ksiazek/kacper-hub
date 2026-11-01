@@ -1,9 +1,11 @@
 /** Lucide icon names wired in `src/components/Icon.astro`. */
 export const HUB_ICON_NAMES = [
+  'ArrowUp',
   'ArrowUpRight',
   'BookOpen',
   'Check',
   'ChevronDown',
+  'ChevronLeft',
   'ChevronRight',
   'ChevronsDownUp',
   'ChevronsUpDown',
@@ -29,6 +31,7 @@ export const HUB_ICON_NAMES = [
   'Terminal',
   'TriangleAlert',
   'Workflow',
+  'X',
 ] as const;
 
 export type HubIconName = (typeof HUB_ICON_NAMES)[number];

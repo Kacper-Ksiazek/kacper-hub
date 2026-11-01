@@ -44,9 +44,22 @@ const { hub, title, description = SITE_DESCRIPTION, current = '' } = Astro.props
     </script>
   </head>
   <body>
+    <div
+      class="scroll-progress"
+      hidden
+      aria-hidden="true"
+      role="progressbar"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="0"
+      aria-label="Reading progress"
+    >
+      <div class="scroll-progress-bar"></div>
+    </div>
     <div class="shell">
       <Sidebar hub={hub} current={current} />
       <div class="main">
+        <button class="sidebar-backdrop" type="button" tabindex="-1" aria-hidden="true"></button>
         <div class="topbar">
           <button
             class="icon-button nav-toggle"
@@ -61,15 +74,22 @@ const { hub, title, description = SITE_DESCRIPTION, current = '' } = Astro.props
         <div class="main-content">
           <slot />
         </div>
+        <button type="button" class="icon-button scroll-to-top" hidden aria-label="Scroll to top">
+          <Icon name="ArrowUp" size={18} />
+        </button>
       </div>
     </div>
     <script>
-      document.getElementById('theme-toggle')?.addEventListener('click', () => {
-        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-        document.documentElement.dataset.theme = next;
-        localStorage.setItem('theme', next);
-        document.dispatchEvent(new Event('hub:theme'));
-      });
+      import '../components/scroll-chrome-client';
+
+      for (const toggle of document.querySelectorAll<HTMLButtonElement>('.theme-toggle')) {
+        toggle.addEventListener('click', () => {
+          const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = next;
+          localStorage.setItem('theme', next);
+          document.dispatchEvent(new Event('hub:theme'));
+        });
+      }
     </script>
   </body>
 </html>

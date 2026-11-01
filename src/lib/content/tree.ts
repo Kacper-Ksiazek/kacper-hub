@@ -1,4 +1,4 @@
-import { KEBAB_CASE, RESERVED_TOP_LEVEL, type EntryType, type TopicIcon } from './constants';
+import { entryTypeRank, KEBAB_CASE, RESERVED_TOP_LEVEL, type EntryType, type TopicIcon } from './constants';
 import { ancestorPaths, basename, parentPath, titleFromSegment } from './paths';
 
 export interface TreeEntryInput {
@@ -110,9 +110,12 @@ export function buildTree(entries: readonly TreeEntryInput[], metas: readonly Fo
     folder.entries.sort((a, b) => {
       const left = entryById.get(a)!;
       const right = entryById.get(b)!;
-      return byOrderThenTitle(
-        { order: left.order ?? UNORDERED, title: left.title },
-        { order: right.order ?? UNORDERED, title: right.title },
+      return (
+        entryTypeRank(left.type) - entryTypeRank(right.type) ||
+        byOrderThenTitle(
+          { order: left.order ?? UNORDERED, title: left.title },
+          { order: right.order ?? UNORDERED, title: right.title },
+        )
       );
     });
     folder.folders.forEach(sortFolder);

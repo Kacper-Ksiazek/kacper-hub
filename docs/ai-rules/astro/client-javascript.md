@@ -49,12 +49,11 @@ import { relativeDay } from '../lib/content/dates';
 
 ```astro
 ---
-const types = ['note', 'term', 'diagram', 'resource', 'cheatsheet'];
+const types = ['note', 'cheatsheet'];
 ---
 
-<TypeFilter client:load />
 <script is:inline>
   const selected = new Set(types);
-  // Another ~80 lines of filter, tree, or resize behavior inside sidebar.astro.
+  // Another ~80 lines of tree or resize behavior inside sidebar.astro.
 </script>
 ```

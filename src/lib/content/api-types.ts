@@ -1,5 +1,5 @@
 import type { SCHEMA_VERSION } from './constants';
-import type { EntryType, ReferenceKind, Status } from './constants';
+import type { EntryType, ReferenceKind } from './constants';
 
 export interface FolderNodeJson {
   path: string;
@@ -18,7 +18,6 @@ export interface EntrySummary {
   description: string;
   folder: string;
   tags: string[];
-  status: Status;
   updated: string;
   url: string;
   json: string;
@@ -27,7 +26,6 @@ export interface EntrySummary {
 
 export interface EntryDetail extends EntrySummary {
   created: string;
-  aliases: string[];
   references: { title: string; url: string; kind: ReferenceKind }[];
   related: string[];
   outgoingLinks: string[];
@@ -40,11 +38,6 @@ export interface HubIndex {
   generatedAt: string;
   folders: FolderNodeJson[];
   entries: EntrySummary[];
-}
-
-export interface GlossaryIndex {
-  schemaVersion: typeof SCHEMA_VERSION;
-  terms: (EntrySummary & { aliases: string[] })[];
 }
 
 export interface TagIndex {

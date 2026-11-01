@@ -1,6 +1,6 @@
 ---
 name: hub-author-entry
-description: Creates or edits a learning-hub entry under content/ (note, term, diagram, resource, or cheatsheet) with the hub frontmatter, wiki-links, emphasis, and content blocks. Use when adding a note, glossary term, Mermaid diagram, resource list, command cheatsheet, a new topic folder, or a Callout, Compare, Steps, Tabs, or Reveal block.
+description: Creates or edits a learning-hub entry under content/ (note or cheatsheet) with the hub frontmatter, wiki-links, emphasis, and content blocks. Use when adding a note, command cheatsheet, a new topic folder, or a Callout, Compare, Steps, Tabs, Reveal, Figure, or Pair block.
 ---
 
 # Author a hub entry
@@ -10,8 +10,8 @@ description: Creates or edits a learning-hub entry under content/ (note, term, d
 - Path is kebab-case: `content/<topic>/<folder>/<name>.md`, or `.mdx` when the body uses a content block.
 - The entry id is that path without `content/` and without `.md` or `.mdx`.
 - Put the file inside a topic folder. Never at `content/` root.
-- One learning subject per file. A term defines one word. A comparison (A vs B vs C) is one note. A resource file is a curated list, not a second note. A cheatsheet is the command, flag, or function list for one tool or task. Each command gets a fence and one sentence that says what it does.
-- Mermaid that illustrates the subject stays in that note. Add a `type: diagram` file only when the user explicitly asks for a standalone diagram.
+- One learning subject per file. A comparison (A vs B vs C) is one note. A cheatsheet is the command, flag, or function list for one tool or task. Each command gets a fence and one sentence that says what it does.
+- Mermaid that illustrates the subject stays in that note.
 
 ## Frontmatter
 
@@ -20,13 +20,11 @@ description: Creates or edits a learning-hub entry under content/ (note, term, d
 ```yaml
 ---
 title: Short title # the name, at most 40 characters; parts stay in the body
-type: note # note | term | diagram | resource | cheatsheet
+type: note # note | cheatsheet
 description: One sentence, 10 to 200 characters, no period-stuffed paragraph.
 tags: [web] # kebab-case
-status: learning # draft | learning | mastered
 created: 2026-10-16
 updated: 2026-10-16
-aliases: [] # terms only
 related: [other-entry-id-or-unique-name]
 references:
   - title: Source name
@@ -57,7 +55,7 @@ Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-le
 
 ## Emphasis
 
-- An all-caps abbreviation of two or more letters is italic on every occurrence in paragraphs, lists, tables, and content blocks: *HTTP*, *API*. Mixed-case names such as iOS stay plain. Leave the abbreviation plain inside a code span, a fence, a heading, frontmatter, and a wiki-link label. A label is plain text, so `*` inside `[[...]]` does not render. When the label is only the abbreviation, italicize the link from the outside: `*[[entry-id|API]]*`. When the abbreviation sits inside a longer title, write it once in the sentence: `call through *API*`.
+- An all-caps abbreviation of two or more letters is italic on every occurrence in paragraphs, lists, tables, and content blocks: _HTTP_, _API_. Mixed-case names such as iOS stay plain. Leave the abbreviation plain inside a code span, a fence, a heading, frontmatter, and a wiki-link label. A label is plain text, so `*` inside `[[...]]` does not render. When the label is only the abbreviation, italicize the link from the outside: `*[[entry-id|API]]*`. When the abbreviation sits inside a longer title, write it once in the sentence: `call through *API*`.
 - Do not put `*` or `**` inside a code span or a fence.
 - Skip a paragraph that only points at the fence, table, or diagram that follows it.
 - A cheatsheet gloss stays plain, except for the italic abbreviation.

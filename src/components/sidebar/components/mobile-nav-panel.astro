@@ -1,0 +1,73 @@
+---
+import Icon from '../../Icon.astro';
+import TypeIcon from '../../TypeIcon.astro';
+import type { Hub } from '../../../lib/content/hub';
+import { pageUrl } from '../../../lib/content/paths';
+import type { FolderNode } from '../../../lib/content/tree';
+
+interface Props {
+  folder: FolderNode;
+  hub: Hub;
+  current: string;
+}
+
+const { folder, hub, current } = Astro.props;
+const panelKey = folder.path || '__root__';
+---
+
+<div
+  class="mobile-nav-panel"
+  data-mobile-panel={panelKey}
+  data-panel-title={folder.path === '' ? 'Home' : folder.title}
+  data-panel-icon={folder.path === '' ? 'Home' : (folder.icon ?? 'Folder')}
+>
+  {
+    folder.path !== '' && (
+      <a
+        class="mobile-nav-row mobile-nav-topic"
+        href={pageUrl(folder.path)}
+        aria-current={current === folder.path ? 'page' : undefined}
+      >
+        <Icon name={folder.icon ?? 'Folder'} size={20} />
+        <span>{folder.title}</span>
+      </a>
+    )
+  }
+  <ul class="mobile-nav-list">
+    {
+      folder.folders.map((child) => (
+        <li class="mobile-nav-item" data-mobile-folder={child.path}>
+          <button type="button" class="mobile-nav-row mobile-nav-folder" data-mobile-drill={child.path}>
+            <Icon name={child.icon ?? 'Folder'} size={20} />
+            <span>{child.title}</span>
+            <Icon name="ChevronRight" size={20} class="mobile-nav-chevron" />
+          </button>
+        </li>
+      ))
+    }
+    {
+      folder.entries.map((id) => {
+        const entry = hub.byId.get(id);
+        if (!entry) return null;
+        return (
+          <li class="mobile-nav-item" data-mobile-folder={folder.path}>
+            <a
+              class="mobile-nav-row mobile-nav-entry"
+              href={pageUrl(id)}
+              aria-current={current === id ? 'page' : undefined}
+              data-entry-type={entry.data.type}
+            >
+              <TypeIcon type={entry.data.type} size={20} />
+              <span>{entry.data.title}</span>
+            </a>
+          </li>
+        );
+      })
+    }
+  </ul>
+</div>
+{
+  folder.folders.map((child) => (
+    <Astro.self folder={child} hub={hub} current={current} />
+  ))
+}

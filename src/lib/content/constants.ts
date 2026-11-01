@@ -1,12 +1,9 @@
-export const SCHEMA_VERSION = 1 as const;
+export const SCHEMA_VERSION = 2 as const;
 
 export const CONTENT_DIR = 'content';
 
-export const ENTRY_TYPES = ['note', 'term', 'diagram', 'resource', 'cheatsheet'] as const;
+export const ENTRY_TYPES = ['note', 'cheatsheet'] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
-
-export const STATUSES = ['draft', 'learning', 'mastered'] as const;
-export type Status = (typeof STATUSES)[number];
 
 export const REFERENCE_KINDS = [
   'docs',
@@ -22,17 +19,13 @@ export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 
 export const ENTRY_TYPE_LABELS: Record<EntryType, string> = {
   note: 'Note',
-  term: 'Term',
-  diagram: 'Diagram',
-  resource: 'Resource',
   cheatsheet: 'Cheatsheet',
 };
 
-export const STATUS_LABELS: Record<Status, string> = {
-  draft: 'Draft',
-  learning: 'Learning',
-  mastered: 'Mastered',
-};
+/** Sidebar and folder trees list cheatsheets before notes. */
+export function entryTypeRank(type: EntryType): number {
+  return type === 'cheatsheet' ? 0 : 1;
+}
 
 /** Top-level topic icons. Nested folders stay generic folders. */
 export const TOPIC_ICONS = ['Shield', 'Smartphone', 'BookOpen'] as const;

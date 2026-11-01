@@ -2,6 +2,12 @@ import { describe, expect, test } from 'vitest';
 import { buildTree, countEntries } from './tree';
 
 const note = (id: string, title: string, order?: number) => ({ id, title, type: 'note' as const, order });
+const cheatsheet = (id: string, title: string, order?: number) => ({
+  id,
+  title,
+  type: 'cheatsheet' as const,
+  order,
+});
 
 describe('buildTree', () => {
   test('nests entries under folders and sorts by order, then title', () => {
@@ -20,6 +26,26 @@ describe('buildTree', () => {
     expect(root.folders[0]?.icon).toBeUndefined();
     expect(root.folders[1]!.entries).toEqual(['web/beta', 'web/zeta', 'web/alpha']);
     expect(countEntries(root)).toBe(4);
+  });
+
+  test('lists cheatsheets before notes, then order, then title', () => {
+    const { root, errors } = buildTree(
+      [
+        note('mobile/expo', 'Expo guide', 1),
+        cheatsheet('mobile/expo-commands', 'Expo commands', 2),
+        cheatsheet('mobile/reanimated-api', 'Reanimated API', 1),
+        note('mobile/gestures', 'Gestures'),
+      ],
+      [{ path: 'mobile', title: 'Mobile', order: 0 }],
+    );
+
+    expect(errors).toEqual([]);
+    expect(root.folders[0]!.entries).toEqual([
+      'mobile/reanimated-api',
+      'mobile/expo-commands',
+      'mobile/expo',
+      'mobile/gestures',
+    ]);
   });
 
   test('rejects entries at the content root, colliding paths, and reserved names', () => {

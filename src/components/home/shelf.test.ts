@@ -6,10 +6,10 @@ const now = new Date('2026-10-17T22:00:00');
 describe('home', () => {
   test('counts types that are present, in type order', () => {
     expect(
-      censusByType([{ data: { type: 'term' } }, { data: { type: 'note' } }, { data: { type: 'note' } }]),
+      censusByType([{ data: { type: 'cheatsheet' } }, { data: { type: 'note' } }, { data: { type: 'note' } }]),
     ).toEqual([
       { type: 'note', count: 2 },
-      { type: 'term', count: 1 },
+      { type: 'cheatsheet', count: 1 },
     ]);
   });
 

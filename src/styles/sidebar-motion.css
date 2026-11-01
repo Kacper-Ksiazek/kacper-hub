@@ -1,0 +1,241 @@
+:root {
+  --nav-fade-ms: 150ms;
+  --nav-panel-ms: 240ms;
+  --nav-stagger-ms: 45ms;
+  --nav-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --nav-intro-fade-ms: 115ms;
+  --nav-intro-stagger-ms: 26ms;
+  --nav-intro-lead-ms: 90ms;
+  --nav-intro-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --nav-fade-ms: 0ms;
+    --nav-panel-ms: 0ms;
+    --nav-stagger-ms: 0ms;
+    --nav-intro-fade-ms: 0ms;
+    --nav-intro-stagger-ms: 0ms;
+    --nav-intro-lead-ms: 0ms;
+  }
+}
+
+@keyframes sidebar-chrome-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-8px, 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sidebar-chrome-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+}
+
+/* `.sidebar-tools { display: contents }` — target search nodes directly. */
+
+@media (max-width: 760px) {
+  .sidebar-backdrop {
+    transition: opacity var(--nav-fade-ms) var(--nav-ease);
+  }
+
+  #sidebar {
+    transform: translate3d(-105%, 0, 0);
+    transition: transform var(--nav-panel-ms) var(--nav-ease);
+  }
+
+  #sidebar:not(.is-open):not(.is-closing) .sidebar-mobile-header,
+  #sidebar:not(.is-open):not(.is-closing) .search-trigger,
+  #sidebar:not(.is-open):not(.is-closing) .mobile-nav {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+    visibility: hidden;
+    animation: none;
+  }
+
+  #sidebar.is-open {
+    transform: translate3d(0, 0, 0);
+  }
+
+  #sidebar.is-open .sidebar-mobile-header {
+    visibility: visible;
+    opacity: 0;
+    animation: sidebar-chrome-in var(--nav-intro-fade-ms) var(--nav-intro-ease) forwards;
+    animation-delay: var(--nav-intro-lead-ms);
+  }
+
+  #sidebar.is-open .search-trigger {
+    visibility: visible;
+    opacity: 0;
+    animation: sidebar-chrome-in var(--nav-intro-fade-ms) var(--nav-intro-ease) forwards;
+    animation-delay: calc(var(--nav-intro-lead-ms) + var(--nav-intro-stagger-ms));
+  }
+
+  #sidebar.is-open .mobile-nav {
+    visibility: visible;
+    opacity: 0;
+    animation: sidebar-chrome-in var(--nav-intro-fade-ms) var(--nav-intro-ease) forwards;
+    animation-delay: calc(var(--nav-intro-lead-ms) + calc(var(--nav-intro-stagger-ms) * 2));
+  }
+
+  #sidebar.is-closing {
+    transform: translate3d(0, 0, 0);
+    transition: none;
+  }
+
+  #sidebar.is-closing .sidebar-mobile-header,
+  #sidebar.is-closing .search-trigger,
+  #sidebar.is-closing .mobile-nav {
+    visibility: visible;
+    animation: sidebar-chrome-out var(--nav-fade-ms) var(--nav-ease) forwards;
+  }
+
+  #sidebar.is-closing .search-trigger {
+    animation-delay: calc(var(--nav-stagger-ms) * 0.5);
+  }
+
+  #sidebar.is-closing .mobile-nav {
+    animation-delay: var(--nav-stagger-ms);
+  }
+
+  #sidebar.is-closing.is-slide-out {
+    transform: translate3d(-105%, 0, 0);
+    transition: transform var(--nav-panel-ms) var(--nav-ease);
+    transition-delay: var(--nav-fade-ms);
+  }
+
+  #sidebar.is-open,
+  #sidebar.is-closing {
+    z-index: 30;
+  }
+}
+
+@media (min-width: 761px) {
+  .shell {
+    transition: grid-template-columns var(--nav-panel-ms) var(--nav-ease);
+  }
+
+  html.sidebar-shell-intro .shell {
+    transition: grid-template-columns var(--nav-panel-ms) var(--nav-ease);
+  }
+
+  html.sidebar-shell-outro .shell {
+    transition: grid-template-columns var(--nav-panel-ms) var(--nav-ease);
+    transition-delay: var(--nav-fade-ms);
+  }
+
+  html.sidebar-resizing .shell,
+  html.sidebar-resizing .sidebar {
+    transition: none !important;
+  }
+
+  .sidebar {
+    transform: translate3d(0, 0, 0);
+    transition: transform var(--nav-panel-ms) var(--nav-ease);
+  }
+
+  #sidebar:not(.is-expanding):not(.is-collapsing) .sidebar-head,
+  #sidebar:not(.is-expanding):not(.is-collapsing) .search-trigger,
+  #sidebar:not(.is-expanding):not(.is-collapsing) .tree {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    visibility: visible;
+  }
+
+  html[data-sidebar-collapsed='true'] .shell {
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+
+  html[data-sidebar-collapsed='true'] #sidebar {
+    transform: translate3d(-100%, 0, 0);
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  html[data-sidebar-collapsed='true'] #sidebar .sidebar-head,
+  html[data-sidebar-collapsed='true'] #sidebar .search-trigger,
+  html[data-sidebar-collapsed='true'] #sidebar .tree {
+    opacity: 0;
+    visibility: hidden;
+    animation: none;
+  }
+
+  #sidebar.is-collapsing {
+    transform: translate3d(0, 0, 0);
+    transition: none;
+    pointer-events: auto;
+  }
+
+  #sidebar.is-collapsing .sidebar-head,
+  #sidebar.is-collapsing .search-trigger,
+  #sidebar.is-collapsing .tree {
+    visibility: visible;
+    animation: sidebar-chrome-out var(--nav-fade-ms) var(--nav-ease) forwards;
+  }
+
+  #sidebar.is-collapsing .search-trigger {
+    animation-delay: calc(var(--nav-stagger-ms) * 0.5);
+  }
+
+  #sidebar.is-collapsing .tree {
+    animation-delay: var(--nav-stagger-ms);
+  }
+
+  #sidebar.is-collapsing.is-slide-out {
+    transform: translate3d(-100%, 0, 0);
+    transition: transform var(--nav-panel-ms) var(--nav-ease);
+    transition-delay: var(--nav-fade-ms);
+  }
+
+  #sidebar.is-expanding {
+    transform: translate3d(-100%, 0, 0);
+    pointer-events: auto;
+    transition: transform var(--nav-panel-ms) var(--nav-ease);
+  }
+
+  #sidebar.is-expanding:not(.is-slide-in) .sidebar-head,
+  #sidebar.is-expanding:not(.is-slide-in) .search-trigger,
+  #sidebar.is-expanding:not(.is-slide-in) .tree {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+    visibility: hidden;
+    animation: none;
+  }
+
+  #sidebar.is-expanding.is-slide-in {
+    transform: translate3d(0, 0, 0);
+  }
+
+  #sidebar.is-expanding.is-slide-in .sidebar-head {
+    visibility: visible;
+    opacity: 0;
+    animation: sidebar-chrome-in var(--nav-intro-fade-ms) var(--nav-intro-ease) forwards;
+    animation-delay: var(--nav-intro-lead-ms);
+  }
+
+  #sidebar.is-expanding.is-slide-in .search-trigger {
+    visibility: visible;
+    opacity: 0;
+    animation: sidebar-chrome-in var(--nav-intro-fade-ms) var(--nav-intro-ease) forwards;
+    animation-delay: calc(var(--nav-intro-lead-ms) + var(--nav-intro-stagger-ms));
+  }
+
+  #sidebar.is-expanding.is-slide-in .tree {
+    visibility: visible;
+    opacity: 0;
+    animation: sidebar-chrome-in var(--nav-intro-fade-ms) var(--nav-intro-ease) forwards;
+    animation-delay: calc(var(--nav-intro-lead-ms) + calc(var(--nav-intro-stagger-ms) * 2));
+  }
+}

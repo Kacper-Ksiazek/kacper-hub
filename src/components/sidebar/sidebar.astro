@@ -3,7 +3,7 @@ import FolderTree from '../FolderTree.astro';
 import Icon from '../Icon.astro';
 import SearchDialog from '../SearchDialog';
 import type { Hub } from '../../lib/content/hub';
-import TypeFilter from './components/type-filter.astro';
+import MobileNav from './components/mobile-nav.astro';
 
 interface Props {
   hub: Hub;
@@ -14,6 +14,28 @@ const { hub, current } = Astro.props;
 ---
 
 <aside class="sidebar" id="sidebar">
+  <div class="sidebar-mobile-header">
+    <a class="brand" href="/">
+      <img class="brand-mark" src="/logo.png" alt="" width="52" height="52" />
+      <span class="brand-name">
+        <span class="brand-word">Kacper</span>
+        <span class="brand-hub">Hub</span>
+      </span>
+    </a>
+    <div class="sidebar-mobile-header-actions">
+      <button class="icon-button theme-toggle" type="button" aria-label="Toggle color theme">
+        <span class="when-light">
+          <Icon name="Moon" size={18} />
+        </span>
+        <span class="when-dark">
+          <Icon name="Sun" size={18} />
+        </span>
+      </button>
+      <button type="button" class="icon-button sidebar-close" aria-label="Close menu">
+        <Icon name="X" size={20} />
+      </button>
+    </div>
+  </div>
   <div class="sidebar-head">
     <a class="brand" href="/">
       <img class="brand-mark" src="/logo.png" alt="" width="52" height="52" />
@@ -32,7 +54,7 @@ const { hub, current } = Astro.props;
       >
         <Icon name="PanelLeftClose" size={18} />
       </button>
-      <button class="icon-button theme-toggle" type="button" id="theme-toggle" aria-label="Toggle color theme">
+      <button class="icon-button theme-toggle" type="button" aria-label="Toggle color theme">
         <span class="when-light">
           <Icon name="Moon" size={18} />
         </span>
@@ -42,13 +64,15 @@ const { hub, current } = Astro.props;
       </button>
     </div>
   </div>
-  <SearchDialog client:load />
-  <TypeFilter />
+  <div class="sidebar-tools">
+    <SearchDialog client:load />
+  </div>
   <nav class="tree" aria-label="Content">
     {hub.root.folders.map((folder) => (
       <FolderTree folder={folder} hub={hub} current={current} />
     ))}
   </nav>
+  <MobileNav hub={hub} current={current} />
   <div
     class="sidebar-resize"
     role="separator"
@@ -68,6 +92,14 @@ const { hub, current } = Astro.props;
       node.classList.toggle('is-open', on);
       const toggle = node.querySelector(':scope > .tree-row > .tree-toggle');
       if (toggle) toggle.setAttribute('aria-expanded', String(on));
+    }
+    const scroll = sessionStorage.getItem('sidebar-tree-scroll');
+    if (scroll != null) {
+      const tree = document.querySelector('.tree');
+      if (tree instanceof HTMLElement) {
+        const value = Number.parseFloat(scroll);
+        if (Number.isFinite(value)) tree.scrollTop = value;
+      }
     }
   } catch {}
 </script>

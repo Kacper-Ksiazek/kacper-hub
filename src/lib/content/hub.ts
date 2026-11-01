@@ -14,7 +14,6 @@ import type {
   EntryDetail,
   EntrySummary,
   FolderNodeJson,
-  GlossaryIndex,
   HubIndex,
   TagIndex,
 } from './api-types';
@@ -38,7 +37,6 @@ export interface Hub {
   folders: Map<string, FolderNode>;
   root: FolderNode;
   index: HubIndex;
-  glossary: GlossaryIndex;
   tags: TagIndex;
 }
 
@@ -105,7 +103,6 @@ export async function loadHub(site: URL, contentPath = join(process.cwd(), 'cont
       description: entry.data.description,
       folder: parentPath(entry.id),
       tags: entry.data.tags,
-      status: entry.data.status,
       updated: formatDate(updated),
       url: absoluteUrl(pageUrl(entry.id), site),
       json: absoluteUrl(entryJsonUrl(entry.id), site),
@@ -114,7 +111,6 @@ export async function loadHub(site: URL, contentPath = join(process.cwd(), 'cont
     const detail: EntryDetail = {
       ...summary,
       created: formatDate(entry.data.created),
-      aliases: entry.data.aliases,
       references: entry.data.references,
       related: graph.related.get(entry.id) ?? [],
       outgoingLinks: graph.outgoing.get(entry.id) ?? [],
@@ -144,13 +140,6 @@ export async function loadHub(site: URL, contentPath = join(process.cwd(), 'cont
     folders: tree.root.folders.map(toFolderJson),
     entries: summaries,
   };
-  const glossary: GlossaryIndex = {
-    schemaVersion: SCHEMA_VERSION,
-    terms: entries
-      .filter((entry) => entry.data.type === 'term')
-      .sort((a, b) => a.data.title.localeCompare(b.data.title))
-      .map((entry) => ({ ...entry.summary, aliases: entry.data.aliases })),
-  };
   const tags: TagIndex = { schemaVersion: SCHEMA_VERSION, tags: {} };
   for (const entry of entries) {
     for (const tag of entry.data.tags) {
@@ -158,5 +147,5 @@ export async function loadHub(site: URL, contentPath = join(process.cwd(), 'cont
     }
   }
 
-  return { entries, byId, folders: tree.folders, root: tree.root, index, glossary, tags };
+  return { entries, byId, folders: tree.folders, root: tree.root, index, tags };
 }

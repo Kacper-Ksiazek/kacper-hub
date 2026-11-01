@@ -4,7 +4,7 @@ import { buildLinkGraph, createResolver, extractWikiLinks } from './links';
 const entries = [
   { id: 'web/xss', title: 'Cross-site scripting', type: 'note' as const },
   { id: 'web/csp', title: 'Content Security Policy', type: 'note' as const },
-  { id: 'glossary/xss', title: 'XSS', type: 'term' as const },
+  { id: 'glossary/xss', title: 'XSS', type: 'note' as const },
 ];
 
 describe('extractWikiLinks', () => {

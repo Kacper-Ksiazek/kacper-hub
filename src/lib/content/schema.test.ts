@@ -12,12 +12,11 @@ const valid = {
 describe('entrySchema', () => {
   test('accepts a note and fills defaults', () => {
     const parsed = entrySchema.parse(valid);
-    expect(parsed.status).toBe('draft');
+    expect(parsed.tags).toEqual(['web']);
     expect(parsed.created.toISOString().slice(0, 10)).toBe('2026-10-16');
   });
 
-  test('rejects aliases on notes, bad tags, and an updated date before created', () => {
-    expect(entrySchema.safeParse({ ...valid, aliases: ['XSS'] }).success).toBe(false);
+  test('rejects bad tags and an updated date before created', () => {
     expect(entrySchema.safeParse({ ...valid, tags: ['Web Security'] }).success).toBe(false);
     expect(entrySchema.safeParse({ ...valid, updated: '2026-10-01' }).success).toBe(false);
   });

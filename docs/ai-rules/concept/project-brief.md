@@ -1,6 +1,6 @@
 # Project brief
 
-Kacper Learning Hub is a personal learning shelf and a hobby project. It is not a commercial product. `package.json` sets `"private": true`. The site is static: notes, glossary terms, cheatsheets, diagrams, and resource lists. One file is one subject. Diagrams and examples that teach that subject stay in the note. Folders in `content/` become the sidebar. The site, the JSON API, and `llms.txt` are generated from that tree. A push to `main` publishes the site on Vercel (`https://kacper-learning-hub.vercel.app`, from `src/lib/site.ts`).
+Kacper Learning Hub is a personal learning shelf and a hobby project. It is not a commercial product. `package.json` sets `"private": true`. The site is static: learning notes and cheatsheets. One file is one subject. Mermaid and examples that teach that subject stay in the note. Folders in `content/` become the sidebar. The site, the JSON API, and `llms.txt` are generated from that tree. A push to `main` publishes the site on Vercel (`https://kacper-learning-hub.vercel.app`, from `src/lib/site.ts`).
 
 The owner reads the site. Agents read the repo, the JSON API, and `llms.txt` / `llms-full.txt`. Everything under `content/` is public. The app has no database, no authentication, and no in-browser editor. New work does not add them.
 
@@ -12,7 +12,7 @@ Notes live in one place the owner can open in a browser and an agent can load wi
 
 - Bun 1.4.1 is the package manager. Node 24 is the runtime this repo runs (`nvm use`, `.nvmrc`, CI). `engines.node` is `>=22.22.0`. This ruleset does not change `engines`.
 - `trailingSlash` is `always`. An entry page is `/<id>/`. The raw note is `/<id>.md`.
-- `/api/index.json`, `/api/glossary.json`, and `/api/tags.json` carry `schemaVersion: 1`. `/api/entries/<id>.json` is the entry detail and does not include `schemaVersion`. `jsonResponse` and `textResponse` send `Access-Control-Allow-Origin: *`, which covers `/api`, `/<id>.md`, `/llms.txt`, and `/llms-full.txt`.
+- `/api/index.json` and `/api/tags.json` carry `schemaVersion: 2`. `/api/entries/<id>.json` is the entry detail and does not include `schemaVersion`. `jsonResponse` and `textResponse` send `Access-Control-Allow-Origin: *`, which covers `/api`, `/<id>.md`, `/llms.txt`, and `/llms-full.txt`.
 - Top-level content names in `RESERVED_TOP_LEVEL` belong to the app: `api`, `glossary`, `tags`, `pagefind`, `_astro`, `llms.txt`, `llms-full.txt`.
 - Content edits follow `AGENTS.md`. `content-author` writes, runs `bun run validate`, reads every fence, and stops. It does not review the entry and does not spawn another agent. `content-reviewer` reports breaks and does not edit. Any other agent spawns the author with the full source, then a fresh reviewer, and on breaks resumes the author with that report for at most three rounds.
 

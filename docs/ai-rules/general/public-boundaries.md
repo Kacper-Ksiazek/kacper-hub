@@ -1,6 +1,6 @@
 # Keep the shelf public and static
 
-Everything under `content/` is public learning material: notes, glossary terms, cheatsheets, diagrams, and links. Do not write secrets, credentials, or private work material. Do not add a database, authentication, or a browser editor.
+Everything under `content/` is public learning material: notes and cheatsheets. Do not write secrets, credentials, or private work material. Do not add a database, authentication, or a browser editor.
 
 ## Good
 
@@ -10,7 +10,6 @@ title: Content blocks
 type: note
 description: Which block fits a fact, with a note for Callout, Compare, Steps, Tabs, and Reveal.
 tags: [kacper-hub]
-status: learning
 order: 1
 created: 2026-10-24
 updated: 2026-10-25
@@ -26,7 +25,6 @@ title: Staging database password
 type: note
 description: Private client incident notes.
 tags: [work]
-status: draft
 created: 2026-10-25
 ---
 

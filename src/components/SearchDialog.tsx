@@ -102,7 +102,7 @@ export default function SearchDialog() {
               <input
                 autoFocus
                 value={query}
-                placeholder="Search notes, terms, diagrams"
+                placeholder="Search notes and cheatsheets"
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>

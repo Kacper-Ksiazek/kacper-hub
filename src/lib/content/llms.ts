@@ -16,7 +16,7 @@ export function renderLlmsTxt(hub: Hub): string {
   const lines = [
     `# ${'kacper-learning-hub'}`,
     '',
-    '> Static learning notes, glossary terms, cheatsheets, diagrams, and references. One Markdown file per entry.',
+    '> Static learning notes and cheatsheets. One Markdown file per entry.',
     '',
   ];
   for (const [section, entries] of groups) {

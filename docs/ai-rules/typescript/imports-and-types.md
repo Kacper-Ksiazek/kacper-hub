@@ -7,7 +7,7 @@ TypeScript and Astro import a local `.ts` module with a relative path and no ext
 ```ts
 // src/lib/content/schema.ts
 import { z } from 'astro/zod';
-import { ENTRY_TYPES, KEBAB_CASE, REFERENCE_KINDS, STATUSES, TOPIC_ICONS } from './constants';
+import { ENTRY_TYPES, KEBAB_CASE, REFERENCE_KINDS, TOPIC_ICONS } from './constants';
 
 // src/content.config.ts — collection API from astro:content; the Zod schema stays local
 import { defineCollection } from 'astro:content';
