@@ -2,11 +2,11 @@
 # Hub dev/preview status and URL.
 #
 # Usage: ./scripts/hub-status.sh
-# Env:   HUB_PORT (default 4321, Astro default)
+# Env:   HUB_PORT (default 4322; Makefile run/preview use the same)
 
 set -euo pipefail
 
-HUB_PORT="${HUB_PORT:-4321}"
+HUB_PORT="${HUB_PORT:-4322}"
 BASE_URL="http://localhost:${HUB_PORT}/"
 
 http_up() {

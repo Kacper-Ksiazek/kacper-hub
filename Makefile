@@ -3,7 +3,7 @@
 .DEFAULT_GOAL := help
 
 ARGS ?=
-HUB_PORT ?= 4321
+HUB_PORT ?= 4322
 
 help:
 	@echo "Available targets:"
@@ -30,7 +30,7 @@ help:
 	@echo "  ci                  validate, test, check, and build (same as CI)"
 	@echo ""
 	@echo "Requires Node 24 (nvm use) and bun. Extra args: make test ARGS='src/path.test.ts'"
-	@echo "Override port: make status HUB_PORT=4321"
+	@echo "Override port: make run HUB_PORT=4321 (default hub port $(HUB_PORT))"
 
 status:
 	@HUB_PORT=$(HUB_PORT) ./scripts/hub-status.sh
@@ -39,10 +39,10 @@ install:
 	bun install
 
 run:
-	bun run dev
+	HUB_PORT=$(HUB_PORT) bun run dev -- --port $(HUB_PORT)
 
 preview:
-	bun run preview
+	HUB_PORT=$(HUB_PORT) bun run preview -- --port $(HUB_PORT)
 
 build:
 	bun run build
