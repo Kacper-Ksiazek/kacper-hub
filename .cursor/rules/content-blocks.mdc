@@ -19,18 +19,21 @@ Start from the structure. One fact gets one block. A fact that matches none of t
 | An order of at least two steps | `Steps` with `Step` |
 | Two or more shapes of one fact | `Tabs` with `Tab` |
 | A question whose answer stays on the page | `Reveal` |
+| One inline picture | `Figure` |
+| A picture beside the snippet that draws it | `Pair` with `Figure` and `Sample` |
 
 - A fourth track is a table.
 - An order is `Steps`. Tracks with no order are `Compare`.
 - One consequence is `Callout`.
 - A fact the reader must see without opening it is `Callout`. `Reveal` hides the answer behind the question.
 - Two configs or two wordings of one fact are `Tabs`. A sequence the reader follows is `Steps`.
+- A picture beside the snippet that draws it is `Pair`. The picture alone is `Figure`.
 
 ## File
 
-A note that contains a block is `.mdx`. The same tag in `.md` fails validate. Do not import or export. Do not set `class`, `style`, or `client:`. Do not use `div`, `span`, `section`, `article`, `style`, `script`, or `iframe`. An unknown component fails validate. Emphasis and `[[wiki-links]]` stay in the block body. A code fence inside a block is allowed; its closing fence is alone on its line.
+A note that contains a block is `.mdx`. The same tag in `.md` fails validate. Do not import or export. Do not set `class`, `style`, or `client:` on a block. Do not use `div`, `span`, `section`, `article`, `style`, `script`, or `iframe`. An SVG tag inside `Figure` may set `class` to the figure tokens listed below. An unknown component fails validate. Emphasis and `[[wiki-links]]` stay in the block body. A code fence inside a block is allowed; its closing fence is alone on its line. `Sample` needs exactly one of those fences, at the start of the line, and may contain one short sentence. A second paragraph fails validate.
 
-`Side` belongs only inside `Compare`. `Step` belongs only inside `Steps`. `Tab` belongs only inside `Tabs`. Those parents contain only their child, with no prose between the children. Every block needs a body. A self-closing tag fails. Attributes are quoted strings, set once.
+`Side` belongs only inside `Compare`. `Step` belongs only inside `Steps`. `Tab` belongs only inside `Tabs`. `Sample` belongs only inside `Pair`. `Compare`, `Steps`, and `Tabs` contain only their child, with no prose between the children. `Pair` contains one `Figure` and then one `Sample`, with no prose between them. Every block needs a body. A self-closing tag fails. Attributes are quoted strings, set once.
 
 ## Catalog
 
@@ -53,6 +56,20 @@ One fact, switched by shape. At least two tabs, no maximum. `Tabs` takes no attr
 ### `Reveal`
 
 `title` is the question and is required. The body is the answer. The kicker reads **Check**. The answer stays in the page while the question is closed, so search can still find it.
+
+### `Figure`
+
+One inline picture. Optional `caption`. The body is one `svg`. Tags inside it are `svg`, `g`, `path`, `rect`, `circle`, `line`, and `text`. `svg` needs `viewBox`, `role="img"`, and `aria-label`. `text` is a label of at most 16 letters, digits, or spaces (`x`, `y`, optional `text-anchor` of `start`, `middle`, or `end`). Put the label in the same `g` as the cursor so they share one motion.
+
+Color is a class. `fill`, `stroke`, hex, `style`, and event handlers fail validate. Fill classes are `fig-ink`, `fig-paper`, `fig-rose`, `fig-muted`, and `fig-live`. `fig-live` follows the pan color, muted at rest and the accent while the drag runs. Stroke classes are `fig-stroke-ink`, `fig-stroke-paper`, `fig-stroke-rose`, `fig-stroke-muted`, and `fig-stroke-line`. A shape with no color class of its own needs one on an ancestor `g` or `svg`. `fig-mark` hides a cursor until the press starts. It is not a color and not a motion.
+
+One motion class on an element. `fig-spring` rests at the drawn position, enters from about 2.3 widths to the left, overshoots, and settles. `fig-slide` rests, travels about 5.6 widths to the right, and returns. `fig-pulse` scales up slightly and returns. `fig-pan` rests, grows slightly, turns `fig-live` to the accent, shows `fig-mark`, travels across and down, then up, and returns to the drawn pose. `fig-tap` is that same press without the travel: it grows, shows the mark, and returns at once. `fig-hold` keeps that press while the finger stays down, then returns. `fig-fling` is that press, then a fast move in one direction, then the return. The loop is CSS. `prefers-reduced-motion` leaves the drawn pose.
+
+Geometry attributes are `d`, `x`, `y`, `width`, `height`, `cx`, `cy`, `r`, `rx`, `ry`, `x1`, `y1`, `x2`, `y2`, `transform`, `stroke-width`, `stroke-linecap`, and `stroke-linejoin`. `class` on `Figure` itself fails.
+
+### `Pair` and `Sample`
+
+A picture beside the snippet that draws it. `Pair` takes no attributes. The body is one `Figure`, then one `Sample`. `Sample` takes no attributes. The body is one fenced snippet and may contain one short sentence. On a narrow phone the columns stack, picture first. `class`, `style`, and `client:` fail on both tags.
 
 ## Shape
 
@@ -91,4 +108,29 @@ One consequence the reader should not miss.
 <Reveal title="What is the question?">
 The answer.
 </Reveal>
+
+<Figure caption="A rose block settles on the track.">
+  <svg viewBox="0 0 320 140" role="img" aria-label="Rose block springs into place">
+    <rect class="fig-stroke-line" x="24" y="48" width="272" height="44" rx="22" stroke-width="3" />
+    <rect class="fig-rose fig-spring" x="208" y="56" width="76" height="28" rx="14" />
+  </svg>
+</Figure>
 ```
+
+````mdx
+<Pair>
+  <Figure caption="A rose circle pulses inside a ring.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A rose circle pulses inside a ring">
+      <circle class="fig-stroke-line" cx="160" cy="70" r="40" stroke-width="3" />
+      <circle class="fig-rose fig-pulse" cx="160" cy="70" r="22" />
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const gesture = Gesture.Tap().onEnd(() => {
+  console.log('tap');
+});
+```
+  </Sample>
+</Pair>
+````

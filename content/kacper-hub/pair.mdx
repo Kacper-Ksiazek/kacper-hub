@@ -1,0 +1,58 @@
+---
+title: Pair
+type: note
+description: A picture beside the snippet that draws it, stacked on a phone with the picture first.
+tags: [kacper-hub]
+order: 8
+created: 2026-11-01
+updated: 2026-11-01
+related: [content-blocks, figure]
+---
+
+## Komponent `Pair` w `src/components/content/Pair.astro`
+
+`Pair` puts an animated picture beside the snippet that draws it. The first column is a [[figure|Figure]]. The second column is a `Sample`. On a phone the columns stack, picture first, snippet second. The map of every block is [[content-blocks|Content blocks]].
+
+### Komponent `Sample` w `src/components/content/Sample.astro`
+
+`Sample` belongs only inside `Pair`. Its body is one fenced snippet, and it may contain one short sentence. The opening fence starts at the beginning of the line, and the closing fence is alone on its line.
+
+<Pair>
+  <Figure caption="A rose circle pulses inside a ring.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A rose circle pulses inside a ring">
+      <circle class="fig-stroke-line" cx="160" cy="70" r="40" stroke-width="3" />
+      <circle class="fig-rose fig-pulse" cx="160" cy="70" r="22" />
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const gesture = Gesture.Tap().onEnd(() => {
+  console.log('tap');
+});
+```
+  </Sample>
+</Pair>
+
+~~~mdx
+<Pair>
+  <Figure caption="A rose circle pulses inside a ring.">
+    <svg viewBox="0 0 320 140" role="img" aria-label="A rose circle pulses inside a ring">
+      <circle class="fig-stroke-line" cx="160" cy="70" r="40" stroke-width="3" />
+      <circle class="fig-rose fig-pulse" cx="160" cy="70" r="22" />
+    </svg>
+  </Figure>
+  <Sample>
+```tsx
+const gesture = Gesture.Tap().onEnd(() => {
+  console.log('tap');
+});
+```
+  </Sample>
+</Pair>
+~~~
+
+That fence is the shape of the tags. The note does not import `Pair` or `Sample`.
+
+## When the picture stands alone
+
+A picture with no snippet belongs in [[figure|Figure]]. One consequence belongs in [[callout|Callout]].

@@ -1,0 +1,29 @@
+<div class="sample">
+  <slot />
+</div>
+
+<style>
+  .sample {
+    min-width: 0;
+  }
+
+  :global(.prose) .sample :global(p) {
+    margin: 0 0 0.65rem;
+    color: var(--muted);
+    font-size: 0.95rem;
+    line-height: 1.45;
+  }
+
+  :global(.prose) .sample :global(pre.astro-code),
+  :global(.prose) .sample :global(.code-block) {
+    max-width: 100%;
+    margin: 0;
+  }
+
+  :global(.prose) .sample :global(p) + :global(pre.astro-code),
+  :global(.prose) .sample :global(p) + :global(.code-block),
+  :global(.prose) .sample :global(pre.astro-code) + :global(p),
+  :global(.prose) .sample :global(.code-block) + :global(p) {
+    margin-top: 0.65rem;
+  }
+</style>

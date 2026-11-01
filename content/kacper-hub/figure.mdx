@@ -1,0 +1,77 @@
+---
+title: Figure
+type: note
+description: An inline picture whose colors come from the site tokens and whose motion is a class.
+tags: [kacper-hub]
+order: 7
+created: 2026-11-01
+updated: 2026-11-01
+related: [content-blocks]
+---
+
+## Komponent `Figure` w `src/components/content/Figure.astro`
+
+`Figure` is one inline picture inside a note. The page draws it in a sunken stage. An optional `caption` sits under that stage. The body is exactly one `svg`. Colors are *CSS* classes mapped to the site tokens. Motion is one class on an element, also *CSS*, and it loops. The shape rests at the coordinates drawn in the `svg`. The widths are the shape's own width. The *SVG* tags inside `Figure` are `svg`, `g`, `path`, `rect`, `circle`, `line`, and `text`. A `text` label is at most 16 letters, digits, or spaces, and it moves with the parent `g`. The `svg` tag needs `viewBox`, `role="img"`, and `aria-label`. `class` on those tags may list only the figure tokens. `class` on the `Figure` tag itself fails validate. Hex values, `fill` attributes, and `stroke` attributes are rejected by validate. The map of every block is [[content-blocks|Content blocks]].
+
+### Color classes
+
+`fig-ink` fills with `--ink`. `fig-rose` fills with `--accent`, the rose. `fig-muted` fills with `--muted`. `fig-paper` fills with `--bg`, so a paper shape shows against the sunken stage. Strokes are separate classes, and a stroke class does not change the fill. The stroke classes are `fig-stroke-ink`, `fig-stroke-paper`, `fig-stroke-rose`, `fig-stroke-muted`, and `fig-stroke-line`, which strokes `--line`. Paper keeps that line stroke so the edge stays visible. A shape with no color class of its own takes the color class from an ancestor `g` or `svg`.
+
+<Figure caption="Ink, rose, muted, and paper. Paper keeps a line stroke.">
+  <svg viewBox="0 0 320 96" role="img" aria-label="Ink, rose, muted, and paper swatches">
+    <rect class="fig-ink" x="16" y="20" width="64" height="56" rx="12" />
+    <rect class="fig-rose" x="96" y="20" width="64" height="56" rx="12" />
+    <rect class="fig-muted" x="176" y="20" width="64" height="56" rx="12" />
+    <rect class="fig-paper fig-stroke-line" x="256" y="20" width="48" height="56" rx="12" stroke-width="3" />
+  </svg>
+</Figure>
+
+### Spring
+
+`fig-spring` rests on the drawn coordinates. It enters from about 2.3 widths to the left, overshoots, and settles on that drawn position. Place a spring shape where it should finish. The rose block is drawn on the right of the track.
+
+<Figure caption="The rose block is drawn on the right. Spring brings it in from the left.">
+  <svg viewBox="0 0 320 140" role="img" aria-label="A rose block springs along a track and settles">
+    <rect class="fig-stroke-line" x="24" y="48" width="272" height="44" rx="22" stroke-width="3" />
+    <rect class="fig-rose fig-spring" x="208" y="56" width="76" height="28" rx="14" />
+  </svg>
+</Figure>
+
+### Slide
+
+`fig-slide` rests on the drawn coordinates. It travels about 5.6 widths to the right and returns. Place a slide shape where it should start. The circle is drawn on the left of the line.
+
+<Figure caption="The circle is drawn on the left. Slide carries it along the line and brings it back.">
+  <svg viewBox="0 0 320 140" role="img" aria-label="A rose circle slides along a line">
+    <line class="fig-stroke-line" x1="40" y1="70" x2="284" y2="70" stroke-width="4" stroke-linecap="round" />
+    <circle class="fig-rose fig-slide" cx="56" cy="70" r="18" />
+  </svg>
+</Figure>
+
+### Pulse
+
+`fig-pulse` grows a little. It scales up slightly and returns to the drawn size. `prefers-reduced-motion` turns the animation off, so the reader sees that drawn pose. Reduced motion leaves every one of these pictures on the drawn pose.
+
+<Figure caption="Pulse grows the rose circle and returns it to the drawn size.">
+  <svg viewBox="0 0 320 140" role="img" aria-label="A rose circle pulses inside a ring">
+    <circle class="fig-stroke-line" cx="160" cy="70" r="40" stroke-width="3" />
+    <circle class="fig-rose fig-pulse" cx="160" cy="70" r="22" />
+  </svg>
+</Figure>
+
+`fig-pan` is the drag on [[recognizable-gestures]]. The `fig-live` shape starts muted, grows, turns accent, shows the `fig-mark` cursor, moves across the surface, and returns. `fig-tap` and `fig-hold` use that same press on the tap and the long press. `fig-fling` uses it, then shoots one way and returns.
+
+```mdx
+<Figure caption="The rose block is drawn on the right. Spring brings it in from the left.">
+  <svg viewBox="0 0 320 140" role="img" aria-label="A rose block springs along a track and settles">
+    <rect class="fig-stroke-line" x="24" y="48" width="272" height="44" rx="22" stroke-width="3" />
+    <rect class="fig-rose fig-spring" x="208" y="56" width="76" height="28" rx="14" />
+  </svg>
+</Figure>
+```
+
+That fence is the shape of the tag. The note does not import `Figure`.
+
+## When the picture is not the point
+
+A consequence belongs in [[callout|Callout]]. A labeled graph of boxes belongs in a mermaid fence. The site theme owns that graph. Figure owns a picture.

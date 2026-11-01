@@ -1,0 +1,311 @@
+---
+interface Props {
+  caption?: string;
+}
+
+const { caption } = Astro.props;
+const label = caption?.trim();
+---
+
+<figure class="figure">
+  <div class="figure-stage">
+    <slot />
+  </div>
+  {label && <p class="figure-caption">{label}</p>}
+</figure>
+
+<style>
+  .figure-stage {
+    overflow: hidden;
+    padding: 0.75rem 0.85rem;
+    border-radius: 0.75rem;
+    background: var(--bg-sunken);
+  }
+
+  .figure-stage :global(svg) {
+    display: block;
+    width: 100%;
+    height: auto;
+    fill: none;
+    stroke: none;
+  }
+
+  .figure-stage :global(text) {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 650;
+    stroke: none;
+  }
+
+  .figure-caption {
+    margin: 0.65rem 0 0;
+    color: var(--muted);
+    font-size: 0.95rem;
+    line-height: 1.45;
+  }
+
+  .figure-stage :global(.fig-ink) {
+    fill: var(--ink);
+  }
+
+  .figure-stage :global(.fig-paper) {
+    fill: var(--bg);
+  }
+
+  .figure-stage :global(.fig-rose) {
+    fill: var(--accent);
+  }
+
+  .figure-stage :global(.fig-muted) {
+    fill: var(--muted);
+  }
+
+  .figure-stage :global(.fig-live) {
+    fill: var(--fig-fill, var(--muted));
+  }
+
+  .figure-stage :global(.fig-mark) {
+    opacity: var(--fig-finger, 0);
+  }
+
+  .figure-stage :global(.fig-stroke-ink) {
+    stroke: var(--ink);
+  }
+
+  .figure-stage :global(.fig-stroke-paper) {
+    stroke: var(--bg);
+  }
+
+  .figure-stage :global(.fig-stroke-rose) {
+    stroke: var(--accent);
+  }
+
+  .figure-stage :global(.fig-stroke-muted) {
+    stroke: var(--muted);
+  }
+
+  .figure-stage :global(.fig-stroke-line) {
+    stroke: var(--line);
+  }
+
+  .figure-stage :global(.fig-spring),
+  .figure-stage :global(.fig-slide),
+  .figure-stage :global(.fig-pulse),
+  .figure-stage :global(.fig-pan),
+  .figure-stage :global(.fig-tap),
+  .figure-stage :global(.fig-hold),
+  .figure-stage :global(.fig-fling) {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .figure-stage :global(.fig-spring) {
+    animation: figure-spring 2.4s cubic-bezier(0.22, 0.8, 0.3, 1) infinite;
+  }
+
+  .figure-stage :global(.fig-slide) {
+    animation: figure-slide 2.6s ease-in-out infinite;
+  }
+
+  .figure-stage :global(.fig-pulse) {
+    animation: figure-pulse 2.2s ease-in-out infinite;
+  }
+
+  .figure-stage :global(.fig-pan) {
+    --fig-fill: var(--muted);
+    --fig-finger: 0;
+    animation: figure-pan 4.8s ease-in-out infinite;
+  }
+
+  .figure-stage :global(.fig-tap) {
+    --fig-fill: var(--muted);
+    --fig-finger: 0;
+    animation: figure-tap 2.6s ease-in-out infinite;
+  }
+
+  .figure-stage :global(.fig-hold) {
+    --fig-fill: var(--muted);
+    --fig-finger: 0;
+    animation: figure-hold 5s ease-in-out infinite;
+  }
+
+  .figure-stage :global(.fig-fling) {
+    --fig-fill: var(--muted);
+    --fig-finger: 0;
+    animation: figure-fling 3.2s ease-in-out infinite;
+  }
+
+  @keyframes figure-spring {
+    0%,
+    10% {
+      transform: translateX(-230%);
+    }
+    46% {
+      transform: translateX(10%);
+    }
+    60% {
+      transform: translateX(-5%);
+    }
+    72% {
+      transform: translateX(2%);
+    }
+    82%,
+    100% {
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes figure-slide {
+    0%,
+    14% {
+      transform: translateX(0);
+    }
+    58%,
+    74% {
+      transform: translateX(560%);
+    }
+    100% {
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes figure-pulse {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    46% {
+      transform: scale(1.14);
+    }
+  }
+
+  @keyframes figure-tap {
+    0%,
+    16% {
+      transform: scale(1);
+      --fig-fill: var(--muted);
+      --fig-finger: 0;
+    }
+    30%,
+    42% {
+      transform: scale(1.1);
+      --fig-fill: var(--accent);
+      --fig-finger: 1;
+    }
+    58%,
+    100% {
+      transform: scale(1);
+      --fig-fill: var(--muted);
+      --fig-finger: 0;
+    }
+  }
+
+  @keyframes figure-hold {
+    0%,
+    10% {
+      transform: scale(1);
+      --fig-fill: var(--muted);
+      --fig-finger: 0;
+    }
+    12%,
+    22% {
+      transform: scale(1);
+      --fig-fill: var(--muted);
+      --fig-finger: 1;
+    }
+    28%,
+    70% {
+      transform: scale(1.1);
+      --fig-fill: var(--accent);
+      --fig-finger: 1;
+    }
+    86%,
+    100% {
+      transform: scale(1);
+      --fig-fill: var(--muted);
+      --fig-finger: 0;
+    }
+  }
+
+  @keyframes figure-fling {
+    0%,
+    16% {
+      transform: translate(0, 0) scale(1);
+      --fig-fill: var(--muted);
+      --fig-finger: 0;
+    }
+    26% {
+      transform: translate(0, 0) scale(1.1);
+      --fig-fill: var(--accent);
+      --fig-finger: 1;
+    }
+    32%,
+    50% {
+      transform: translate(240%, 0) scale(1.1);
+      --fig-fill: var(--accent);
+      --fig-finger: 1;
+    }
+    72%,
+    100% {
+      transform: translate(0, 0) scale(1);
+      --fig-fill: var(--muted);
+      --fig-finger: 0;
+    }
+  }
+
+  @keyframes figure-pan {
+    0%,
+    14% {
+      transform: translate(0, 0) scale(1);
+      --fig-fill: var(--muted);
+      --fig-finger: 0;
+    }
+    26% {
+      transform: translate(0, 0) scale(1.1);
+      --fig-fill: var(--accent);
+      --fig-finger: 1;
+    }
+    58% {
+      transform: translate(140%, 42%) scale(1.1);
+      --fig-fill: var(--accent);
+      --fig-finger: 1;
+    }
+    74% {
+      transform: translate(48%, -28%) scale(1.1);
+      --fig-fill: var(--accent);
+      --fig-finger: 1;
+    }
+    90%,
+    100% {
+      transform: translate(0, 0) scale(1);
+      --fig-fill: var(--muted);
+      --fig-finger: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .figure-stage :global(.fig-spring),
+    .figure-stage :global(.fig-slide),
+    .figure-stage :global(.fig-pulse),
+    .figure-stage :global(.fig-pan),
+    .figure-stage :global(.fig-tap),
+    .figure-stage :global(.fig-hold),
+    .figure-stage :global(.fig-fling) {
+      animation: none;
+    }
+  }
+</style>
+
+<style is:global>
+  @property --fig-fill {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: #8a8580;
+  }
+
+  @property --fig-finger {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+</style>

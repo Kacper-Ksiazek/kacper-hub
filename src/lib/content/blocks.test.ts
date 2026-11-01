@@ -4,11 +4,27 @@ import { mdxToJs } from 'satteri';
 import { describe, expect, test } from 'vitest';
 import { mermaidBlocks } from '../markdown/mermaid';
 import { wikiLinks } from '../markdown/wiki-links';
-import { lintContentBlocks } from './blocks';
+import {
+  FIGURE_CUE_CLASSES,
+  FIGURE_FILL_CLASSES,
+  FIGURE_MOTION_CLASSES,
+  FIGURE_STROKE_CLASSES,
+  lintContentBlocks,
+} from './blocks';
 import { listContentFiles } from './fs-index';
 import { splitFrontmatter } from './frontmatter';
 
 const contentDir = fileURLToPath(new URL('../../../content/', import.meta.url));
+
+function tsxFence(code: string): string {
+  return '```tsx\n' + code.trim() + '\n```\n';
+}
+
+const rose = `<Figure caption="Rose">
+  <svg viewBox="0 0 320 140" role="img" aria-label="Rose circle">
+    <circle class="fig-rose fig-pulse" cx="160" cy="70" r="22" />
+  </svg>
+</Figure>`;
 
 const compare = `<Compare>
   <Side title="Save a component">
@@ -84,6 +100,143 @@ import { View } from "react-native";
 </Compare>`,
       ),
     ).toEqual(['notes/clocks.mdx: <Side> icon must be a hub icon name from Icon.astro']);
+  });
+
+  test('accepts a finger label that rides with one motion group', () => {
+    const body = `<Figure caption="Finger 1 drags the block.">
+  <svg viewBox="0 0 320 140" role="img" aria-label="Finger 1 drags a block">
+    <rect class="fig-stroke-line" x="24" y="48" width="272" height="44" rx="22" stroke-width="3" />
+    <g class="fig-slide">
+      <rect class="fig-rose" x="32" y="56" width="36" height="28" rx="14" />
+      <circle class="fig-ink" cx="50" cy="34" r="9" />
+      <text class="fig-ink" x="64" y="38" text-anchor="start">Press 1</text>
+    </g>
+  </svg>
+</Figure>`;
+    expect(lintContentBlocks('notes/clocks.mdx', body)).toEqual([]);
+  });
+
+  test('rejects a figure label that is a sentence', () => {
+    expect(
+      lintContentBlocks(
+        'notes/clocks.mdx',
+        `<Figure caption="Finger">
+  <svg viewBox="0 0 320 140" role="img" aria-label="Finger">
+    <circle class="fig-ink" cx="50" cy="34" r="9" />
+    <text class="fig-paper" x="50" y="38">The finger presses the circle</text>
+  </svg>
+</Figure>`,
+      ),
+    ).toEqual(['notes/clocks.mdx: <text> label must be at most 16 letters, digits, or spaces']);
+  });
+
+  test('accepts a figure whose shapes use color classes', () => {
+    const body = `<Figure caption="A rose block settles on the track.">
+  <svg viewBox="0 0 320 140" role="img" aria-label="Rose block springs into place">
+    <rect class="fig-stroke-line" x="24" y="48" width="272" height="44" rx="22" stroke-width="3" />
+    <g class="fig-ink">
+      <rect x="40" y="60" width="16" height="16"></rect>
+    </g>
+    <circle class="fig-rose fig-pulse" cx="160" cy="70" r="18" />
+  </svg>
+</Figure>`;
+    expect(lintContentBlocks('notes/clocks.mdx', body)).toEqual([]);
+  });
+
+  test('rejects a figure that leaves the token palette', () => {
+    const errors = lintContentBlocks(
+      'notes/clocks.mdx',
+      `<svg viewBox="0 0 10 10" role="img" aria-label="Loose"></svg>
+<Figure class="wide">
+  <svg viewBox="0 0 10 10" role="img" aria-label="Swatch">
+    <rect width="10" height="10" fill="#9f1239" onclick="void 0" />
+    <circle class="fig-spring fig-slide" cx="4" cy="4" r="2" />
+    <path class="spin" d="M0 0 L1 1" />
+  </svg>
+  <p>caption</p>
+</Figure>`,
+    );
+    expect(errors).toEqual([
+      'notes/clocks.mdx: <svg> belongs inside <Figure>',
+      'notes/clocks.mdx: <svg> needs a shape',
+      'notes/clocks.mdx: content files cannot set class, style, or client:',
+      'notes/clocks.mdx: <rect> cannot set fill. Use a figure color class',
+      'notes/clocks.mdx: <rect> cannot set an event handler',
+      'notes/clocks.mdx: <rect> needs a color class',
+      'notes/clocks.mdx: <circle> can set only one motion class',
+      'notes/clocks.mdx: <circle> needs a color class',
+      'notes/clocks.mdx: <path> class "spin" is not a figure class',
+      'notes/clocks.mdx: <path> needs a color class',
+      'notes/clocks.mdx: <p> is not allowed inside <Figure>',
+      'notes/clocks.mdx: <Figure> can only contain <svg>',
+    ]);
+  });
+
+  test('figure color classes exist in Figure.astro', () => {
+    const source = readFileSync(new URL('../../components/content/Figure.astro', import.meta.url), 'utf8');
+    for (const name of [
+      ...FIGURE_FILL_CLASSES,
+      ...FIGURE_STROKE_CLASSES,
+      ...FIGURE_MOTION_CLASSES,
+      ...FIGURE_CUE_CLASSES,
+    ]) {
+      expect(source).toContain(`.${name}`);
+    }
+  });
+
+  test('accepts a figure beside one snippet', () => {
+    const body = `<Pair>
+  ${rose}
+  <Sample>
+  The callback logs the tap.
+
+${tsxFence(`const gesture = Gesture.Tap().onEnd(() => {
+  return <View client:load />;
+});`)}
+  </Sample>
+</Pair>`;
+    expect(lintContentBlocks('notes/clocks.mdx', body)).toEqual([]);
+  });
+
+  test('rejects a pair that breaks the column shape', () => {
+    const errors = lintContentBlocks(
+      'notes/clocks.mdx',
+      `<Sample>
+${tsxFence('const gesture = Gesture.Tap();')}
+</Sample>
+<Pair class="wide">
+  <Sample>
+${tsxFence('const first = Gesture.Tap();')}
+${tsxFence('const second = Gesture.Tap();')}
+  </Sample>
+  ${rose}
+</Pair>
+<Pair>
+  ${rose}
+  <Sample>
+  One sentence.
+
+  Another sentence.
+
+${tsxFence('const gesture = Gesture.Tap();')}
+  </Sample>
+</Pair>
+<Pair>
+  ${rose}
+  <Sample>
+${tsxFence('const gesture = Gesture.Tap();')}
+  <Callout tone="advice">No.</Callout>
+  </Sample>
+</Pair>`,
+    );
+    expect(errors).toEqual([
+      'notes/clocks.mdx: <Sample> belongs inside <Pair>',
+      'notes/clocks.mdx: content files cannot set class, style, or client:',
+      'notes/clocks.mdx: <Sample> needs one fenced snippet',
+      'notes/clocks.mdx: <Pair> needs one <Figure> then one <Sample>',
+      'notes/clocks.mdx: <Sample> can contain one sentence',
+      'notes/clocks.mdx: <Sample> can only contain a snippet',
+    ]);
   });
 
   test('rejects catalog tags in a markdown file', () => {
