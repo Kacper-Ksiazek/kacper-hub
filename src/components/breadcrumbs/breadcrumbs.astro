@@ -12,7 +12,7 @@ const { crumbs, current } = Astro.props;
 
 <nav class="crumbs" aria-label="Breadcrumb">
   <a href="/">
-    <Icon name="Home" size={15} /> Home
+    <Icon name="Home" size={15} /> <span class="crumb-home-label">Home</span>
   </a>
   {crumbs.map((crumb) => (
     <>
