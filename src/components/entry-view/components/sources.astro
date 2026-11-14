@@ -1,10 +1,12 @@
 ---
 import Icon from '../../Icon.astro';
+import type { ReferenceKind } from '../../../lib/content/constants';
 import { faviconUrl } from '../../../lib/content/favicon';
 
 interface Reference {
   title: string;
   url: string;
+  kind?: ReferenceKind;
 }
 
 interface Props {
@@ -51,7 +53,10 @@ const { references } = Astro.props;
                 )}
               </span>
               <span class="link-copy">
-                <span class="link-title">{reference.title}</span>
+                <span class="link-title">
+                  {reference.title}
+                  {reference.kind && <span class="badge source-kind">{reference.kind}</span>}
+                </span>
                 <span class="link-meta">{reference.url}</span>
               </span>
             </a>
@@ -61,3 +66,16 @@ const { references } = Astro.props;
     </details>
   </section>
 )}
+
+<style>
+  .source-kind {
+    margin-left: 0.5rem;
+    padding: 0.05rem 0.45rem;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    vertical-align: 0.12em;
+    color: var(--muted);
+  }
+</style>
