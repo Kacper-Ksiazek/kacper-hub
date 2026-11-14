@@ -1,0 +1,235 @@
+---
+title: "How expo-sqlite runs SQLite in the app"
+type: note
+description: How expo-sqlite keeps a SQLite file in the app, runs prepare, bind, and step through sync and async calls, and notifies JavaScript of row changes.
+tags: [expo-sqlite, sqlite, react-native]
+created: 2026-11-04
+updated: 2026-11-04
+related: [expo]
+references:
+  - title: Expo SQLite
+    url: https://docs.expo.dev/versions/latest/sdk/sqlite/
+    kind: docs
+  - title: An Introduction To The SQLite C/C++ Interface
+    url: https://www.sqlite.org/cintro.html
+    kind: docs
+  - title: sqlite3_update_hook
+    url: https://www.sqlite.org/c3ref/update_hook.html
+    kind: docs
+  - title: SQLite DELETE and the truncate optimization
+    url: https://www.sqlite.org/lang_delete.html#truncateopt
+    kind: docs
+---
+
+## One SQLite file in the app process
+
+`expo-sqlite` is the SQLite engine inside the app process. `openDatabaseSync` and `openDatabaseAsync` open a file, creating it on the first call, and a later launch of the app opens that same file. The handle is an `sqlite3` connection from `sqlite3_open`. `sqlite3_close` releases it. The bytes stay on the device through a *JS* reload and through a process restart.
+
+The file in this app is `pokemony.db`. This is the table that file holds:
+
+```sql
+CREATE TABLE `favorite_pokemon` (
+  `id` integer PRIMARY KEY NOT NULL,
+  `name` text NOT NULL
+);
+```
+
+`id` is an integer primary key, so it is the rowid. The process that calls `sqlite3_step` is the process that holds the file. `sqlite3_prepare_v2` only compiles the statement on this connection. `sqlite3_step` is what reads and writes the file in this process.
+
+## Native binary or web assembly
+
+The JavaScript methods in the rest of this note are one *API*. iOS, Android, and web each pair that *API* with a different build of the engine.
+
+<Tabs>
+  <Tab title="iOS and Android">
+  SQLite is linked into the native binary. The file lives under `defaultDatabaseDirectory`. On Apple TV that file is in the caches directory, not the application documents directory.
+
+  `enableFTS`, `useSQLCipher`, and `customBuildFlags` are config plugin options. [[expo]] runs a plugin when it generates the native project, so a changed flag is present in a binary built after that change. `enableFTS` defaults to true and turns on full-text search (*FTS* versions 3, 4, and 5). `useSQLCipher` defaults to false. SQLCipher is a different compiled engine, so turning it on waits for that new binary.
+  </Tab>
+  <Tab title="Web">
+  Web runs wa-sqlite compiled to WebAssembly. The build shipped with the package has no *FTS*. Metro has to be able to bundle a WebAssembly file, and the page has to allow `SharedArrayBuffer`. The response needs a Cross-Origin-Embedder-Policy (*COEP*) and a Cross-Origin-Opener-Policy (*COOP*). The Expo hosting example sets *COEP* to `credentialless` and *COOP* to `same-origin`.
+
+  Those plugin flags stay on the native binary. A different compile on web is a wa-sqlite file passed to `configureWeb({ wasmURL })` before the first open, built from the `expo/wa-sqlite` revision that matches this version of `expo-sqlite`. A build from another revision can fail to load. The directory argument of `openDatabaseSync` is not supported on web.
+  </Tab>
+</Tabs>
+
+## Opening the cached connection
+
+`openDatabaseSync` returns the `sqlite3` handle on the *JS* thread. `openDatabaseAsync` returns a promise of that handle. The name is the file name. The options object is the second argument. The directory is the third, and it defaults to `defaultDatabaseDirectory`.
+
+```ts
+import { openDatabaseSync } from "expo-sqlite";
+
+const sqlite = openDatabaseSync("pokemony.db", { enableChangeListener: true });
+```
+
+That call is the app's open. `DB_NAME` is the string `pokemony.db`. A later open of the same name returns the cached connection. `useNewConnection: true` opens another `sqlite3` connection on the same file instead of returning the cached one.
+
+`enableChangeListener` defaults to false. `true` registers `sqlite3_update_hook` on that connection while it is opening. `addDatabaseChangeListener` can then subscribe. The subscription is too late to attach the hook if the open used the default.
+
+## Sync calls and async calls
+
+Both sets of methods use the connection from the open above. They differ in when the *JS* thread continues.
+
+<Compare>
+  <Side title="Sync" kicker="Blocks" icon="Clock">
+  `prepareSync`, `runSync`, `getFirstSync`, `getAllSync`, `execSync`, and `withTransactionSync` run on the *JS* thread until the native call returns. React's render runs on that *JS* thread, so React does not continue while the call is inside SQLite ([[ui-thread-and-rn-thread]]).
+
+  `withTransactionSync` takes `() => void` and returns `void`. The statements have to finish before that function returns, because the connection commits when it returns.
+
+```ts
+db.withTransactionSync(() => {
+  db.runSync("DELETE FROM favorite_pokemon");
+  db.runSync("INSERT INTO favorite_pokemon (id, name) VALUES (?, ?)", 25, "pikachu");
+});
+```
+
+  This is the app's replace of the one favorite: clear the table, then insert Pikachu as id `25`. Both `runSync` calls return before the callback does. A promise started inside the callback is not awaited. The function returns, the connection commits, and the awaited statement can run after that commit.
+  </Side>
+  <Side title="Async" kicker="Promise" icon="Workflow">
+  `prepareAsync`, `runAsync`, `getFirstAsync`, `getAllAsync`, `execAsync`, and `withTransactionAsync` return promises. The *JS* thread can run other work while a statement is still on the connection.
+
+  `withTransactionAsync` commits when its promise settles, including across an `await` inside the callback. Any query that runs on that same connection while the callback is in progress joins the transaction. That includes a query written outside the callback.
+
+```ts
+await db.withTransactionAsync(async () => {
+  await db.runAsync("INSERT INTO favorite_pokemon (id, name) VALUES (?, ?)", 25, "pikachu");
+});
+```
+
+  If another `runAsync` on `db` starts while this callback is still awaiting, that write is inside the same `BEGIN` and `COMMIT`.
+  </Side>
+</Compare>
+
+## Prepare, bind, step, finalize
+
+`runSync` and `getAllAsync` hide the four C calls below. A statement you keep with `prepareSync` or `prepareAsync` leaves those calls in your code. The insert used here is `INSERT INTO favorite_pokemon (id, name) VALUES (?, ?)` with `25` and `pikachu`.
+
+<Steps>
+  <Step title="Prepare">
+  `sqlite3_prepare_v2` compiles the *SQL* text into an `sqlite3_stmt` and does not run it. `prepareSync` and `prepareAsync` are that step. `runSync`, `runAsync`, `getAllSync`, and `getAllAsync` call prepare inside the wrapper, then step, then finalize.
+  </Step>
+  <Step title="Bind">
+  `sqlite3_bind` stores a value for a placeholder before `sqlite3_step`. The placeholder forms are `?`, `?NNN`, `:name`, `$name`, and `@name`. The bound `25` and `pikachu` stay data. They are not pasted into the statement text. A placeholder cannot stand in for a table name or a column name. Those stay in the *SQL* text.
+
+  `execAsync` does not do this bind for text you paste into the string. The string is the statement. A name concatenated into it is *SQL* source.
+  </Step>
+  <Step title="Step and read columns">
+  `sqlite3_step` advances the statement. A write with no `RETURNING` clause finishes in one step. A query stops on each row, and `sqlite3_column` copies that row before the next step. `getEachSync` and `getEachAsync` hand the caller one copied row at a time. `getAllSync` and `getAllAsync` keep stepping until the statement is finished and return every copied row.
+  </Step>
+  <Step title="Reset or finalize">
+  `sqlite3_reset` rewinds the statement so the same plan can be bound and stepped again. `resetSync` and `resetAsync` are that call. One prepared insert can take `25` / `pikachu` and, after reset, another id and name.
+
+  `sqlite3_finalize` destroys the statement. `finalizeSync` and `finalizeAsync` are the calls that release it. A statement from `prepareSync` stays allocated until one of those runs. `runSync` and `runAsync` finalize before they return.
+  </Step>
+</Steps>
+
+## What one statement returns
+
+The sync name and the async name take the same steps. The async name returns a promise of that same result. Inserting Pikachu through `runSync` reports `changes` of `1` and `lastInsertRowId` of `25`, because the integer primary key is the rowid you inserted.
+
+| Call | Steps | What comes back |
+| --- | --- | --- |
+| `runSync`, `runAsync` | Prepare, bind, one `sqlite3_step` for a write that returns no rows, finalize | `changes` from `sqlite3_changes()`, and `lastInsertRowId` from `sqlite3_last_insert_rowid()` |
+| `getFirstSync`, `getFirstAsync` | Prepare, bind, step until the first row, copy it, finalize | That row, or `null` when the statement finishes with no row |
+| `getAllSync`, `getAllAsync` | Prepare, bind, step through every row and keep each one, finalize | An array of every row. An empty table is `[]` |
+| `getEachSync`, `getEachAsync` | Prepare, bind, then one row each time the caller asks for the next, finalize when iteration ends | One row at a time, so the whole result does not sit in one array |
+
+A `RETURNING` clause makes a write produce rows as well. Those rows come from further steps. `changes` and `lastInsertRowId` are still on the result.
+
+## A transaction is one connection's BEGIN and COMMIT
+
+A transaction belongs to one `sqlite3` connection. The connection runs `BEGIN` before the callback and `COMMIT` after the callback succeeds. A throw rolls it back.
+
+`withTransactionSync` commits only after its `() => void` callback returns, and it blocks the *JS* thread for that whole stretch. The favorite replace above is this form. The app's `setFavoritePokemon` is the same pair of statements on the sync session: `DELETE FROM favorite_pokemon`, then `INSERT INTO favorite_pokemon (id, name) VALUES (?, ?)`. The query builder's `.run()` is the sync execute. It has to be used here. An `await` in this callback returns from the callback before the awaited statement runs, and the commit has already happened.
+
+`withTransactionAsync` commits after the promise settles. While that promise is pending, a query on the same connection joins the open transaction, even when the call site is outside the callback. The side effect is order. An update that was written as a later line can run before the callback's next `await` finishes, and it still commits or rolls back with the callback.
+
+`withExclusiveTransactionAsync` opens a new connection and passes it as `txn`. Statements inside the callback go through `txn`. A query on the original handle is a different connection, so it stays outside this transaction. Once the work becomes a write, another async write can fail with `database is locked`. The function is not supported on web. Pragmas set on the original connection stay on that connection.
+
+## Journal mode and foreign keys are PRAGMAs
+
+<Callout tone="warning" title="Open does not turn these on">
+Write-ahead logging (*WAL*) starts when the connection runs `PRAGMA journal_mode = WAL`. Foreign keys start when it runs `PRAGMA foreign_keys = ON`. The open of `pokemony.db` runs neither of those, including on the call that creates the file. The moment for *WAL* is that creation.
+
+`withExclusiveTransactionAsync` runs on a new connection, so `PRAGMA foreign_keys` from the original connection is not set there. That pragma has no effect inside a transaction. The `txn` callback cannot turn it on.
+</Callout>
+
+## A row change can become a JS event
+
+With the hook registered at open, `addDatabaseChangeListener` receives a `DatabaseChangeEvent` while the `sqlite3_step` that changed a row is still running. The event carries `databaseName`, `databaseFilePath`, `tableName`, and `rowId`. `databaseName` is `main` unless the statement was `ATTACH DATABASE`. The C callback also receives the operation: insert, update, or delete. The JavaScript event is those four fields.
+
+The callback must not modify the connection that invoked it. `sqlite3_prepare_v2` and `sqlite3_step` both count as modifications. The next prepare or step on that connection waits until the `sqlite3_step` that triggered the hook has finished. SQLite does not say whether the hook runs before the change is visible or after it. A select started inside the listener can still copy the old row.
+
+The favorite listener waits one turn of the *JS* queue, then reads:
+
+```ts
+addDatabaseChangeListener((event) => {
+  if (event.tableName !== "favorite_pokemon") {
+    return;
+  }
+  setTimeout(refresh, 0);
+});
+```
+
+`refresh` runs `SELECT id, name FROM favorite_pokemon LIMIT 1`. The timeout is what keeps that select off the hook's stack. The select itself changes nothing, so it emits no event.
+
+The hook runs for an insert, update, or delete of one row in a rowid table. It does not run for an internal system table such as `sqlite_sequence`. It does not run for a `WITHOUT ROWID` table. In the current SQLite implementation it also skips two deletes. One is the delete of a conflicting row caused by `ON CONFLICT REPLACE`. The other is a delete that takes the truncate optimization. Those two exceptions are documented as the current implementation.
+
+Truncate applies when a `DELETE` omits both `WHERE` and `RETURNING` and the table has no triggers. SQLite erases the table without visiting each row, and the hook, which runs per visited row, stays quiet. `favorite_pokemon` is a rowid table with no triggers. This statement is that path:
+
+```sql
+DELETE FROM favorite_pokemon;
+```
+
+`DELETE FROM favorite_pokemon WHERE id = ?` visits the matching row, so the hook runs during that step. A transaction around a delete that still has no `WHERE` stays on the truncate path.
+
+## Open, write, and read on the sync session
+
+The table is already in `pokemony.db`. This session opens that file with the change listener on, inserts one bound row, and reads it back. `runSync` prepares, binds, steps once, and finalizes. `getFirstSync` prepares, steps to the first row, copies the columns, and finalizes.
+
+```ts
+import { openDatabaseSync } from "expo-sqlite";
+
+const db = openDatabaseSync("pokemony.db", { enableChangeListener: true });
+
+const written = db.runSync(
+  "INSERT INTO favorite_pokemon (id, name) VALUES (?, ?)",
+  25,
+  "pikachu",
+);
+
+const row = db.getFirstSync<{ id: number; name: string }>(
+  "SELECT id, name FROM favorite_pokemon LIMIT 1",
+);
+```
+
+`written.changes` is `1` and `written.lastInsertRowId` is `25`. `row` is `{ id: 25, name: "pikachu" }`. The insert visits one row, so the hook runs during its `sqlite3_step`, before `runSync` returns.
+
+## Why removing the favorite left the button unchanged
+
+The list, the detail screen, and the Favorite tab take the label from one hook. `useLiveFavoritePokemon` keeps the row in React state. The id on the button is that row's `id`, and the label is "Remove favorite" while the id matches the Pokémon on screen. The hook writes that state in two places: the select it runs when the effect mounts, and a later select it schedules only after `addDatabaseChangeListener` reports `favorite_pokemon`.
+
+<Reveal title="The DELETE committed and the hook stayed quiet">
+`clearFavoritePokemon` runs `db.delete(favoritePokemon).run()`. The *SQL* is `DELETE FROM favorite_pokemon`, with no `WHERE` and no `RETURNING`. The table has no triggers, so SQLite truncates it. The row is gone from the file, and `sqlite3_update_hook` does not run. No `DatabaseChangeEvent` is delivered. The listener's `setTimeout(refresh, 0)` is never scheduled, and `setFavorite` stays on the previous Pokémon. The button still compares equal, so it still says "Remove favorite". A second tap runs the same empty delete, and again no event.
+
+A *JS* reload shows the empty table because the effect's mount select does not need the event. That select returns `[]`, the hook stores `rows[0] ?? null`, and the label leaves "Remove favorite".
+
+`setFavoritePokemon` starts with the same unbounded delete, which also skips the hook. The `INSERT` after it visits one row. The hook runs, the listener schedules the select, and the select sees the new row. Setting a favorite moves the button. Clearing it does not, until the *JS* runtime mounts the hook again.
+
+A delete that names the id visits that row, so the hook runs for it. On this sync session the read is `.get()` and the write is `.run()`. Both return before the callback does. `await` inside the callback returns first, and the commit happens before those statements run.
+
+```ts
+db.transaction((tx) => {
+  const row = tx.select().from(favoritePokemon).limit(1).get();
+  if (!row) {
+    return;
+  }
+  tx.delete(favoritePokemon).where(eq(favoritePokemon.id, row.id)).run();
+});
+```
+
+The select emits nothing. The delete's *SQL* is `DELETE FROM favorite_pokemon WHERE id = ?`. The hook runs during that statement's `sqlite3_step`, still inside the transaction, before `COMMIT`. `setTimeout(refresh, 0)` runs after the callback returns, so the refresh select sees the committed empty table and the button drops "Remove favorite". The transaction is what keeps the read and the delete on one outcome. The `WHERE` is what makes the hook run.
+
+With one favorite, the table ends empty, the same end state as the unbounded delete. With two rows left in the file, only the selected id is removed. The other row is still there, and the refresh select puts it back on the button.
+</Reveal>

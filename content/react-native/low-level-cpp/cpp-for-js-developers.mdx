@@ -1,0 +1,139 @@
+---
+title: C++ for JavaScript developers
+type: note
+description: How a C++ file becomes a program through headers, translation units and linking, and how values, references, pointers and const differ from JavaScript objects.
+tags: [cpp, react-native, jsi, native]
+created: 2026-11-14
+updated: 2026-11-14
+related: [new-architecture, yoga]
+references:
+  - title: Phases of translation
+    url: https://en.cppreference.com/w/cpp/language/translation_phases
+    kind: docs
+  - title: Reference declaration
+    url: https://en.cppreference.com/w/cpp/language/reference
+    kind: docs
+  - title: Definitions and ODR
+    url: https://en.cppreference.com/w/cpp/language/definition
+    kind: docs
+  - title: C++ Core Guidelines
+    url: https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines
+    kind: docs
+---
+
+## A program is compiled files, not a module graph
+
+JavaScript resolves `import` at runtime. The engine walks a module graph, loads each file, and wires the names together while the app runs. C++ has no such graph. The compiler turns each `.cpp` file into an object file on its own, and a separate tool called the linker joins the object files into one binary.
+
+Two things follow for a React Native native module. First, the module needs a build step, which is CMake on Android and Xcode on iOS, because nothing resolves names for you at launch. Second, a function that is declared but never defined fails at link time, and the app is never produced. The *JSI* module in a React Native app (see [[new-architecture]] for what *JSI* is) is built exactly this way, as a set of `.cpp` files that become one library.
+
+## From .cpp files to one library
+
+```mermaid
+flowchart LR
+  A[JsiInstaller.cpp<br/>plus included headers] --> B[Translation unit 1] --> C[Object file 1]
+  D[Other.cpp<br/>plus included headers] --> E[Translation unit 2] --> F[Object file 2]
+  C --> G[Linker]
+  F --> G
+  H[Platform libraries<br/>Hermes and JSI] --> G
+  G --> I[One library<br/>shared object on Android, linked into the app on iOS]
+```
+
+Read it left to right. Each `.cpp` file plus every header it includes becomes one translation unit, and each translation unit is compiled to one object file. The linker joins the object files and the platform libraries into one library, which the app loads (Android) or links in (iOS).
+
+## Headers declare and source files define
+
+`#include` is textual copy-paste. Before the compiler sees the code, the preprocessor replaces the include line with the full text of the header. A header holds declarations, which say what exists: a function name, its parameters, its return type. A `.cpp` file holds the definition, which is the body. A translation unit only needs the declaration to compile a call, so the compiler accepts the call and leaves a placeholder for the linker to fill.
+
+Because a header can be included many times in one translation unit, it carries an include guard or `#pragma once`, which tells the preprocessor to paste it only once.
+
+The One Definition Rule (*ODR*) says that a non-inline function or variable has exactly one definition in the whole program. Classes, inline functions and templates may be defined in several translation units, because every header that includes them repeats the definition, but the definitions must be identical token for token. Two different bodies for the same function is an *ODR* violation, and the compiler is not required to report it.
+
+## A header and its source file
+
+```cpp
+// JsiInstaller.hpp: the declaration, what other files may call.
+#pragma once
+
+#include <jsi/jsi.h>
+
+namespace hub {
+
+void install(facebook::jsi::Runtime &runtime);
+
+}  // namespace hub
+
+// JsiInstaller.cpp: the definition, the body.
+#include "JsiInstaller.hpp"
+
+namespace hub {
+
+void install(facebook::jsi::Runtime &runtime) {
+  // Register host functions on runtime.global() here.
+}
+
+}  // namespace hub
+```
+
+The first half is the header `JsiInstaller.hpp`, which declares `install` inside a namespace. The second half is `JsiInstaller.cpp`, which includes the header and defines `install`. That include is what lets the compiler check that the definition matches the declaration. Both the function name `install` and the namespace `hub` are stand-ins for the pull request's `main`, which calls `task1` to `task6` on the runtime.
+
+## Values copy, references alias, pointers point
+
+<Compare>
+  <Side title="Value" kicker="Copy" icon="Copy">
+  The function gets its own copy of the object, so changing it does not touch the caller's object. It is closest to a JavaScript number or string. It applies to whole objects too, so passing a big object by value copies all of it.
+  </Side>
+  <Side title="Reference" kicker="Alias" icon="Link">
+  A second name for the same object. It is always bound to an object, never null, and cannot be rebound to another one. It is like a JavaScript object reference, except that it cannot be reassigned. Returning a reference to a local variable leaves it dangling.
+  </Side>
+  <Side title="Pointer" kicker="Address" icon="Hash">
+  An address that can be null, can be reassigned, and must be dereferenced to reach the object. In *JSI* it is the `const jsi::Value* args` array that holds the arguments of a host function.
+  </Side>
+</Compare>
+
+## const and namespaces
+
+`const T&` is the default way to pass a read-only object without copying it. The reference avoids the copy, and `const` stops the function from changing the object. A `const T&` can also bind to a temporary, so a caller can pass a freshly built value. A `const` after a method's parameter list promises that the method does not change the object it is called on.
+
+A namespace plays the role of module scope. `jsi::Value` means the name `Value` inside the namespace `jsi`, and `facebook::jsi` is the namespace `jsi` nested inside `facebook`. A `using namespace facebook;` line, as in the host object sketch in [[new-architecture]], lets the code write `jsi::Value` instead of the full path.
+
+## Reading a JSI signature
+
+```cpp
+[](jsi::Runtime &runtime,
+   const jsi::Value &thisValue,
+   const jsi::Value *args,
+   size_t count) -> jsi::Value
+```
+
+This is the host function signature from the module in the pull request. It is a lambda, which later notes cover. The four parameters map to the concepts above:
+
+- `jsi::Runtime &runtime` is a non-const reference. The function uses the runtime and may change it, and it is never null.
+- `const jsi::Value &thisValue` is a const reference. JavaScript's `this` is read without a copy and cannot be modified.
+- `const jsi::Value *args` is a pointer to the first of several values. The values are read-only, and there is no length in the pointer itself.
+- `size_t count` is a plain value that says how many entries `args` holds. Valid indexes are `0` to `count - 1`.
+
+The return type `jsi::Value` is returned by value, so the caller gets its own copy.
+
+Inside the body, the same module reads its arguments through that pointer.
+
+```cpp
+if (count < 2) {
+  throw jsi::JSError(runtime, "calculate() requires at least 2 arguments");
+}
+jsi::Array numbers = args[0].asObject(runtime).asArray(runtime);
+```
+
+`count` guards `args[0]` and `args[1]`, so the code never reads past the array. `args[0]` is a `const jsi::Value` read through the pointer, and `asObject(runtime)` and `asArray(runtime)` take the runtime reference to narrow that value to an object and then to an array.
+
+## Undefined behavior is silent
+
+<Callout tone="warning" title="A mistake does not throw">
+A JavaScript mistake throws an error you can read. A C++ mistake such as returning a reference to a local variable, reading `args[count]` past the end of the array, or breaking the *ODR* is undefined behavior (*UB*). The program can crash, give a wrong answer, or work by accident. The compiler does not always warn. That is why the later notes on ownership and lifetimes matter, and why a host function checks `count` before it reads `args[0]`, as in the guard above.
+</Callout>
+
+## Check yourself
+
+<Reveal title="Why does a missing function body fail at link time and not at runtime?">
+Each translation unit only needs a declaration to compile, so the compiler accepts the call and leaves a reference to a symbol. The linker later looks for a definition of that symbol across all the object files and the libraries. It finds none, so it fails before the library exists. The app is never built, so there is no runtime to fail in.
+</Reveal>

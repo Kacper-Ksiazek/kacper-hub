@@ -1,0 +1,131 @@
+---
+title: C++ lambdas and captures
+type: note
+description: How a C++ lambda is an unnamed object with a call operator, what its capture list copies or references, and which captures stay valid when JavaScript calls a host function later.
+tags: [cpp, lambdas, closures, jsi, react-native]
+created: 2026-11-14
+updated: 2026-11-14
+related: [cpp-ownership-and-raii, cpp-for-js-developers, new-architecture]
+references:
+  - title: Lambda expressions
+    url: https://en.cppreference.com/w/cpp/language/lambda
+    kind: docs
+  - title: std::function
+    url: https://en.cppreference.com/w/cpp/utility/functional/function
+    kind: docs
+  - title: C++ Core Guidelines
+    url: https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines
+    kind: docs
+---
+
+## A closure that you can see
+
+A JavaScript closure captures its whole surrounding scope automatically, and the engine keeps that scope alive for as long as the function can be reached. C++ works the other way around. A lambda expression builds a closure, an unnamed function object, and its members are the variables that the capture list names. Nothing else is kept alive on its behalf.
+
+That moves the question from "does the function see the variable" to "what does this function object hold, and is it still valid when JavaScript calls it". The rest of this note answers it for the host functions of a *JSI* module, building on the references and `const` from [[cpp-for-js-developers]] and the owners from [[cpp-ownership-and-raii]].
+
+## What the compiler builds
+
+```cpp
+// The lambda you write.
+int n = 10;
+auto addN = [n](int x) { return x + n; };
+
+// The class it stands for, written by hand.
+struct AddN {
+  int n;                                   // the capture is a member
+  explicit AddN(int n_) : n(n_) {}         // the constructor copies it in
+  int operator()(int x) const { return x + n; }
+};
+
+AddN addNByHand(n);
+int a = addN(5);         // 15
+int b = addNByHand(5);   // 15
+```
+
+The lambda and the struct behave the same. The capture `n` is a member of the closure, the call `addN(5)` runs `operator()`, and that operator is `const`. The closure type has no name you can write, which is why the variable is declared with `auto`.
+
+## Value, reference, or this
+
+<Compare>
+  <Side title="By value" kicker="Copy" icon="Copy">
+  `[n]` copies the variable into the closure when the lambda is created. The copy is valid for as long as the closure lives, and the body cannot modify it unless the lambda is `mutable`. A `shared_ptr` captured by value keeps its object alive.
+  </Side>
+  <Side title="By reference" kicker="Alias" icon="Link">
+  `[&n]` stores a reference to the original variable. Closures do not extend the lifetimes of objects captured by reference, so reading it after that variable's lifetime has ended is *UB*. It is fine for a lambda that is used and gone within the same call.
+  </Side>
+  <Side title="this" kicker="Pointer" icon="Hash">
+  `[this]` copies the pointer to the enclosing object, so the closure stays valid only while that object does. `[=]` captures `this` as a pointer too, so it looks like a copy of everything but still points at the live object. That is why the Core Guidelines (F.54) say that when a lambda captures `this` or a class data member, you should not use the `[=]` default capture and should list the captures explicitly. `[*this]` copies the whole object (C++17). A host object method that returns a host function whose lambda captures `this` needs the host object to outlive that function, as in [[new-architecture]].
+  </Side>
+</Compare>
+
+## const by default and mutable
+
+The `operator()` of a lambda is `const`, so the body cannot modify a variable that was captured by copy. Adding `mutable` after the parameter list removes that limit. The body then changes its own copy, and the change lives in the closure and survives between calls, while the original variable stays as it was.
+
+A lambda `[calls]() mutable { return ++calls; }` returns 1, then 2, because the closure's own copy keeps counting, and the original `calls` is still 0.
+
+In JavaScript a closed-over `let` is one shared, mutable binding, so the function and its surroundings see the same variable. A C++ capture by copy makes a separate variable inside the closure. To share state between several lambdas or with the outside, capture a reference or, as in the next section, a `shared_ptr`.
+
+## The host function lambda from the PR
+
+```cpp
+#include <jsi/jsi.h>
+#include <memory>
+#include <string>
+
+using namespace facebook;
+
+namespace hub {
+
+void installIncrement(jsi::Runtime &runtime) {
+  auto counter = std::make_shared<int>(0);
+  std::string name = "counter";
+
+  auto increment = [counter, name](
+                       jsi::Runtime &runtime, const jsi::Value &thisValue,
+                       const jsi::Value *args, size_t count) -> jsi::Value {
+    ++*counter;
+    runtime.global().setProperty(runtime, name.c_str(),
+                                 jsi::Value(*counter));
+    return jsi::Value(*counter);
+  };
+
+  runtime.global().setProperty(
+      runtime, "increment",
+      jsi::Function::createFromHostFunction(
+          runtime, jsi::PropNameID::forAscii(runtime, "increment"), 0, increment));
+}
+
+}  // namespace hub
+```
+
+This is a reduced stand-in for the `increment` host function of `task5` in the pull request. The namespace `hub` and the function name are made up. The capture list `[counter, name]` copies a `shared_ptr` and a `std::string` into the closure. The parameter list is the fixed one that every host function has: the runtime, the `this` value, a pointer to the arguments, and how many there are. The body bumps the shared `int`, writes it to a global property, and returns it.
+
+The closure holds copies of both captures, so it can be copied too. That matters in the section on `std::function` below.
+
+## Captures that outlive the function
+
+<Callout tone="warning" title="A host function runs after its installer has returned">
+`createFromHostFunction` stores the lambda, and JavaScript calls it long after the function that installed it has returned. A local captured by reference is gone by then. Capture by value for any lambda that outlives its scope: a `shared_ptr` for shared state, a copied `std::string` for a name. The Core Guidelines say the same. F.53 says to avoid capturing by reference in lambdas used non-locally, which includes lambdas that are returned, stored on the heap or passed to another thread. F.52 prefers capturing by reference in lambdas used locally, where the lambda is called on the spot and gone before the function returns.
+</Callout>
+
+## Init-capture and move
+
+An init-capture such as `[p = std::move(ptr)]` (C++14) creates a new member of the closure from any expression. The name before the `=` belongs to the closure, and the expression after it is evaluated when the lambda is created. That is how a `unique_ptr` gets into a lambda, because a plain capture list would try to copy it, and a `unique_ptr` cannot be copied.
+
+A closure that owns a move-only member is itself move-only. The consequence for host functions is covered in the next section. The ownership rules for `unique_ptr` itself stay in [[cpp-ownership-and-raii]].
+
+## auto, function pointers and std::function
+
+Each lambda expression has its own unnamed closure type, so the variable that holds it is declared with `auto`. Two lambdas with identical bodies still have two different types.
+
+Only a lambda without captures converts to a plain function pointer. The `calculate` lambda of `task6` in the pull request has an empty capture list, so it could be passed where a function pointer is expected. A lambda with captures has no such conversion, because a plain function pointer has nowhere to keep the captured members.
+
+`std::function` is a general-purpose wrapper that can store any copyable callable, including a capturing lambda, at the price of the wrapper itself. Calling an empty `std::function` throws `std::bad_function_call`. `jsi::Function::createFromHostFunction` takes a `jsi::HostFunctionType`, which is a `std::function`, and the lambda converts to it at the call, so the code does not write the closure type. That conversion needs a copyable closure. A closure that owns a `unique_ptr` is move-only, so it cannot be wrapped in a `std::function`. To give a host function such an object, hold it in a `shared_ptr` and capture that.
+
+## Check yourself
+
+<Reveal title="Why does the increment host function capture counter by value?">
+The lambda runs when JavaScript calls `increment`, after the installing function has returned and its locals are gone. Capturing the `shared_ptr` by value copies it into the closure, so the `int` stays alive as long as the host function does. A capture by reference would point at a destroyed local variable.
+</Reveal>
