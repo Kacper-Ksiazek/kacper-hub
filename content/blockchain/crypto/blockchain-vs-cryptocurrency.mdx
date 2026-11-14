@@ -1,0 +1,67 @@
+---
+title: Blockchain vs cryptocurrency
+type: note
+description: A blockchain is the shared ledger and protocol, a cryptocurrency is one application on it, and the coin is what pays for the chain's security.
+tags: [blockchain, cryptocurrency, bitcoin, ethereum, tokens, stablecoins]
+created: 2026-11-14
+updated: 2026-11-14
+order: 1
+related: [what-is-blockchain, mining, proof-of-stake, smart-contracts, where-its-used]
+references:
+  - title: Bitcoin, a Peer-to-Peer Electronic Cash System
+    url: https://bitcoin.org/bitcoin.pdf
+    kind: paper
+  - title: Ethereum documentation, intro to Ether
+    url: https://ethereum.org/en/developers/docs/intro-to-ether/
+    kind: docs
+  - title: Ethereum documentation, ERC-20 token standard
+    url: https://ethereum.org/en/developers/docs/standards/tokens/erc-20/
+    kind: docs
+  - title: Ethereum documentation, stablecoins
+    url: https://ethereum.org/en/stablecoins/
+    kind: docs
+---
+
+People use the two words as synonyms, but they name different layers. A blockchain is a data structure plus a protocol: an append-only log of blocks that many computers agree on (see [[what-is-blockchain]]). A cryptocurrency is one application built on that log: a native coin whose balances are the chain's state.
+
+## How the coin is wired into the chain
+
+In a public chain nobody is employed to run the network, so the protocol has to pay for it. The coin does two jobs:
+
+- **Incentive.** Each new block pays the miner or validator who produced it: a block reward (newly created coins) plus the fees of the transactions inside. See [[mining]] and [[proof-of-stake]].
+- **Price of block space.** A block holds a limited amount of data, so users bid with fees to be included. Fees ration the space and make spam cost money.
+
+That is why a public chain needs a native asset. Security is bought with it: the reward must be worth more to a participant than cheating is. Remove the coin and nobody has a reason to spend hardware or lock capital.
+
+A chain can exist without a coin. Private or permissioned chains such as Hyperledger Fabric admit only known participants, so trust comes from identity and contracts between them, not from an economic incentive. The trade-off is that you no longer get a network that strangers can join.
+
+## Bitcoin and Ethereum
+
+<Compare>
+  <Side title="Bitcoin" kicker="One purpose" icon="Hash">
+  Built to move money. Its scripting language is deliberately limited. The supply is capped at 21 million coins, and new coins come only from block rewards that halve on a fixed schedule.
+  </Side>
+  <Side title="Ethereum" kicker="General computation" icon="Terminal">
+  Built to run programs. [[smart-contracts]] execute on every node, and the coin (ether, *ETH*) pays for that computation as fees. Anyone can deploy a contract that issues new tokens.
+  </Side>
+</Compare>
+
+## Coin, token, stablecoin
+
+| Term | What it is | Example | Where the rules live |
+| --- | --- | --- | --- |
+| Coin | The native asset of its own chain. It pays fees and rewards. | *BTC*, *ETH* | The chain protocol |
+| Token | An asset issued by a smart contract on another chain. | An *ERC-20* token | The contract code |
+| Stablecoin | A token pegged to a currency such as the dollar and backed by reserves or collateral. | *USDC* | The contract plus the issuer's reserves |
+
+A token has no chain of its own. Its balances are entries in a contract's storage, and moving it costs a fee paid in the host chain's coin. A stablecoin adds issuer risk: the peg holds only as long as the reserves exist and the issuer redeems at par, and that is a claim on a company, not a property of the chain.
+
+<Callout tone="warning" title="Price is not the technology">
+Volatility and speculation belong to the market for a coin. They say nothing about whether a chain's mechanism works, and a working mechanism says nothing about a price. Judge the technology by what it guarantees (see [[finality-and-attacks]]), and treat price as a separate question.
+</Callout>
+
+## Check yourself
+
+<Reveal title="Can a blockchain exist without a cryptocurrency?">
+Yes. A permissioned chain such as Hyperledger Fabric has no native coin because its participants are known and accountable. A public chain cannot practically do that, since it must pay strangers to keep it secure, and the coin is the payment.
+</Reveal>

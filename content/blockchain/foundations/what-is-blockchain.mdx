@@ -1,0 +1,64 @@
+---
+title: What is a blockchain
+type: note
+description: A blockchain is an append-only ledger replicated across nodes that do not trust each other, kept consistent by a consensus rule instead of a central operator.
+tags: [blockchain, ledger, consensus, bitcoin]
+created: 2026-11-14
+updated: 2026-11-14
+order: 1
+related: [hashes-and-blocks, keys-and-signatures, transactions-and-nodes, consensus, finality-and-attacks, smart-contracts, proof-of-stake, blockchain-vs-cryptocurrency, mining, where-its-used, do-you-need-a-blockchain]
+references:
+  - title: Bitcoin, A Peer-to-Peer Electronic Cash System
+    url: https://bitcoin.org/bitcoin.pdf
+    kind: paper
+  - title: Introduction to Ethereum
+    url: https://ethereum.org/en/developers/docs/intro-to-ethereum/
+    kind: docs
+---
+
+A blockchain is a ledger that many computers keep a copy of, where new records can only be added at the end. The computers (nodes) do not trust each other and there is no operator in charge. They agree on the one valid history by following the same rules, which are called a consensus rule.
+
+## The problem it solves
+
+Digital cash has a copy problem. A file can be duplicated for free, so a digital token could be spent twice. This is the double spending problem. Until 2009 the only fix was a trusted third party: a bank or a payment processor keeps the ledger and rejects the second spend.
+
+Bitcoin was the first working answer without that third party. It was described in a 2008 whitepaper by Satoshi Nakamoto, and the network went live in January 2009. The idea is that everyone keeps the whole ledger, and the network agrees on the order of transactions. The second spend of the same coin arrives later in that order and is rejected by every node.
+
+## What the mechanism looks like
+
+- Records (transactions) are grouped into blocks.
+- Each block carries the hash of the previous block, so the blocks form a chain. See [[hashes-and-blocks]].
+- Every transaction is signed by its owner, so nobody can spend someone else's funds. See [[keys-and-signatures]].
+- Every node holds a full copy and checks every block itself. See [[transactions-and-nodes]].
+- A consensus rule decides which new block is the next one when nodes disagree. See [[consensus]].
+
+## Database versus blockchain
+
+| | Normal database | Blockchain |
+| --- | --- | --- |
+| Owner | One organization | No single owner |
+| Operations | Create, read, update, delete | Append only, old records stay |
+| Speed | Thousands to millions of writes per second | Single digits to a few thousand, depending on the chain |
+| Cost per write | Very low | Higher, paid in fees or in energy |
+| Trust model | You trust the operator | You trust the rules and the majority |
+| Audit | The operator decides what you can see | Anyone can verify the full history |
+
+A blockchain is slower and more expensive than a database on purpose. The cost buys one property: nobody has to be trusted to keep the ledger honest.
+
+<Callout tone="warning" title="Immutable means tamper-evident">
+Records on a blockchain are not impossible to change. Changing an old block breaks the hash of every block after it, so the edit is visible at once, and the attacker must redo the work of the consensus rule for all later blocks. That is what makes history costly to rewrite. On a small chain with little work behind it, rewriting can be cheap.
+</Callout>
+
+## Public and private chains
+
+A public (permissionless) chain such as Bitcoin or Ethereum lets anyone run a node, send transactions, and read the ledger. Nobody can be excluded.
+
+A private (permissioned) chain is run by a known set of organizations. Only approved parties write or read, and consensus can be much simpler because the participants are known. It gives up open access to get speed and privacy, and is often close to a shared database with an audit trail.
+
+## Map of this block
+
+- [[hashes-and-blocks]] and [[keys-and-signatures]]: the two pieces of cryptography under everything.
+- [[transactions-and-nodes]], [[consensus]], and [[finality-and-attacks]]: how a network of strangers agrees on one history.
+- [[smart-contracts]]: programs that every node executes.
+- [[blockchain-vs-cryptocurrency]], [[mining]], and [[proof-of-stake]]: how coins sit on top of a chain and who produces blocks.
+- [[where-its-used]] and [[do-you-need-a-blockchain]]: real uses, and how to decide if you need one.

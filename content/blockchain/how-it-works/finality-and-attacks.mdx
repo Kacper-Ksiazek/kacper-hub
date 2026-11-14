@@ -1,0 +1,51 @@
+---
+title: Finality and attacks
+type: note
+description: Why confirmations on a Proof of Work chain are probabilistic, what a 51% attack can and cannot do, and how soft and hard forks differ.
+tags: [blockchain, finality, 51-percent-attack, reorg, fork]
+created: 2026-11-14
+updated: 2026-11-14
+order: 3
+related: [consensus, mining, proof-of-stake, smart-contracts]
+references:
+  - title: Bitcoin whitepaper
+    url: https://bitcoin.org/bitcoin.pdf
+    kind: paper
+  - title: Ethereum consensus mechanisms
+    url: https://ethereum.org/en/developers/docs/consensus-mechanisms/
+    kind: docs
+  - title: Proof of stake
+    url: https://ethereum.org/en/developers/docs/consensus-mechanisms/pos/
+    kind: docs
+---
+
+A transaction in a block is not necessarily permanent. How sure you can be depends on the consensus rule from [[consensus]].
+
+## Probabilistic finality and confirmations
+
+On a Proof of Work chain a block can always be replaced by a longer competing branch. The chance that this happens falls fast with every block built on top. Each later block counts as one confirmation. For Bitcoin the convention is 6 confirmations, about an hour, for payments of real value. Small payments often accept fewer. There is no moment when finality becomes absolute, only a probability that approaches it.
+
+A reorg (reorganization) is the event itself: nodes drop the last few blocks and adopt a competing branch. Short reorgs of one block happen in normal operation. Deep reorgs are what attackers aim for.
+
+## Attacks
+
+| Attack | What it needs | What it can do | What it cannot do |
+| --- | --- | --- | --- |
+| 51% attack | Majority of hash power (Proof of Work) or stake (Proof of Stake) | Reorg recent blocks, double spend, censor transactions | Forge signatures, spend other people's coins, change the rules full nodes enforce |
+| Double spend | Waiting for the victim to accept few confirmations, then replacing that history | Return the same coins to the attacker | Reverse transactions that are buried deeply |
+| Selfish or withheld blocks | A large share of block production | Waste honest work and gain a larger share of rewards | Create invalid transactions |
+
+<Callout tone="warning" title="Bitcoin's security does not transfer to every Proof of Work chain">
+Bitcoin's security comes from its hash power, and a chain with the same algorithm but little hash power is not equally safe. The cost of a 51% attack is the cost of renting or owning majority hash power. On Bitcoin that is huge. On small Proof of Work chains it is affordable, and several have been attacked this way. Ethereum Classic was reorganized in 2019 and 2020 with double spends.
+</Callout>
+
+## Soft fork versus hard fork
+
+A fork in the rules is different from the temporary fork in [[consensus]].
+
+- A soft fork tightens the rules in a backward-compatible way. Blocks that follow the new rules also pass the old rules, so old nodes keep following the chain without upgrading.
+- A hard fork loosens or changes the rules so that new blocks are invalid for old nodes. Unless everyone upgrades, the chain splits into two. Ethereum and Ethereum Classic split in 2016 after the *DAO* hack (see [[smart-contracts]]). Bitcoin and Bitcoin Cash split in 2017 over block size.
+
+## Finality on Ethereum
+
+Ethereum after The Merge adds explicit finality. Validators vote on checkpoints, and a checkpoint becomes final after about two epochs, roughly 13 minutes. Reverting a finalized block would require destroying at least a third of all staked ether. See [[proof-of-stake]].

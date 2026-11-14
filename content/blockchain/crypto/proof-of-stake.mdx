@@ -1,0 +1,81 @@
+---
+title: Proof of Stake
+type: note
+description: How validators lock coins as collateral instead of burning energy, and how rewards and slashing keep them honest, using Ethereum as the example.
+tags: [blockchain, proof-of-stake, ethereum, consensus, staking]
+created: 2026-11-14
+updated: 2026-11-14
+order: 3
+related: [consensus, mining, finality-and-attacks, blockchain-vs-cryptocurrency]
+references:
+  - title: Ethereum documentation, Proof of Stake
+    url: https://ethereum.org/en/developers/docs/consensus-mechanisms/pos/
+    kind: docs
+  - title: Ethereum documentation, staking
+    url: https://ethereum.org/en/staking/
+    kind: docs
+  - title: Ethereum documentation, The Merge
+    url: https://ethereum.org/en/roadmap/merge/
+    kind: docs
+---
+
+Proof of Stake replaces the energy cost of [[mining]] with a capital cost. To take part in block production a validator locks coins as collateral, called the stake. If the validator behaves, it earns rewards. If it provably cheats, the protocol destroys part of the stake. The scarce resource that limits an attacker is no longer electricity but coins at risk.
+
+## How a validator works in Ethereum
+
+On Ethereum a validator needs 32 *ETH* as stake and runs software that follows the protocol clock. Time is divided into slots of 12 seconds:
+
+1. The protocol picks one validator pseudo-randomly as proposer for the slot. It builds and signs a block.
+2. A committee of other validators, also picked pseudo-randomly, checks that block and signs an attestation: a vote that the block is valid and is the head of the chain.
+3. Attestations are collected, and over later slots they make blocks final (see [[finality-and-attacks]]).
+
+The random choice matters. Nobody can know far ahead who will propose, so nobody can target that validator, and a bigger stake raises the chance of being picked but never guarantees it.
+
+```mermaid
+flowchart TD
+  A[Slot starts<br/>every 12 s] --> B{Chosen role}
+  B -->|proposer| C[Build and sign a block]
+  B -->|committee member| D[Check the block<br/>sign an attestation]
+  C --> E{Behavior}
+  D --> E
+  E -->|honest and online| F[Reward]
+  E -->|offline| G[Small penalty]
+  E -->|signs two conflicting messages| H[Slashed<br/>part of stake destroyed<br/>validator ejected]
+```
+
+Read it from the top: every slot gives each active validator a role, and what happens next depends only on behavior. Honest work is rewarded, absence costs a little, and provable cheating costs a lot.
+
+## Rewards and penalties
+
+| Outcome | Trigger | Effect |
+| --- | --- | --- |
+| Reward | Proposing a valid block, or attesting correctly and on time | The validator's balance grows, plus the tips from the included transactions (the base fee is burned) |
+| Inactivity penalty | Being offline or missing duties | A small deduction that grows if the chain cannot finalize |
+| Slashing | Double signing, or a surround vote (an attestation that contradicts an earlier one) | Part of the stake is burned and the validator is ejected |
+
+Slashing needs proof that anyone can check: two messages signed with the same key that cannot both be honest. That is why the keys and signatures from [[keys-and-signatures]] carry the whole design. The penalty also answers the classic "nothing at stake" objection. Without it, a validator could vote for every competing fork at no cost. With it, voting for two forks puts the stake on the line.
+
+## Security argument
+
+To rewrite history or block finality an attacker must control a large share of all staked coins, and a failed or detected attack gets that stake destroyed. The attacker pays with the asset the attack would devalue. In Proof of Work the hardware survives a failed attack, while here the collateral does not.
+
+## The Merge
+
+Ethereum ran Proof of Work until 15 September 2022, when it switched to Proof of Stake in an upgrade called the Merge. According to the Ethereum Foundation, the change cut the network's energy use by about 99.9 percent.
+
+## Trade-offs
+
+- No hardware race, so far lower energy use and no specialized equipment to buy.
+- Finality is faster and more explicit than the probabilistic confirmation of [[mining]]. The mechanism is in [[consensus]].
+- Wealth concentration is the standing criticism: those with more coins earn more rewards.
+- Staking pools and liquid staking can centralize control, even though each validator is separate on paper.
+
+## Staking pools and liquid staking
+
+Most holders do not have 32 *ETH* or do not want to run a server. A staking pool collects smaller deposits and runs validators for them, taking a fee. Liquid staking goes one step further: the pool hands back a token that represents the staked deposit, so the holder keeps something transferable while the coins stay locked. This is convenient, but it adds a layer of trust in the pool operator and its smart contracts, and a very large pool concentrates voting weight in one place.
+
+## Check yourself
+
+<Reveal title="Why can a validator be punished but a miner cannot?">
+A validator's collateral sits inside the protocol, so the protocol can destroy it when two conflicting signatures prove misbehavior. A miner's cost was already spent on electricity outside the chain, and the chain has no hold on it.
+</Reveal>
