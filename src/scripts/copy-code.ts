@@ -28,11 +28,25 @@ function flashCopied(button: HTMLButtonElement) {
   );
 }
 
+/** Shiki languages that carry no information worth a label. */
+const UNLABELED = new Set(['plaintext', 'text', 'txt', 'plain']);
+
+function codeHead(block: HTMLPreElement, button: HTMLButtonElement): HTMLElement {
+  const head = document.createElement('div');
+  head.className = 'code-head';
+  const language = block.dataset.language?.trim().toLowerCase() ?? '';
+  const label = document.createElement('span');
+  label.className = 'code-lang';
+  label.textContent = UNLABELED.has(language) ? '' : language;
+  head.append(label, button);
+  return head;
+}
+
 function attach(block: HTMLPreElement, button: HTMLButtonElement) {
   const frame = document.createElement('div');
   frame.className = 'code-block';
   block.replaceWith(frame);
-  frame.append(block, button);
+  frame.append(codeHead(block, button), block);
   button.addEventListener('click', async () => {
     const text = codeText(block);
     if (!text) return;
