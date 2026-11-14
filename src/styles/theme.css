@@ -5,14 +5,14 @@
   --ink: var(--onyx);
   --muted: var(--gray-muted);
   --line: var(--blackberry-200);
-  --accent: #9f1239;
+  --accent: #8c4a6b;
   --accent-ink: #fff7f7;
   --code-bg: var(--blackberry-50);
   --code-inline-bg: var(--blackberry-50);
   --code-inline-border: color-mix(in srgb, var(--blackberry-200) 28%, transparent);
   --warn: #b45309;
   --advice: #1d4e89;
-  --text-leading: 1.8;
+  --text-leading: 1.7;
   --text-tracking: 0.012em;
   color-scheme: light;
 }
@@ -26,7 +26,7 @@
   --line: var(--blackberry-800);
   --control-chip-border: color-mix(in srgb, var(--blackberry-400) 62%, var(--gray-500));
   --control-chip-bg: color-mix(in srgb, var(--bg-raised) 78%, var(--blackberry-600));
-  --accent: #fb7185;
+  --accent: #d9a5c0;
   --accent-ink: #2a1016;
   --code-bg: var(--blackberry-900);
   --code-inline-bg: var(--blackberry-700);

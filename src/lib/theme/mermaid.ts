@@ -19,7 +19,7 @@ const lightPalette: Palette = {
   raised: '#ffffff',
   sunken: '#f0eae8',
   code: '#ece9eb',
-  accent: '#9f1239',
+  accent: '#8c4a6b',
 };
 
 const darkPalette: Palette = {
@@ -29,7 +29,7 @@ const darkPalette: Palette = {
   raised: '#26191c',
   sunken: '#140d0f',
   code: '#1e151b',
-  accent: '#fb7185',
+  accent: '#d9a5c0',
 };
 
 const themeCss = `
