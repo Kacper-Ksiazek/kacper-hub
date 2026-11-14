@@ -1,7 +1,7 @@
 import { relativeDay } from '../../lib/content/dates';
 import { wikiDefinitionForPath, type WikiDefinition } from './wiki';
 
-for (const node of document.querySelectorAll<HTMLTimeElement>('.meta-updated time')) {
+for (const node of document.querySelectorAll<HTMLTimeElement>('.entry-meta-updated time')) {
   if (node.dateTime) node.textContent = `Updated ${relativeDay(node.dateTime)}`;
 }
 
@@ -35,13 +35,16 @@ if (popover && popoverTitle && popoverBody) {
     const entry = wikiDefinitionForPath(definitions, path);
     const description = (entry?.description || link.dataset.description || '').trim();
     if (!description) return;
+    current?.removeAttribute('aria-describedby');
     current = link;
+    link.setAttribute('aria-describedby', popover.id);
     popoverTitle.textContent = entry?.title || link.dataset.title || link.textContent;
     popoverBody.textContent = description;
     place(link);
   };
 
   const hide = () => {
+    current?.removeAttribute('aria-describedby');
     current = null;
     popover.hidden = true;
   };

@@ -1,0 +1,104 @@
+---
+import Icon from '../../Icon.astro';
+import TypeIcon from '../../TypeIcon.astro';
+import { ENTRY_TYPE_LABELS, type EntryType } from '../../../lib/content/constants';
+import { relativeDay } from '../../../lib/content/dates';
+import { tagUrl } from '../../../lib/content/paths';
+
+interface Props {
+  type: EntryType;
+  minutes: number;
+  updated: string;
+  tags: readonly string[];
+}
+
+const { type, minutes, updated, tags } = Astro.props;
+---
+
+<div class="entry-meta">
+  <span class="entry-meta-item">
+    <TypeIcon type={type} size={15} />
+    {ENTRY_TYPE_LABELS[type]}
+  </span>
+  <span class="entry-meta-dot" aria-hidden="true">
+    ·
+  </span>
+  <span class="entry-meta-item">
+    <Icon name="Clock" size={15} />
+    {minutes} min read
+  </span>
+  <span class="entry-meta-dot" aria-hidden="true">
+    ·
+  </span>
+  <span class="entry-meta-item entry-meta-updated">
+    <time datetime={updated} title={updated}>
+      Updated {relativeDay(updated)}
+    </time>
+  </span>
+  {tags.length > 0 && (
+    <ul class="entry-meta-tags" aria-label="Tags">
+      {tags.map((tag) => (
+        <li>
+          <a class="tag" href={tagUrl(tag)}>
+            #{tag}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )}
+</div>
+
+<style>
+  .entry-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.6rem;
+    margin-top: 0.85rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+    line-height: 1.3;
+    letter-spacing: normal;
+  }
+
+  .entry-meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+  }
+
+  .entry-meta-dot {
+    opacity: 0.6;
+  }
+
+  .entry-meta-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin: 0 0 0 0.35rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  .entry-meta-tags .tag {
+    font-size: 0.8rem;
+    font-weight: 500;
+  }
+
+  .entry-meta-tags .tag:hover {
+    background: color-mix(in srgb, var(--accent) 22%, var(--bg-raised));
+  }
+
+  .entry-meta-tags .tag:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 760px) {
+    .entry-meta-tags {
+      flex-basis: 100%;
+      margin-left: 0;
+    }
+  }
+</style>
