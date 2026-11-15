@@ -55,25 +55,26 @@ let dialog: HTMLDialogElement | null = null;
 
 function diagramDialog(): HTMLDialogElement {
   if (dialog) return dialog;
-  dialog = document.createElement('dialog');
-  dialog.className = 'diagram-dialog';
-  dialog.setAttribute('aria-label', 'Diagram');
+  const created = document.createElement('dialog');
+  dialog = created;
+  created.className = 'diagram-dialog';
+  created.setAttribute('aria-label', 'Diagram');
   const stage = document.createElement('div');
   stage.className = 'diagram-dialog-stage';
   const close = document
     .querySelector<HTMLTemplateElement>('#diagram-close-button')
     ?.content.firstElementChild?.cloneNode(true);
   if (close instanceof HTMLButtonElement) {
-    close.addEventListener('click', () => dialog?.close());
-    dialog.append(close);
+    close.addEventListener('click', () => created.close());
+    created.append(close);
   }
-  dialog.append(stage);
+  created.append(stage);
   // A click on the backdrop (the dialog element itself, outside the stage) closes it.
-  dialog.addEventListener('click', (event) => {
-    if (event.target === dialog) dialog.close();
+  created.addEventListener('click', (event) => {
+    if (event.target === created) created.close();
   });
-  document.body.append(dialog);
-  return dialog;
+  document.body.append(created);
+  return created;
 }
 
 function openDiagram(figure: HTMLElement) {

@@ -1,3 +1,4 @@
+/// <reference types="bun-types/test" />
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { readMobileNavScroll, readTreeScroll, writeMobileNavScroll, writeTreeScroll } from './sidebar-scroll-persist';
 
