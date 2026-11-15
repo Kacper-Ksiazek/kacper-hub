@@ -35,10 +35,15 @@ if (links.length > 0 && headings.length > 0) {
 
   const sync = () => {
     frame = 0;
-    const index = activeHeadingIndex(
-      headings.map((heading) => heading.getBoundingClientRect().top),
-      ACTIVE_OFFSET_PX,
-    );
+    // Near the end of the page the last headings never scroll up to the offset line,
+    // so at the bottom the final section stays current.
+    const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+    const index = atBottom
+      ? headings.length - 1
+      : activeHeadingIndex(
+          headings.map((heading) => heading.getBoundingClientRect().top),
+          ACTIVE_OFFSET_PX,
+        );
     const slug = headings[index]?.id ?? '';
     if (slug === activeSlug) return;
     activeSlug = slug;

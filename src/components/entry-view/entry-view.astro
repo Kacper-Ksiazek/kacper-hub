@@ -12,12 +12,9 @@ import Steps from '../content/Steps.astro';
 import Tab from '../content/Tab.astro';
 import Tabs from '../content/Tabs.astro';
 import Icon from '../Icon.astro';
-import TypeIcon from '../TypeIcon.astro';
 import Breadcrumbs from '../breadcrumbs/breadcrumbs.astro';
 import { folderCrumbs } from '../breadcrumbs/crumbs';
 import HubLayout from '../../layouts/HubLayout.astro';
-import { readingMinutes } from '../../lib/content/reading-time';
-import EntryMeta from './components/entry-meta.astro';
 import EntryPager from './components/entry-pager.astro';
 import EntryToc from './components/entry-toc.astro';
 import Sources from './components/sources.astro';
@@ -52,17 +49,8 @@ const neighbours = folderNeighbours(hub.folders.get(entry.folder)?.entries ?? []
       <Breadcrumbs crumbs={crumbs} />
       <header class="entry-head">
         <div class="entry-title">
-          <span class="entry-mark">
-            <TypeIcon type={entry.data.type} size={28} />
-          </span>
           <h1>{entry.data.title}</h1>
         </div>
-        <EntryMeta
-          type={entry.data.type}
-          minutes={readingMinutes(entry.body)}
-          updated={entry.summary.updated}
-          tags={entry.data.tags}
-        />
       </header>
       <p class="lede">{entry.data.description}</p>
       {hasToc && <EntryToc items={toc} variant="inline" />}

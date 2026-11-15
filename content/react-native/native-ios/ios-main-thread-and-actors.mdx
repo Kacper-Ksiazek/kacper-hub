@@ -1,0 +1,161 @@
+---
+title: iOS main thread and actors
+type: note
+description: "How the system theme module moves work onto the main thread with Task, @MainActor and DispatchQueue.main.sync, and what the documentation says about each."
+tags: [ios, swift, concurrency, main-thread, react-native]
+created: 2026-11-15
+updated: 2026-11-15
+related: [swift-for-ts-developers, expo-modules-api-swift, device-vs-interface-orientation]
+references:
+  - title: "DispatchQueue"
+    url: https://developer.apple.com/documentation/dispatch/dispatchqueue
+    kind: docs
+  - title: "MainActor"
+    url: https://developer.apple.com/documentation/swift/mainactor
+    kind: docs
+  - title: "Task"
+    url: https://developer.apple.com/documentation/swift/task
+    kind: docs
+  - title: "UITraitChangeObservable"
+    url: https://developer.apple.com/documentation/uikit/uitraitchangeobservable-67e94
+    kind: docs
+  - title: "The Swift Programming Language: Concurrency"
+    url: https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/Concurrency.md
+    kind: docs
+---
+
+## The main queue and the module
+
+The `DispatchQueue` documentation describes `DispatchQueue.main` as the dispatch queue associated with the main thread of the current process, created automatically. The Swift book describes the main actor as the actor that protects the data used to show the *UI*, and adds that code running on the main actor runs on the main thread.
+
+The system theme module of pull request 12 in swm-pokemony (the `apps/03-native-modules` app) is a Swift Expo module that reads and observes UIKit state. The module shape is in [[expo-modules-api-swift]], the Swift syntax in [[swift-for-ts-developers]], and a sibling UIKit read in [[device-vs-interface-orientation]]. The question for this note: the module reaches the main thread in three ways, `DispatchQueue.main.sync`, `Task { @MainActor in }` and methods marked `@MainActor`. What does each do according to the sources, and where does the pull request use it?
+
+## Four tools in one module
+
+| Tool | What the documentation says | Where the pull request uses it |
+| --- | --- | --- |
+| `DispatchQueue.main.sync` | `DispatchQueue` manages tasks serially or concurrently on the main thread or a background thread. For queues other than the main queue the system makes no guarantee about which thread runs a task. The class page warns that attempting to synchronously execute a work item on the main queue results in deadlock. The semantics of `main.sync` itself are not stated in the sources. | `DispatchQueue.main.sync { Self.currentColorScheme() }` in the closure of `Function("getColorScheme")`. |
+| `Task { @MainActor in }` | A `Task` is a unit of asynchronous work and starts running right after creation. The Swift book says `Task.init` defaults to the same actor isolation, priority and task-local state as the current task, and that writing `@MainActor` at the start of a closure ensures it runs on the main actor. | `Task { @MainActor in self.startObserving() }` in `OnStartObserving`, and the same shape with `stopObserving()` in `OnStopObserving` and `OnDestroy`. |
+| A function marked `@MainActor` | `MainActor` is a singleton actor whose executor is equivalent to the main dispatch queue. The Swift book says the attribute requires a function to run on the main actor. Code on the main actor calls it as a synchronous function, and code elsewhere needs `await`. | `startObserving()` and `stopObserving()`, both private methods marked `@MainActor`. |
+| `Function("getColorScheme")` | The Expo Module *API* page says a `Function` is synchronous: the JavaScript call blocks until the native closure returns. It takes up to 8 arguments. The thread its closure runs on is not stated in the sources. | The only `Function` in the module. It returns a `String`. |
+
+## The system theme module
+
+```swift
+import ExpoModulesCore
+import UIKit
+
+private let colorSchemeChangeEventName = "onColorSchemeChange"
+
+// Reduced excerpt of KksiazekSystemThemeModule from the pull request.
+// Omitted: the private static helpers windowScene(), currentColorScheme() and
+// stringify(_:), plus a Polish doc comment above stringify. All other members are shown.
+public class KksiazekSystemThemeModule: Module {
+  private var traitRegistration: (any UITraitChangeRegistration)?
+  private weak var observedScene: UIWindowScene?
+
+  public func definition() -> ModuleDefinition {
+    Name("KksiazekSystemTheme")
+
+    Events(colorSchemeChangeEventName)
+
+    OnStartObserving(colorSchemeChangeEventName) {
+      Task { @MainActor in
+        self.startObserving()
+      }
+    }
+
+    OnStopObserving(colorSchemeChangeEventName) {
+      Task { @MainActor in
+        self.stopObserving()
+      }
+    }
+
+    OnDestroy {
+      Task { @MainActor in
+        self.stopObserving()
+      }
+    }
+
+    Function("getColorScheme") { () -> String in
+      DispatchQueue.main.sync { Self.currentColorScheme() }
+    }
+  }
+
+  @MainActor
+  private func startObserving() {
+    guard traitRegistration == nil, let scene = Self.windowScene() else { return }
+
+    observedScene = scene
+
+    traitRegistration = scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+      (scene: UIWindowScene, _) in
+      self.sendEvent(colorSchemeChangeEventName, [
+        "colorScheme": Self.stringify(scene.traitCollection.userInterfaceStyle)
+      ])
+    }
+  }
+
+  @MainActor
+  private func stopObserving() {
+    if let registration = traitRegistration {
+      observedScene?.unregisterForTraitChanges(registration)
+    }
+
+    traitRegistration = nil
+    observedScene = nil
+  }
+}
+```
+
+## Synchronous work on the main queue
+
+<Callout tone="warning" title="The thread of the Function closure is unstated">
+The `DispatchQueue` documentation says that attempting to synchronously execute a work item on the main queue results in deadlock. The pull request calls `DispatchQueue.main.sync` inside the `Function("getColorScheme")` closure. The Expo page says a `Function` blocks the JavaScript call until native returns and does not state which thread its closure runs on, so the sources do not show whether this call is made from the main thread.
+</Callout>
+
+## DispatchQueue or Task and @MainActor
+
+<Compare>
+  <Side title="DispatchQueue" kicker="Queue" icon="Clock">
+  A queue *API*. The documentation describes queues as first-in, first-out containers for blocks of work that run on a system-managed thread pool, and `DispatchQueue.main` as the queue tied to the main thread. The documentation pages the sources opened do not cover the semantics of `main.sync`. The Swift code shows that `getColorScheme` returns the value of the closure `DispatchQueue.main.sync { Self.currentColorScheme() }` as its `String`.
+  </Side>
+  <Side title="Task and @MainActor" kicker="Actor" icon="Workflow">
+  A `Task` is a unit of asynchronous work that starts right after creation. `@MainActor` is a global actor whose executor is equivalent to the main dispatch queue. The pull request marks `startObserving` and `stopObserving` with `@MainActor` and calls them from `Task { @MainActor in }`. The Swift book says `Task.init` defaults to the current actor isolation, and the closure here names the main actor explicitly.
+  </Side>
+</Compare>
+
+## From JavaScript to the main thread
+
+```mermaid
+sequenceDiagram
+  participant JS as JavaScript
+  participant M as Module
+  participant Q as Main queue
+  participant S as Window scene
+  JS->>M: getColorScheme()
+  M->>Q: DispatchQueue.main.sync
+  Q->>S: read userInterfaceStyle
+  S-->>Q: style
+  Q-->>M: String
+  M-->>JS: String
+  JS->>M: addListener("onColorSchemeChange", listener)
+  M->>M: OnStartObserving opens Task with @MainActor
+  M->>S: registerForTraitChanges
+  S->>M: trait change closure runs
+  M->>JS: sendEvent("onColorSchemeChange", payload)
+```
+
+Read it top to bottom. The first six arrows are the call path: JavaScript calls `getColorScheme`, the module hands the lookup to the main queue with `DispatchQueue.main.sync`, and the `String` travels back. The rest is the listener path: adding the first listener runs `OnStartObserving`, which opens a task on the main actor, and that task registers for trait changes on the window scene. The diagram makes no claim about the thread on which the `Function` closure starts.
+
+## Trait changes on the window scene
+
+`UIWindowScene` is declared `@MainActor` and conforms to `UITraitChangeObservable`, a protocol available from iOS 17. The documentation says conforming types can execute your code in response to changes in their trait collection, and advises keeping registrations focused. It also says UIKit removes registrations at the end of the object's lifecycle.
+
+The pull request's `startObserving` reads the first connected window scene through its private `windowScene()` helper and returns early when a registration already exists or no scene is found. Otherwise it stores the scene in the weak property `observedScene` and keeps the result of `scene.registerForTraitChanges([UITraitUserInterfaceStyle.self])` in `traitRegistration`. The sources list `UITraitUserInterfaceStyle` as a registrable trait type. The full signature of `registerForTraitChanges` is not confirmed in the sources, so the call is quoted as the pull request writes it, with a closure that takes `(scene: UIWindowScene, _)`. Inside the closure the module calls `sendEvent` with the event name and a dictionary holding the key `colorScheme`. `stopObserving` unregisters the stored registration from the observed scene and sets both properties to `nil`.
+
+## Check yourself
+
+<Reveal title="Why are startObserving and stopObserving marked @MainActor?">
+`UIWindowScene` is declared `@MainActor`, and both methods touch the scene. The pull request marks both methods `@MainActor`, and the sources do not state its reason. The Swift book says that code on the main actor calls a `@MainActor` function as a synchronous function, and that code outside the main actor needs `await` because switching to the main actor introduces a potential suspension point. The three observer closures (`OnStartObserving`, `OnStopObserving` and `OnDestroy`) carry no `@MainActor` annotation in the pull request, and the sources do not state how they are isolated. Each of the three wraps its call in `Task { @MainActor in }`, a closure the Swift book describes as running on the main actor.
+</Reveal>

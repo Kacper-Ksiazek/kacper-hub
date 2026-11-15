@@ -364,7 +364,7 @@ a {
 }
 
 .crumb-sep {
-  color: color-mix(in srgb, var(--muted) 70%, transparent);
+  color: var(--muted);
 }
 
 h1,
@@ -384,7 +384,7 @@ h1 {
 
 /* Entry page: one centred reading column capped at --measure, plus a sticky contents rail when it fits. */
 .entry {
-  --measure: 40rem;
+  --measure: 46rem;
   --rail-width: 13.5rem;
   width: 100%;
 }
@@ -557,7 +557,11 @@ h1 {
 }
 
 .tag {
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg-raised));
+  background: var(--bg-sunken);
+  color: var(--ink);
+}
+
+.tag:hover {
   color: var(--accent);
 }
 
@@ -618,7 +622,7 @@ h1 {
 
 @media (hover: none) {
   .heading-anchor {
-    opacity: 0.45;
+    opacity: 1;
   }
 }
 
@@ -635,7 +639,7 @@ h1 {
   font-size: 1.0625rem;
   line-height: var(--text-leading);
   letter-spacing: var(--text-tracking);
-  --tw-prose-body: var(--ink);
+  --tw-prose-body: var(--text-body);
   --tw-prose-headings: var(--ink);
   --tw-prose-links: var(--accent);
   --tw-prose-bold: var(--ink);
@@ -646,7 +650,7 @@ h1 {
   --tw-prose-bullets: var(--muted);
   --tw-prose-th-borders: var(--line);
   --tw-prose-td-borders: color-mix(in srgb, var(--line) 70%, transparent);
-  --code-font: 0.875rem;
+  --code-font: 0.8125rem;
   --code-line: calc(var(--code-font) * 1.5);
   --code-copy-size: 1.85rem;
   --code-copy-gutter: 0.35rem;
@@ -663,7 +667,7 @@ h1 {
 .prose :where(p):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
   margin-top: 1.15em;
   margin-bottom: 1.15em;
-  color: var(--muted);
+  color: var(--text-body);
 }
 
 .prose :where(ul, ol):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
@@ -817,12 +821,12 @@ h1 {
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--bg-raised);
-  font-size: inherit;
-  line-height: var(--text-leading);
-  letter-spacing: var(--text-tracking);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  letter-spacing: normal;
   border-collapse: separate;
   border-spacing: 0;
-  table-layout: fixed;
+  table-layout: auto;
   overflow: hidden;
 }
 
@@ -860,13 +864,6 @@ h1 {
   background: color-mix(in srgb, var(--bg-sunken) 40%, var(--bg-raised));
 }
 
-.prose :where(th:first-child, td:first-child):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
-  width: 26%;
-}
-
-.prose :where(th:nth-child(2), td:nth-child(2)):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
-  width: 37%;
-}
 
 .prose :where(th:nth-child(3), td:nth-child(3)):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
   width: 37%;
@@ -1371,7 +1368,6 @@ h1 {
   flex: none;
   background: none;
   color: var(--ink);
-  opacity: 0.42;
 }
 
 .home {
@@ -1860,7 +1856,7 @@ html[data-nav-drawer-open] .scroll-progress {
   background: var(--control-chip-bg);
   box-shadow:
     0 0.35rem 1.25rem color-mix(in srgb, var(--ink) 28%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--snow) 9%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent);
 }
 
 .scroll-to-top {
@@ -2026,7 +2022,7 @@ html[data-nav-drawer-open] .scroll-to-top {
 }
 
 .mobile-nav-crumb-sep .mobile-nav-crumb-icon {
-  opacity: 0.55;
+  opacity: 1;
 }
 
 .mobile-nav-crumb {
@@ -2154,10 +2150,10 @@ html[data-nav-drawer-open] .scroll-to-top {
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
-  padding: 0.9rem 1rem 1rem;
+  padding: 0;
   border: 0;
   border-radius: 0.75rem;
-  background: var(--bg-raised);
+  background: transparent;
 }
 
 .callout-head {
@@ -2298,18 +2294,18 @@ html[data-nav-drawer-open] .scroll-to-top {
   flex-direction: column;
   gap: 0.9rem;
   min-width: 0;
-  padding: 0.9rem 1rem 1rem;
+  padding: 0;
   border: 0;
   border-radius: 0.75rem;
-  background: var(--bg-raised);
+  background: transparent;
 }
 
+/* Stepper: a plain vertical timeline. Numbered markers sit on a thin line; no cards or fills. */
 .prose ol.steps,
 .steps {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
-  margin-left: 0;
+  margin: 1.5rem 0;
   padding: 0;
   list-style: none;
   counter-reset: step;
@@ -2325,28 +2321,52 @@ html[data-nav-drawer-open] .scroll-to-top {
 
 .prose li.step,
 .step {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.15rem 0.85rem;
-  padding: 0.9rem 1rem 1rem;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: 0 1.1rem;
+  padding: 0 0 1.75rem;
   border: 0;
-  border-radius: 0.75rem;
-  background: var(--bg-raised);
+  border-radius: 0;
+  background: transparent;
   counter-increment: step;
 }
 
+.step:last-child {
+  padding-bottom: 0;
+}
+
+.step::before {
+  content: '';
+  position: absolute;
+  top: 2.25rem;
+  bottom: 0.25rem;
+  left: 1rem;
+  width: 1px;
+  background: var(--line);
+}
+
+.step:last-child::before {
+  display: none;
+}
+
+.step-copy {
+  min-width: 0;
+  padding-top: 0.2rem;
+}
+
 .step-index {
-  grid-row: 1 / span 2;
   display: grid;
   place-items: center;
-  width: 2.65rem;
-  height: 2.65rem;
-  margin-top: 0.15rem;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 16%, var(--bg-sunken));
+  background: var(--bg);
   color: var(--accent);
-  font-size: 1rem;
-  font-weight: 650;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .step-index::before {

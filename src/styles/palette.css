@@ -1,29 +1,34 @@
-/* Snow, Onyx, and Blackberry scales. Semantic tokens live in theme.css. */
+/* Neutral (white to black) and Rose (single accent) scales, plus muted status hues. Semantic tokens live in theme.css. */
 :root {
-  --snow: #fbf5f3;
-  --onyx: #0f0e0e;
-  --blackberry: #522b47;
-  --gray-50: #ffffff;
-  --gray-100: #fbf5f3;
-  --gray-200: #f0eae8;
-  --gray-300: #e5e0de;
-  --gray-400: #c5c0bf;
-  --gray-500: #9c9897;
-  --gray-600: #747271;
-  --gray-700: #393838;
-  --gray-800: #292828;
-  --gray-900: #1d1d1d;
-  --gray-950: #0f0e0e;
-  --gray-muted: #5c5856;
-  --blackberry-50: #ece9eb;
-  --blackberry-100: #e2dce0;
-  --blackberry-200: #d1c6cd;
-  --blackberry-300: #b6a4b0;
-  --blackberry-400: #8f7385;
-  --blackberry-500: #522b47;
-  --blackberry-600: #42253a;
-  --blackberry-700: #341f2e;
-  --blackberry-800: #281a24;
-  --blackberry-900: #1e151b;
-  --blackberry-950: #161214;
+  --white: #ffffff;
+  --black: #111111;
+
+  --neutral-50: #fafafa;
+  --neutral-100: #f5f5f5;
+  --neutral-200: #ebebeb;
+  --neutral-300: #e0e0e0;
+  --neutral-400: #c2c2c2;
+  --neutral-500: #9a9a9a;
+  --neutral-600: #6b6b6b;
+  --neutral-700: #4a4a4a;
+  --neutral-800: #2a2a2a;
+  --neutral-900: #1a1a1a;
+  --neutral-950: #0d0d0d;
+
+  --rose-50: #fdf3f6;
+  --rose-100: #fbe4ec;
+  --rose-200: #f5bccd;
+  --rose-300: #ee8fab;
+  --rose-400: #e06a8e;
+  --rose-500: #cc4f76;
+  --rose-600: #b03d64;
+  --rose-700: #8f3051;
+  --rose-800: #6e2540;
+  --rose-900: #4d1a2d;
+  --rose-950: #2e0f1b;
+
+  --amber-600: #8a5f00;
+  --amber-300: #f2c24f;
+  --blue-600: #2f5d8a;
+  --blue-300: #9cbfe6;
 }

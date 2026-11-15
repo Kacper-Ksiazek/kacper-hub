@@ -1,0 +1,232 @@
+---
+title: JSI host functions and objects
+type: note
+description: How a C++ lambda becomes a JavaScript function with createFromHostFunction, what arguments it receives, and when a jsi::HostObject fits better than a function on the global.
+tags: [jsi, cpp, host-functions, host-objects, react-native]
+created: 2026-11-15
+updated: 2026-11-15
+related: [jsi-runtime-and-values, cpp-lambdas-and-captures, cpp-ownership-and-raii, new-architecture]
+references:
+  - title: jsi.h in React Native
+    url: https://raw.githubusercontent.com/facebook/react-native/main/packages/react-native/ReactCommon/jsi/jsi/jsi.h
+    kind: repo
+---
+
+## A JavaScript function written in C++
+
+A host function is a C++ callable that the engine exposes as an ordinary JavaScript function. Its type, `jsi::HostFunctionType`, is a `std::function` with a fixed signature: it takes the runtime, a `this` value, a pointer to the arguments and an argument count, and returns a `jsi::Value`. Because the type is a `std::function`, a copyable lambda fits, and [[cpp-lambdas-and-captures]] covers why the closure must be copyable and what its captures keep alive.
+
+`jsi::Function::createFromHostFunction` wraps the callable. It takes the runtime, a `jsi::PropNameID` for the function's `name` property, an unsigned `paramCount` for its `length` property, and the callable. The header notes that `paramCount` may not be the number of arguments the function is passed, so it is a declaration that JavaScript can read, and the call itself decides what arrives. The wrapped function is a value like any other, so the pull request stores it on the global object with `setProperty`, as described in [[jsi-runtime-and-values]].
+
+## The four parameters and the return value
+
+| C++ parameter | What it holds when JavaScript calls the function | Rule that follows |
+| --- | --- | --- |
+| `jsi::Runtime &runtime` | The runtime that the call is running in | Pass it to the *JSI* calls that create, read or convert a value |
+| `const jsi::Value &thisValue` | The `this` of the call | Treat it as the receiver. The header says it is undefined whether the function runs in strict mode, so it can be any value, including one that is neither an object nor the global object |
+| `const jsi::Value *args` | A pointer to the arguments JavaScript passed | Read `args[i]` after checking that `i` is below `count` |
+| `size_t count` | How many arguments were passed | Check it before touching `args` |
+| Return value, `jsi::Value` | What the caller receives | Return a `jsi::Value`, `jsi::Value::undefined()` when there is nothing to return. The header says a thrown C++ exception becomes a *JS* `Error` thrown into the caller |
+
+## Installing increment and decrement
+
+```cpp
+#include <jsi/jsi.h>
+#include <memory>
+
+using namespace facebook;
+
+namespace hub {
+
+void installCounter(jsi::Runtime &runtime) {
+  auto counter = std::make_shared<int>(0);
+  const char *counterPropertyName = "counter";
+  const char *incrementPropertyName = "increment";
+
+  // Step 1: write the lambda. It owns copies of what it uses.
+  auto syncCounter = [counter, counterPropertyName](jsi::Runtime &runtime) -> void {
+    runtime.global().setProperty(runtime, counterPropertyName, jsi::Value(*counter));
+  };
+
+  auto increment = [counter, syncCounter](jsi::Runtime &runtime,
+                                          const jsi::Value &thisValue,
+                                          const jsi::Value *args,
+                                          size_t count) -> jsi::Value {
+    *counter += 1;
+    syncCounter(runtime);
+    return jsi::Value(*counter);
+  };
+
+  syncCounter(runtime);
+
+  // Step 2: wrap it with a name and a declared parameter count.
+  jsi::Function incrementFunction = jsi::Function::createFromHostFunction(
+      runtime,
+      jsi::PropNameID::forAscii(runtime, incrementPropertyName),
+      0,
+      increment);
+
+  // Step 3: set it on the global.
+  runtime.global().setProperty(runtime, incrementPropertyName, incrementFunction);
+}
+
+}  // namespace hub
+```
+
+This is a reduced version of `task5` from the pull request. The namespace `hub` and the function name `installCounter` are neutral stand-ins, and `counter`, `syncCounter` and `increment` keep the names from the pull request. The recipe has three steps: write the lambda, wrap it with a name and `paramCount`, and set the result on the global. The pull request's `decrement` is the same lambda with `-= 1`, and it is registered the same way, with `paramCount` 0 for both. Writing `counter` to the global before the first call means JavaScript can read it straight away.
+
+## Arguments are untyped
+
+JavaScript can call `calculate` with anything. The `count` that arrives may be smaller than the declared `paramCount`, and each `args[i]` may be a number, a string, `undefined` or an object, because the declaration only sets the function's `length`. The host function has to establish both facts itself.
+
+The pull request's `calculate` and `transformString` do it in the same order. They check `count` first, then test the type with `isObject` (followed by `isArray`) or `isString`, then narrow with `asObject` or `asString`, and throw a `jsi::JSError` with a message for each failure. Both are registered with `paramCount` 2. The narrowing calls and the reasons to check before them are in [[jsi-runtime-and-values]], so they are not repeated here.
+
+## What JavaScript sees
+
+```ts
+// Usage in the app.
+increment();
+const sum = calculate([1, 2, 3], 'add'); // 6
+const loud = transformString('hello', 'uppercase'); // 'HELLO'
+
+try {
+  calculate([1], 'add');
+} catch (error) {
+  console.log((error as Error).message);
+  // calculate() requires an array of at least 2 numbers as the first argument
+}
+
+// global.d.ts, reduced from the pull request.
+declare global {
+  var increment: () => void;
+  var decrement: () => void;
+  var calculate: (args: number[], operation: 'add' | 'subtract' | 'multiply') => number;
+  var transformString: (
+    str: string,
+    operation: 'uppercase' | 'lowercase' | 'reverse' | 'capitalize' | 'shuffle' | 'blur',
+  ) => string;
+}
+
+export {};
+```
+
+The first half calls three of the host functions, `increment`, `calculate` and `transformString`, and the `catch` prints the message that the `jsi::JSError` in `calculate` carried. The second half is reduced from the pull request's `global.d.ts`. It uses single quotes and leaves out the other globals, and it is how TypeScript learns that these globals exist.
+
+The declaration and the C++ already disagree. The file types `increment` and `decrement` as `() => void`, while the C++ lambdas end with `return jsi::Value(*counter)`, so a call returns the new count and TypeScript says there is no value. TypeScript does not check the declaration file against the C++ code, so the mismatch stays until someone reads it.
+
+## A call crossing into C++ and back
+
+```mermaid
+sequenceDiagram
+  participant JS as JavaScript
+  participant E as Engine
+  participant H as Host function lambda
+  participant G as Global object
+  JS->>E: increment()
+  E->>H: call with runtime, thisValue, args, count
+  H->>H: add 1 to the shared counter
+  H->>G: syncCounter sets the global counter
+  H-->>E: return the new count as a Value
+  E-->>JS: number result
+```
+
+Read it top to bottom as time. JavaScript calls `increment()`, the engine invokes the lambda with the four parameters, the lambda changes the shared counter, `syncCounter` writes the global `counter`, and the returned `jsi::Value` goes back to the caller. The lambda runs inside that call, so no message is queued in between, as described in [[new-architecture]].
+
+## Host function or host object
+
+<Compare>
+  <Side title="Host function" kicker="Function" icon="Workflow">
+  An entry point installed on the global or on an object. State lives in captured variables, such as the `shared_ptr` counter shared by `increment` and `decrement`. It suits helpers that hold no state, like `calculate` and `transformString`, and a few related functions that share a captured value.
+  </Side>
+  <Side title="Host object" kicker="Object" icon="Folder">
+  A class that derives from `jsi::HostObject`, wrapped with `jsi::Object::createFromHostObject(runtime, std::make_shared<...>())`. The runtime calls its `get`, `set` and `getPropertyNames` when JavaScript reads, writes or enumerates properties. State lives in the C++ object, and a property can be computed when it is read.
+  </Side>
+</Compare>
+
+## A host object with a value property
+
+```cpp
+#include <jsi/jsi.h>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace facebook;
+
+namespace hub {
+
+class CounterBox : public jsi::HostObject {
+ public:
+  jsi::Value get(jsi::Runtime &runtime, const jsi::PropNameID &name) override {
+    std::string key = name.utf8(runtime);
+
+    if (key == "value") {
+      return jsi::Value(*count_);
+    }
+
+    if (key == "increment") {
+      auto count = count_;
+      return jsi::Function::createFromHostFunction(
+          runtime,
+          name,
+          0,
+          [count](jsi::Runtime &, const jsi::Value &, const jsi::Value *, size_t)
+              -> jsi::Value {
+            *count += 1;
+            return jsi::Value(*count);
+          });
+    }
+
+    return jsi::Value::undefined();
+  }
+
+  void set(jsi::Runtime &runtime,
+           const jsi::PropNameID &name,
+           const jsi::Value &value) override {
+    if (name.utf8(runtime) != "value") {
+      throw jsi::JSError(runtime, "This property is read-only or unknown");
+    }
+
+    if (!value.isNumber()) {
+      throw jsi::JSError(runtime, "value must be a number");
+    }
+
+    *count_ = static_cast<int>(value.asNumber());
+  }
+
+  std::vector<jsi::PropNameID> getPropertyNames(jsi::Runtime &runtime) override {
+    std::vector<jsi::PropNameID> names;
+    names.push_back(jsi::PropNameID::forAscii(runtime, "value"));
+    names.push_back(jsi::PropNameID::forAscii(runtime, "increment"));
+    return names;
+  }
+
+ private:
+  std::shared_ptr<int> count_ = std::make_shared<int>(0);
+};
+
+void installCounterBox(jsi::Runtime &runtime) {
+  runtime.global().setProperty(
+      runtime,
+      "box",
+      jsi::Object::createFromHostObject(runtime, std::make_shared<CounterBox>()));
+}
+
+}  // namespace hub
+```
+
+This sketch has no counterpart in the pull request, which installs no host object. The namespace `hub`, the class `CounterBox`, the function `installCounterBox` and the global name `box` are neutral stand-ins. The class adds the two overrides that the new-architecture sketch leaves out, `set` and `getPropertyNames`, next to `get`, with the signatures from `jsi.h`. When JavaScript reads `box.value`, the runtime calls `get` with the property name, and `get` answers from `count_`. When JavaScript assigns `box.value = 5`, the runtime calls `set`, which accepts a number and throws a `jsi::JSError` for anything else. When JavaScript asks for the property names, the runtime calls `getPropertyNames`, which lists `value` and `increment`.
+
+The header documents the defaults. `get` returns undefined, `set` throws a type error as a frozen object would in strict mode, and `getPropertyNames` returns an empty list. An override that throws also reaches JavaScript as an `Error`. The function that `get` returns for `increment` captures a copy of the `shared_ptr`, so it does not depend on the host object staying alive, which the next section explains.
+
+## Lifetime of what a function captures
+
+<Callout tone="warning" title="The installer returns, the function stays">
+The installing function returns long before JavaScript calls the host function, so the lambda has to own what it uses: capture the `shared_ptr` by value and copy any string. The header says the `std::function` of a host function is destroyed when the engine's garbage collector finalizes the function, which may be as late as when the runtime shuts down, and that this may happen on an arbitrary thread. Captured values therefore need destructors that are safe to call on any thread. A `HostObject` has the same rule, and its destructor runs from inside the collector, so it should not do work that needs a runtime and should stay cheap. The `std::shared_ptr` passed to `createFromHostObject` is how the engine holds the object. Beyond that, the header leaves the moment of destruction to the engine, so write the code as if it could be any time later. The header gives no order between a host object and a function it returned, so a lambda that captures `this`, as in [[new-architecture]], is safe while the host object lives, and capturing a shared value avoids that dependency. [[cpp-ownership-and-raii]] explains the owners behind this.
+</Callout>
+
+## Check yourself
+
+<Reveal title="Why does a host function read count before it reads args[1]?">
+`args` points at the values JavaScript passed, and `count` says how many there are. JavaScript can pass fewer arguments than the declared `paramCount`, so reading `args[1]` when `count` is 1 reads past the values the engine provided, which is undefined behavior (*UB*) in C++. The pull request's `calculate` checks `count < 2` before it touches `args` at all, and throws a `jsi::JSError` when the check fails.
+</Reveal>

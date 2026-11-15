@@ -19,6 +19,6 @@ describe('mermaidSiteConfig', () => {
     const config = mermaidSiteConfig(true);
 
     expect(config.themeVariables.darkMode).toBe(true);
-    expect(config.themeVariables.primaryColor).toBe('#26191c');
+    expect(config.themeVariables.primaryColor).toBe('#1a1a1a');
   });
 });

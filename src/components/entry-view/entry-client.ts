@@ -1,9 +1,4 @@
-import { relativeDay } from '../../lib/content/dates';
 import { wikiDefinitionForPath, type WikiDefinition } from './wiki';
-
-for (const node of document.querySelectorAll<HTMLTimeElement>('.entry-meta-updated time')) {
-  if (node.dateTime) node.textContent = `Updated ${relativeDay(node.dateTime)}`;
-}
 
 const popover = document.querySelector<HTMLElement>('#wiki-popover');
 const popoverTitle = popover?.querySelector('strong');
