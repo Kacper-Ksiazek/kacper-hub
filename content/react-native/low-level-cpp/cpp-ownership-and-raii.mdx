@@ -1,0 +1,164 @@
+---
+title: C++ ownership and RAII
+type: note
+description: How C++ ties an object's lifetime to a scope or an owner instead of a garbage collector, and how unique_ptr, shared_ptr and weak_ptr decide when memory is freed.
+tags: [cpp, raii, smart-pointers, jsi, react-native]
+created: 2026-11-14
+updated: 2026-11-14
+related: [cpp-for-js-developers, new-architecture]
+references:
+  - title: RAII
+    url: https://en.cppreference.com/w/cpp/language/raii
+    kind: docs
+  - title: std::unique_ptr
+    url: https://en.cppreference.com/w/cpp/memory/unique_ptr
+    kind: docs
+  - title: std::shared_ptr
+    url: https://en.cppreference.com/w/cpp/memory/shared_ptr
+    kind: docs
+  - title: std::weak_ptr
+    url: https://en.cppreference.com/w/cpp/memory/weak_ptr
+    kind: docs
+  - title: Object lifetime
+    url: https://en.cppreference.com/w/cpp/language/lifetime
+    kind: docs
+  - title: C++ Core Guidelines
+    url: https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines
+    kind: docs
+---
+
+## No garbage collector, only lifetimes
+
+In JavaScript the engine frees an object once nothing can reach it, and the programmer does not decide when. C++ has no collector. Every object has a lifetime that starts after its initialization and ends when its destructor is called, and the code decides who owns the object and therefore when that call happens.
+
+The question for every object is "who frees this, and when". The rest of this note answers it, building on the references, pointers and `const` from [[cpp-for-js-developers]]. It matters most in *JSI* code, where a C++ object often outlives the call that created it, because JavaScript keeps a host function and calls it later (see [[new-architecture]]).
+
+## Stack and heap
+
+<Compare>
+  <Side title="Stack" kicker="Scope" icon="Clock">
+  A local variable lives in its scope and is destroyed in reverse order of declaration at the closing brace. The same happens when an exception unwinds the scope. It is fast and automatic. A reference to a local dangles once the scope has ended.
+  </Side>
+  <Side title="Heap" kicker="Owner" icon="Folder">
+  An object created with `new`, `make_unique` or `make_shared` lives until its owner releases it. It can outlive the function that created it, so something must own it, otherwise it leaks.
+  </Side>
+</Compare>
+
+## RAII: a destructor releases the resource
+
+*RAII* (resource acquisition is initialization) binds a resource to an object. The constructor acquires the resource and the destructor releases it. A destructor must not throw. Leaving the scope runs the destructor on a normal end, on an early `return`, and when a thrown `jsi::JSError` unwinds the scope to a handler.
+
+In JavaScript the same guarantee is a `try`/`finally` that the programmer must remember to write at every acquire. In C++ the cleanup is part of the type, so the call site has nothing to remember. Smart pointers are *RAII* for heap memory, and `std::lock_guard` is *RAII* for a mutex. The Core Guidelines state the goal as P.8: don't leak resources.
+
+## A scope that cleans up after itself
+
+```cpp
+#include <cstdio>
+#include <vector>
+
+struct Trace {
+  const char *name;
+  explicit Trace(const char *n) : name(n) { std::printf("enter %s\n", name); }
+  ~Trace() { std::printf("leave %s\n", name); }
+};
+
+int firstEven(const std::vector<int> &values) {
+  Trace trace("firstEven");
+  for (int value : values) {
+    if (value % 2 == 0) {
+      return value;  // early return: ~Trace still runs
+    }
+  }
+  return -1;  // normal return: ~Trace runs here too
+}
+```
+
+`Trace` is a stand-in for a real guard such as `std::lock_guard`. The constructor acquires (here it prints), the destructor releases, and neither `return` calls anything to clean up. Both paths print `leave firstEven` because leaving the scope destroys `trace`.
+
+## One owner or many owners
+
+<Compare>
+  <Side title="unique_ptr" kicker="One owner" icon="Link">
+  Exactly one owner. It is move-only, so it cannot be copied, and the object is destroyed when that owner is. A moved-from `unique_ptr` is empty. Passing it by value with `std::move` transfers ownership (Core Guidelines F.26). It is the default choice.
+  </Side>
+  <Side title="shared_ptr" kicker="Many owners" icon="Copy">
+  Many owners that share an atomic reference count kept in a control block. The object is destroyed when the last owner goes away. The cost is the count, and a lifetime that is harder to read from one place. Core Guidelines F.27 says to use it to share ownership. With a single owner, `unique_ptr` is the default.
+  </Side>
+</Compare>
+
+`make_shared` allocates the object and its control block in one allocation. Building a second `shared_ptr` from the same raw pointer creates a second, separate count, and both try to free the object, which is *UB*. Copy an existing `shared_ptr` instead.
+
+## The counter that two lambdas share
+
+```cpp
+#include <jsi/jsi.h>
+#include <memory>
+#include <utility>
+
+using namespace facebook;
+
+namespace hub {
+
+void task5(jsi::Runtime &runtime) {
+  auto counter = std::make_shared<int>(0);
+
+  auto increment = [counter](jsi::Runtime &runtime, const jsi::Value &thisValue,
+                             const jsi::Value *args, size_t count) -> jsi::Value {
+    ++*counter;
+    runtime.global().setProperty(runtime, "counter", jsi::Value(*counter));
+    return jsi::Value(*counter);
+  };
+
+  auto decrement = [counter](jsi::Runtime &runtime, const jsi::Value &thisValue,
+                             const jsi::Value *args, size_t count) -> jsi::Value {
+    --*counter;
+    runtime.global().setProperty(runtime, "counter", jsi::Value(*counter));
+    return jsi::Value(*counter);
+  };
+
+  runtime.global().setProperty(
+      runtime, "increment",
+      jsi::Function::createFromHostFunction(
+          runtime, jsi::PropNameID::forAscii(runtime, "increment"), 0, std::move(increment)));
+  runtime.global().setProperty(
+      runtime, "decrement",
+      jsi::Function::createFromHostFunction(
+          runtime, jsi::PropNameID::forAscii(runtime, "decrement"), 0, std::move(decrement)));
+}
+
+}  // namespace hub
+```
+
+This is the shape of `task5` from the module in the pull request, reduced to the ownership. The namespace `hub` and the function name are stand-ins. JavaScript sees two global functions, `increment()` and `decrement()`, and a global number `counter` that each call updates.
+
+Each lambda captures `counter` by value, which copies the `shared_ptr`, so both lambdas point at the same `int` and it lives as long as either host function does. A plain local `int counter` would be destroyed when `task5` returns, while JavaScript keeps calling the functions long after that. The lambdas are moved into the host functions, so no extra copies are counted.
+
+## How the count moves
+
+```mermaid
+flowchart TD
+  A["make_shared returns<br/>count 1"] --> B["increment lambda captures a copy<br/>count 2"]
+  B --> C["decrement lambda captures a copy<br/>count 3"]
+  C --> D["task5 returns, its local counter goes out of scope<br/>count 2"]
+  D --> E["JavaScript releases both host functions<br/>count 0, the int is destroyed"]
+```
+
+Read it top to bottom as time: the count is 1 at `make_shared`, 3 once both lambdas hold a copy, 2 after the local in `task5` goes out of scope, and 0 only after JavaScript releases both host functions.
+
+## weak_ptr and cycles
+
+Two `shared_ptr` objects that own each other keep each other's count above zero once nothing else references them, so neither is freed. That leak has no JavaScript equivalent, because a tracing collector frees unreachable cycles.
+
+`weak_ptr` observes an object without owning it. It does not add to the owner count. Making one link in a cycle a `weak_ptr` breaks the cycle, so the object can reach zero owners and be freed. `lock()` returns a `shared_ptr` that is empty if the object is already gone, and `expired()` tests for the same condition. Use it for a back reference from a child to its parent, and for caches that must not keep their entries alive.
+
+## A reference does not own anything
+
+<Callout tone="warning" title="A lambda can outlive what it captured">
+A raw pointer, or a reference to an existing object, never extends its lifetime. A lambda that JavaScript calls later and that captured a local by reference reads freed memory. A lambda that captured `this`, as in a host object's function, holds a raw pointer, so the host object must outlive the function it returned. Reading freed memory is *UB*, so the program can crash or appear to work. A referred-to object can die before the reference does, and Core Guidelines F.43 says never to return a pointer or reference to a local object.
+</Callout>
+
+## Check yourself
+
+<Reveal title="Why does task5 use make_shared<int> and not a local int?">
+A local `int` is destroyed when `task5` returns, while the host functions JavaScript holds are called later. Capturing it by reference would dangle, and capturing it by value would give each lambda its own copy, so `increment` and `decrement` would no longer share one counter. A `shared_ptr` copy in each lambda keeps one `int` alive and shared until both functions are released.
+</Reveal>

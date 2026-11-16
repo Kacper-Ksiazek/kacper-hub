@@ -1,0 +1,88 @@
+---
+title: Keys and signatures
+type: note
+description: How a private key, a public key, and a signature prove ownership on a blockchain without any account or password on a server.
+tags: [blockchain, cryptography, public-key, signatures, wallet]
+created: 2026-11-14
+updated: 2026-11-14
+order: 3
+related: [what-is-blockchain, hashes-and-blocks, transactions-and-nodes, blockchain-vs-cryptocurrency]
+references:
+  - title: Bitcoin, A Peer-to-Peer Electronic Cash System
+    url: https://bitcoin.org/bitcoin.pdf
+    kind: paper
+  - title: Ethereum accounts
+    url: https://ethereum.org/en/developers/docs/accounts/
+    kind: docs
+  - title: BIP-39, mnemonic code for generating deterministic keys
+    url: https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki
+    kind: docs
+  - title: BIP-32, hierarchical deterministic wallets
+    url: https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki
+    kind: docs
+  - title: ethers documentation
+    url: https://docs.ethers.org/v6/
+    kind: docs
+---
+
+A blockchain has no login. Ownership is proven by a signature that any node can check. This note covers the key pair behind that signature. The ledger side is in [[what-is-blockchain]] and the way signed transactions travel is in [[transactions-and-nodes]].
+
+## Key pair and address
+
+Asymmetric cryptography uses two linked keys.
+
+- The private key is a random 256-bit number. Whoever knows it controls the funds.
+- The public key is computed from the private key with elliptic curve math. Bitcoin and Ethereum use the curve secp256k1. The computation is one-way: from the public key nobody can recover the private key.
+- The address is a hash of the public key, shortened and encoded. It is what you give to someone who wants to pay you.
+
+## What a wallet stores
+
+A wallet stores private keys, not coins. The coins are entries on the ledger that are assigned to your address. Owning coins means being able to produce a valid signature for that address.
+
+## Signing a transaction
+
+<Steps>
+  <Step title="Build the transaction">
+  You describe it: send this amount from your address to another address.
+  </Step>
+  <Step title="Sign it">
+  The wallet computes a signature from the transaction data and the private key. The private key never leaves the wallet.
+  </Step>
+  <Step title="Broadcast it">
+  The transaction and the signature go to the network. See [[transactions-and-nodes]].
+  </Step>
+  <Step title="Every node verifies">
+  A node checks the signature against the public key. A valid signature proves that the holder of the private key approved exactly this transaction. A changed amount or recipient makes the signature invalid.
+  </Step>
+</Steps>
+
+### The flow in code
+
+```ts
+import { Wallet, verifyMessage } from 'ethers';
+
+// Shape of the flow. The key is generated at run time, never hard-coded.
+const wallet = Wallet.createRandom();
+
+const message = 'pay 1 unit to alice';
+const signature = await wallet.signMessage(message);
+
+const signer = verifyMessage(message, signature);
+console.log(signer === wallet.address); // true
+```
+
+This is the shape of the flow with the `ethers` library, not a production wallet. The verifier needs only the message and the signature, and recovers the address of the signer from them. It never sees the private key.
+
+## What follows from this design
+
+- Lose the private key and the funds are gone. There is no operator to ask.
+- Leak the private key and someone else owns the funds. Nothing can be reversed.
+- There is no password reset, because there is no account on a server.
+
+## Seed phrase
+
+Writing down a 256-bit number is error-prone. *BIP*-39 turns the starting entropy into a list of usually 12 or 24 words from a fixed word list. *BIP*-32 defines how one seed deterministically generates a whole tree of private keys. So the words are a human readable backup of every key in the wallet, and anyone who has them has all of those keys.
+
+<Callout tone="warning" title="Never paste a seed phrase anywhere">
+No support team, website, airdrop form, or app needs your seed phrase. Anyone who asks for it wants your funds. Keep it offline, and never type it into a chat, a cloud note, or an *AI* tool.
+</Callout>

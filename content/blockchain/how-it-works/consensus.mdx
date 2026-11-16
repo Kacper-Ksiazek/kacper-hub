@@ -1,0 +1,55 @@
+---
+title: Consensus
+type: note
+description: How nodes with no leader agree on a single history of blocks, and how Proof of Work and Proof of Stake pick the winning chain.
+tags: [blockchain, consensus, proof-of-work, proof-of-stake, fork]
+created: 2026-11-14
+updated: 2026-11-14
+order: 2
+related: [mining, proof-of-stake, finality-and-attacks, transactions-and-nodes]
+references:
+  - title: Bitcoin whitepaper
+    url: https://bitcoin.org/bitcoin.pdf
+    kind: paper
+  - title: Ethereum consensus mechanisms
+    url: https://ethereum.org/en/developers/docs/consensus-mechanisms/
+    kind: docs
+---
+
+Thousands of nodes keep a copy of the chain. There is no leader, some nodes are offline, and some may lie. Consensus is the rule set that makes honest nodes end up with the same history anyway.
+
+## The problem: two valid blocks at once
+
+Two producers can create a valid block on top of the same parent at nearly the same moment. Different nodes see different ones first. This is a fork. Both blocks follow the rules, so validity alone cannot choose. The consensus rule decides which branch the network keeps.
+
+## Nakamoto consensus
+
+Bitcoin's rule is short. A node always treats the chain with the most accumulated work as the valid one, and honest producers extend the tip of that chain. In practice that is the longest chain.
+
+Why it works: a block commits to its parent through a hash (see [[hashes-and-blocks]]). To replace an old block, an attacker must redo the work for that block and every block after it, and then outpace the honest network. The deeper a block is buried, the more work a rewrite costs.
+
+```mermaid
+flowchart LR
+  A[Block 100] --> B[Block 101]
+  B --> C1[Block 102a]
+  B --> C2[Block 102b]
+  C1 --> D[Block 103]
+  C2 -.-> O[Orphan<br/>stale block]
+```
+
+Read it left to right. Blocks 102a and 102b were produced at the same height. The next producer built block 103 on 102a, so that branch is now longer. Nodes switch to it, and 102b becomes an orphan (stale) block whose transactions return to the mempool unless 103 already contains them.
+
+## Proof of Work versus Proof of Stake
+
+<Compare>
+  <Side title="Proof of Work" kicker="Computation" icon="Hash">
+  The scarce resource is computation. Producers compete to find a valid hash, and the cost of electricity and hardware makes rewriting history expensive. Bitcoin works this way. Details are in [[mining]].
+  </Side>
+  <Side title="Proof of Stake" kicker="Locked coins" icon="Shield">
+  The scarce resource is coins locked as a deposit. Validators are chosen to propose and vote on blocks, and a validator that breaks the rules loses part of the deposit (slashing). Ethereum has worked this way since The Merge in September 2022. Details are in [[proof-of-stake]].
+  </Side>
+</Compare>
+
+## Voting finality
+
+Some chains add *BFT*-style finality on top. Validators vote on blocks, and once a large enough share has voted for a block, it is final and cannot be reverted without destroying a large part of the stake. Ethereum does this with checkpoints, covered in [[finality-and-attacks]].

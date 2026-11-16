@@ -1,0 +1,66 @@
+---
+title: Smart contracts
+type: note
+description: Programs stored on a blockchain and executed by every node, with gas, immutability, oracles, and tokens as the key consequences.
+tags: [blockchain, smart-contracts, ethereum, evm, gas, tokens]
+created: 2026-11-14
+updated: 2026-11-14
+order: 4
+related: [transactions-and-nodes, consensus, finality-and-attacks, where-its-used]
+references:
+  - title: Introduction to smart contracts
+    url: https://ethereum.org/en/developers/docs/smart-contracts/
+    kind: docs
+  - title: Ethereum Virtual Machine
+    url: https://ethereum.org/en/developers/docs/evm/
+    kind: docs
+  - title: Gas and fees
+    url: https://ethereum.org/en/developers/docs/gas/
+    kind: docs
+  - title: Oracles
+    url: https://ethereum.org/en/developers/docs/oracles/
+    kind: docs
+---
+
+A smart contract is a program stored on the chain at an address. It is not smart and not a legal contract. It is code whose execution every node repeats and agrees on.
+
+## How a contract runs
+
+A transaction to the contract's address triggers a function. Every full node runs the same code in the Ethereum Virtual Machine (*EVM*), on the same inputs, and must get the same result. The resulting state changes (storage, balances) are part of the block, so they are part of [[consensus]]. This is why the code must be deterministic: no randomness from the clock, no network calls.
+
+## Gas
+
+Every *EVM* operation costs gas. The caller sets a gas limit and a maximum price per unit, and pays gas used times the actual price (base fee plus tip). This does two jobs: it stops infinite loops, because the call ends when the gas runs out, and it pays the validator. Since *EIP*-1559 the fee has two parts: the base fee is burned, and the tip goes to the validator that includes the transaction. If a call runs out of gas, its state changes are reverted, but the fee spent is not returned. The transaction fields are in [[transactions-and-nodes]].
+
+## Immutability
+
+Deployed code cannot be edited. A bug stays. The best known case is The *DAO* in 2016, a contract with a re-entrancy flaw that let an attacker drain about a third of its funds, which led to the hard fork described in [[finality-and-attacks]]. Teams can put a proxy contract in front that forwards calls to an implementation they can swap, but that brings back a party who can change the rules.
+
+## A minimal contract
+
+```solidity
+// Illustrative sketch of a token-like balance table, not production code.
+contract TinyToken {
+    mapping(address => uint256) public balanceOf;
+
+    constructor() {
+        balanceOf[msg.sender] = 1_000;
+    }
+
+    function transfer(address to, uint256 amount) external {
+        require(balanceOf[msg.sender] >= amount, "insufficient balance");
+        balanceOf[msg.sender] -= amount;
+        balanceOf[to] += amount;
+    }
+}
+```
+
+This sketch shows the core of a token: a mapping from address to balance and a `transfer` that checks the sender's balance first. `require` reverts the whole call if the check fails.
+
+## Tokens as contracts
+
+A token is a contract, not a coin on the base layer. *ERC*-20 is the standard interface for fungible tokens (a balance per address, `transfer`, `approve`). *ERC*-721 is the standard for non-fungible tokens (*NFT*s), where each unique id maps to one owner.
+
+## Oracles
+
+A contract cannot call an *API*. Each node would get a different answer at a different time, and consensus would break. Oracles such as Chainlink publish outside data (a price, a result) onto the chain as a transaction, and contracts read it from there. This brings trust back: the contract is only as honest as the oracle feeding it.

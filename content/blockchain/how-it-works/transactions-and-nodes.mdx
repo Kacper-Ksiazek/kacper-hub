@@ -1,0 +1,86 @@
+---
+title: Transactions and nodes
+type: note
+description: How a transaction travels from a wallet through nodes and the mempool into a block, and how UTXO and account models store state.
+tags: [blockchain, transactions, nodes, mempool, utxo]
+created: 2026-11-14
+updated: 2026-11-14
+order: 1
+related: [consensus, keys-and-signatures, hashes-and-blocks, smart-contracts]
+references:
+  - title: Bitcoin whitepaper
+    url: https://bitcoin.org/bitcoin.pdf
+    kind: paper
+  - title: Ethereum transactions
+    url: https://ethereum.org/en/developers/docs/transactions/
+    kind: docs
+  - title: Ethereum nodes and clients
+    url: https://ethereum.org/en/developers/docs/nodes-and-clients/
+    kind: docs
+---
+
+A blockchain has no server that accepts requests. A transaction is a signed message that travels between peers until some node includes it in a block. This note follows one transaction through that path and then shows two ways a chain can store who owns what.
+
+## Lifecycle of a transaction
+
+<Steps>
+  <Step title="Wallet builds and signs">
+  The wallet fills in the recipient, the amount, and the fee, then signs the result with the private key (see [[keys-and-signatures]]). The signature proves the owner approved exactly this content.
+  </Step>
+  <Step title="A node receives it">
+  The wallet sends the transaction to one node it is connected to, usually over an *RPC* endpoint. The node checks the signature, the format, and that the sender has the funds. An invalid transaction is dropped here.
+  </Step>
+  <Step title="Gossip to peers">
+  The node forwards the transaction to its peers, which validate and forward it again. Within seconds most of the network has seen it.
+  </Step>
+  <Step title="Wait in the mempool">
+  Each node keeps valid but unconfirmed transactions in its own memory pool (the mempool). There is no single shared mempool, only many similar ones.
+  </Step>
+  <Step title="A miner or validator picks it">
+  The block producer fills a candidate block with transactions, highest tip first (on Ethereum, the priority fee above the burned base fee), until the block is full. A low fee can leave a transaction waiting for a long time.
+  </Step>
+  <Step title="The block spreads and is validated">
+  The new block is gossiped like a transaction. Every full node re-checks every transaction in it and the link to the previous block (see [[hashes-and-blocks]]). Accepted blocks make the transaction confirmed. How the network agrees on which block counts is in [[consensus]].
+  </Step>
+</Steps>
+
+## Node types
+
+| Node | What it stores | What it does |
+| --- | --- | --- |
+| Full node | The whole chain and the current state | Validates every block and transaction by itself, trusts nobody |
+| Light client | Block headers only | Asks full nodes for proofs that a transaction is in a block, so it trusts them more |
+| Miner or validator | Usually a full node plus block production | Builds and proposes new blocks and earns the fees (on Ethereum, the tips) |
+
+A full node is what makes the rules real. If a miner produced a block that breaks the rules, full nodes reject it no matter how much work or stake stands behind it.
+
+## Two ways to store state
+
+<Compare>
+  <Side title="UTXO model" kicker="Bitcoin" icon="Hash">
+  There are no balances. The ledger holds unspent transaction outputs (*UTXO*), each locked to an owner. A transaction consumes whole outputs as inputs and creates new outputs. If the inputs are worth more than the payment, a change output sends the remainder back to the sender. Your balance is the sum of the outputs you can spend. An output is spent once, so double spending means reusing one output.
+  </Side>
+  <Side title="Account model" kicker="Ethereum" icon="Shield">
+  The chain keeps a table of accounts. Each account has a balance and a nonce, a counter of transactions it has sent. A transaction subtracts from one balance and adds to another. The nonce must match the next expected value, which orders the sender's transactions and stops a signed transaction from being replayed.
+  </Side>
+</Compare>
+
+The *UTXO* model makes transactions easy to validate in parallel. The account model is simpler to reason about and fits [[smart-contracts]], which are accounts with code.
+
+## Shape of an Ethereum-style transaction
+
+```ts
+// Illustrative shape of a signed transaction, not a captured payload.
+type SignedTransaction = {
+  to: string; // recipient address or contract address
+  value: bigint; // amount in the smallest unit (wei)
+  nonce: number; // how many transactions the sender has already sent
+  gasLimit: bigint; // maximum computation the sender will pay for
+  maxFeePerGas: bigint; // highest total price per unit of gas (base fee plus tip) the sender accepts
+  maxPriorityFeePerGas: bigint; // tip per unit of gas that goes to the block producer
+  chainId: number; // which chain this is valid on (1 for Ethereum mainnet)
+  signature: { r: string; s: string; v: number }; // produced by the sender's private key
+};
+```
+
+This type describes the fields a node checks. `nonce` orders the sender's transactions, `chainId` stops a transaction from being replayed on another chain, and the fee fields set how attractive the transaction is to a block producer.

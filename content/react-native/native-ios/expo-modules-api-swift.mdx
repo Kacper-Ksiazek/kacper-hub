@@ -1,0 +1,200 @@
+---
+title: Expo Modules API in Swift
+type: note
+description: "How a Swift class that extends Module becomes a JavaScript module: the definition block, functions, events, lifecycle hooks, and the files that wire a local module into the app."
+tags: [expo-modules, swift, ios, react-native]
+created: 2026-11-15
+updated: 2026-11-15
+related: [swift-for-ts-developers, expo, new-architecture]
+references:
+  - title: "Expo Modules API: Module API reference"
+    url: https://docs.expo.dev/modules/module-api/
+    kind: docs
+  - title: "Expo Modules: Get started"
+    url: https://docs.expo.dev/modules/get-started/
+    kind: docs
+  - title: "Expo Modules: Module config"
+    url: https://docs.expo.dev/modules/module-config.md
+    kind: docs
+  - title: "Expo Modules: Autolinking"
+    url: https://docs.expo.dev/modules/autolinking.md
+    kind: docs
+  - title: "Expo Modules: Native module tutorial"
+    url: https://docs.expo.dev/modules/native-module-tutorial/
+    kind: docs
+---
+
+## A Swift class with a JavaScript name
+
+A native module in the Expo Modules *API* is a Swift class that extends `Module` and returns a `ModuleDefinition` from its `definition()` method. The definition gives the module a name and lists what JavaScript can call, listen to and read. This note builds on the Swift constructs in [[swift-for-ts-developers]] and goes deeper than the short Expo Modules *API* section in [[expo]], which also compares it with the Turbo Modules covered in [[new-architecture]].
+
+The examples come from pull request 12 of swm-pokemony, the `apps/03-native-modules` app: a device orientation module, a system theme module, a SwiftUI numeric view and a web view. The module is the bridge between the Swift of the previous note and the TypeScript the app calls. The question to keep in mind while reading the definition is which part is code that runs at which moment, and on which side of the bridge: when the module is created, when JavaScript calls it, and when JavaScript starts or stops listening.
+
+## The definition block
+
+```swift
+import ExpoModulesCore
+import UIKit
+
+private let orientationChangeEventName = "onOrientationChange"
+
+// Reduced excerpt of KksiazekDeviceOrientationModule from the pull request.
+// The omitted members are startObservingDeviceOrientation,
+// stopObservingDeviceOrientationIfNeeded, the @objc handleDeviceOrientationDidChange
+// that the first one names in #selector, and the private static stringify helper.
+public class KksiazekDeviceOrientationModule: Module {
+  private var isObservingDeviceOrientation = false
+
+  public func definition() -> ModuleDefinition {
+    Name("KksiazekDeviceOrientation")
+
+    Events(orientationChangeEventName)
+
+    OnCreate {
+      UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+    }
+
+    OnDestroy {
+      self.stopObservingDeviceOrientationIfNeeded()
+      UIDevice.current.endGeneratingDeviceOrientationNotifications()
+    }
+
+    OnStartObserving(orientationChangeEventName) {
+      self.startObservingDeviceOrientation()
+    }
+
+    OnStopObserving(orientationChangeEventName) {
+      self.stopObservingDeviceOrientationIfNeeded()
+    }
+
+    AsyncFunction("getOrientationAsync") { () -> String in
+      Self.stringify(deviceOrientation: UIDevice.current.orientation)
+    }
+  }
+}
+```
+
+The components inside `definition()` are function calls, and most of them take a closure, written as a trailing closure as described in [[swift-for-ts-developers]]. Each closure holds the code for the moment its component describes: module creation, a JavaScript call, or the first or last listener. The constant `orientationChangeEventName` is declared once and shared: `Events` declares the event name, and `OnStartObserving` and `OnStopObserving` take the same name, so the hooks belong to that event. The excerpt does not compile on its own, because the omitted members it calls are missing. The handler that `#selector` names builds the event with `sendEvent(orientationChangeEventName, ["orientation": orientation])`.
+
+## Definition components
+
+| Component | What it does and when it runs | In the pull request |
+| --- | --- | --- |
+| `Name` | Takes a string and names the module. The docs recommend setting it explicitly. | `Name("KksiazekDeviceOrientation")`, `Name("KksiazekSystemTheme")`, `Name("KksiazekNumericText")` and `Name("KksiazekWebView")` |
+| `Function` | Synchronous: the JavaScript call blocks until the native closure returns. Takes up to 8 arguments. | `Function("getColorScheme")` in the system theme module |
+| `AsyncFunction` | Returns a Promise on the JavaScript side. By default the native code runs on a different thread than the JavaScript runtime. A returned value resolves the Promise and a thrown exception rejects it. Takes up to 8 arguments. | `AsyncFunction("getOrientationAsync")` in the orientation module |
+| `Events` and `sendEvent` | `Events` declares the event names. Native code sends one with `sendEvent(name, payload)`, and in Swift the payload is a dictionary. | `Events(orientationChangeEventName)` and `sendEvent` in the orientation module, `onColorSchemeChange` in the system theme module |
+| `OnCreate` and `OnDestroy` | `OnCreate` runs right after the module is initialized, as a replacement for the class initializer. `OnDestroy` runs when the module is about to be deallocated, as a replacement for a destructor. | Both in the orientation module and `OnDestroy` in the system theme module |
+| `OnStartObserving` and `OnStopObserving` | Take an event name. `OnStartObserving` runs when the first listener for that event is added, and `OnStopObserving` when all listeners for it are removed. | Both in the orientation module and in the system theme module |
+| `Property` | A read-only shorthand is `Property("foo") { "bar" }`. The full form has `.get` and `.set`. JavaScript reads and writes it like a plain property. | not used |
+| `View` with `Prop` | `View(UITextView.self) { ... }` is the docs example of how to declare a native view. `Prop` sets one view property, and takes a closure with the view and the new value. `Events` is allowed inside the block. | `View(KksiazekWebView.self)` with `Prop("url")` and `Events("onLoad")` in the web view module |
+
+The web view module shows a `View` block with a `Prop`. Its `View` block holds `Events("onLoad")` and `Prop("url")`, and the `Prop` closure receives the `KksiazekWebView` instance and an optional `URL`. The `KksiazekWebView` class itself creates `let onLoad = EventDispatcher()` and calls `onLoad(["url": url.absoluteString])` when the page finishes loading. The numeric text module declares its view with `ExpoUIView(KksiazekNumericTextSwiftUIView.self)`, a call that the Expo pages used for this note do not cover.
+
+## Function or AsyncFunction
+
+<Compare>
+  <Side title="Function" kicker="Synchronous" icon="Clock">
+  The JavaScript call blocks until the native closure returns, so the value comes back directly. The system theme module declares `Function("getColorScheme") { () -> String in ... }`, and its closure calls `DispatchQueue.main.sync { Self.currentColorScheme() }`, which runs the lookup on the main queue and waits for the result. The sources do not say why the pull request chose that hop.
+  </Side>
+  <Side title="AsyncFunction" kicker="Promise" icon="Workflow">
+  The JavaScript call returns a Promise. By default the native code runs on a different thread than the JavaScript runtime, and `.runOnQueue(.main)` on the declaration picks the main queue instead. A returned value resolves the Promise, and a thrown exception rejects it. The orientation module declares `AsyncFunction("getOrientationAsync")`, and the TypeScript side types the call as `Promise<KksiazekOrientation>`.
+  </Side>
+</Compare>
+
+## The TypeScript side
+
+```ts
+// Three files from the pull request shown one after another. Each file starts with its own imports.
+// Reduced: index.ts also has a console.log line at the top of both functions and an
+// export type { ... } re-export of the two types, both left out here.
+
+// KksiazekDeviceOrientation.types.ts
+export type KksiazekOrientation =
+  "PORTRAIT_UP" | "PORTRAIT_DOWN" | "LANDSCAPE_LEFT" | "LANDSCAPE_RIGHT" | "UNKNOWN";
+
+export type KksiazekOrientationChangeEvent = {
+  orientation: KksiazekOrientation;
+};
+
+// KksiazekDeviceOrientationModule.ts
+import { NativeModule, requireNativeModule } from "expo";
+
+import type {
+  KksiazekOrientation,
+  KksiazekOrientationChangeEvent,
+} from "./KksiazekDeviceOrientation.types";
+
+export type KksiazekDeviceOrientationModuleEvents = {
+  onOrientationChange: (event: KksiazekOrientationChangeEvent) => void;
+};
+
+declare class KksiazekDeviceOrientationModule extends NativeModule<KksiazekDeviceOrientationModuleEvents> {
+  getOrientationAsync(): Promise<KksiazekOrientation>;
+}
+
+export default requireNativeModule<KksiazekDeviceOrientationModule>("KksiazekDeviceOrientation");
+
+// index.ts
+import type { KksiazekOrientationChangeEvent } from "./KksiazekDeviceOrientation.types";
+import KksiazekDeviceOrientation from "./KksiazekDeviceOrientationModule";
+
+export function getOrientationAsync() {
+  return KksiazekDeviceOrientation.getOrientationAsync();
+}
+
+export function addOrientationChangeListener(
+  listener: (event: KksiazekOrientationChangeEvent) => void,
+) {
+  return KksiazekDeviceOrientation.addListener("onOrientationChange", listener);
+}
+```
+
+The string passed to `requireNativeModule` is the `Name` from the Swift definition, `"KksiazekDeviceOrientation"`. The Swift class name `KksiazekDeviceOrientationModule` is a different string and goes in the config file shown below. The `declare class` is a type the pull request writes by hand: it describes what the native module offers and emits. The event key `onOrientationChange` in the events type matches the name that `Events` declares in Swift, and the payload `{ orientation }` matches the dictionary that `sendEvent` sends. `addListener` returns an `EventSubscription`, and calling `remove()` on it cleans up. The module's `index.ts` exposes two plain functions that wrap the native module object.
+
+## Files that wire a local module
+
+```json
+{
+  "platforms": ["apple"],
+  "apple": {
+    "modules": ["KksiazekDeviceOrientationModule"]
+  }
+}
+```
+
+This is the `expo-module.config.json` of the device orientation module. `platforms` lists the platforms the module supports, here `apple`, and `apple.modules` lists the Swift class names that autolinking registers. The registered name is the class name `KksiazekDeviceOrientationModule`, and the name JavaScript uses is the `Name` string.
+
+The pull request keeps each module in its own folder under `modules/` in the app, for example `modules/kksiazek-device-orientation/`, next to a `package.json`, an `ios` folder with the Swift file and a podspec, and a `src` folder with the TypeScript. The Get started page creates such a local module with `npx create-expo-module@latest --local`, which makes a `modules/` folder with `android`, `ios`, `src`, `expo-module.config.json` and `index.ts`. Autolinking runs during the CocoaPods build on iOS and looks in this search order: `react-native.config.js` roots, `searchPaths`, local modules in `nativeModulesDir` (default `./modules/`), then `node_modules`. A package is autolinked only if it has `expo-module.config.json` at its root with a matching `platforms` entry. Native edits also need an app rebuild, as the Get started page says, so a change to a Swift hook does not show up until the app is built again.
+
+## Pull and push across the module
+
+```mermaid
+sequenceDiagram
+  participant JS as JavaScript
+  participant M as Module
+  participant UI as UIKit
+  JS->>M: getOrientationAsync()
+  M->>UI: read UIDevice.current.orientation
+  UI-->>M: orientation value
+  M-->>JS: promise resolves with a string
+  JS->>M: addListener("onOrientationChange", listener)
+  M->>UI: OnStartObserving adds NotificationCenter observer
+  UI->>M: orientationDidChange notification
+  M->>JS: sendEvent("onOrientationChange", payload)
+  JS->>JS: listener receives the event
+```
+
+Read it top to bottom: the first four arrows are the pull, where JavaScript asks once and the promise resolves. The rest is the push, where adding a listener makes the module register an observer, and each later notification from UIKit travels back through `sendEvent` to the listener.
+
+## Observe only while JavaScript listens
+
+<Callout tone="warning" title="A forgotten subscription keeps the native observer alive">
+`OnStartObserving` runs when the first listener for an event is added, and `OnStopObserving` when all listeners for it are removed. The pull request adds its `NotificationCenter` observer in `OnStartObserving` and removes it in `OnStopObserving`, with an `isObservingDeviceOrientation` flag that guards both, and it removes the observer again in `OnDestroy`. A subscription that JavaScript forgets to remove therefore leaves the native observer registered. The `useEffect` cleanup in the app's `useNativeDeviceOrientation` hook calls `subscription.remove()`.
+</Callout>
+
+## Check yourself
+
+<Reveal title="Why does the module add the notification observer in OnStartObserving instead of OnCreate?">
+`OnCreate` runs right after the module is initialized, while `OnStartObserving` runs when the first JavaScript listener subscribes. Adding the observer in `OnStartObserving` means the native side does the notification work while some JavaScript code listens, and `OnStopObserving` removes the observer when the last listener leaves. The pull request still has a call in `OnCreate`: `UIDevice.current.beginGeneratingDeviceOrientationNotifications()`, with the matching `endGeneratingDeviceOrientationNotifications()` in `OnDestroy`. The sources show those two calls but do not describe what UIKit does with them, so the method names are the hint that they start and stop the device's orientation notifications.
+</Reveal>

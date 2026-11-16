@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Entry page UX report</title>
+<style>
+  :root {
+    --bg: #fbf5f3; --raised: #ffffff; --sunken: #f0eae8; --ink: #0f0e0e; --muted: #5c5856;
+    --line: #d1c6cd; --accent: #9f1239; --good: #166534; --good-bg: #dcfce7; --part: #92400e; --part-bg: #fef3c7;
+    --bad: #991b1b; --bad-bg: #fee2e2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      --bg: #1b1214; --raised: #26191c; --sunken: #140d0f; --ink: #fbf5f3; --muted: #b8aeb1; --line: #3a2a31;
+      --accent: #fb7185; --good: #86efac; --good-bg: #14532d55; --part: #fcd34d; --part-bg: #78350f55; --bad: #fca5a5; --bad-bg: #7f1d1d55;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 48px 16px 96px; }
+  h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); line-height: 1.1; letter-spacing: -0.03em; margin: 0 0 8px; }
+  h2 { font-size: 1.5rem; letter-spacing: -0.02em; margin: 56px 0 8px; }
+  h3 { font-size: 1.1rem; margin: 32px 0 10px; }
+  p.lede { color: var(--muted); font-size: 1.1rem; max-width: 46rem; margin: 0; }
+  p { max-width: 46rem; }
+  .meta { color: var(--muted); font-size: .9rem; margin-top: 12px; }
+  code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 24px; }
+  .stat { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stat b { display: block; font-size: 1.45rem; letter-spacing: -0.02em; }
+  .stat span { color: var(--muted); font-size: .85rem; }
+  .stat s { color: var(--muted); font-weight: 400; font-size: 1rem; margin-right: 6px; }
+  table { width: 100%; border-collapse: collapse; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: .92rem; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--sunken); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  .table-wrap { overflow-x: auto; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 600; white-space: nowrap; }
+  .fixed { color: var(--good); background: var(--good-bg); }
+  .partial { color: var(--part); background: var(--part-bg); }
+  .regress { color: var(--bad); background: var(--bad-bg); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  .pair.mobile { grid-template-columns: repeat(2, minmax(0, 340px)); justify-content: start; }
+  figure { margin: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  figcaption { padding: 8px 12px; font-size: .8rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
+  figure.after figcaption { color: var(--accent); }
+  figure img { display: block; width: 100%; height: auto; }
+  figure a { display: block; }
+  .note { color: var(--muted); font-size: .92rem; margin: 10px 0 0; }
+  .solo { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .solo.mobile { grid-template-columns: repeat(auto-fit, minmax(220px, 300px)); }
+  ul.plain { padding-left: 20px; max-width: 52rem; }
+  ul.plain li { margin: 4px 0; }
+  @media (max-width: 760px) {
+    .pair, .pair.mobile { grid-template-columns: 1fr; }
+    main { padding-top: 32px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Entry page UI/UX: before and after</h1>
+  <p class="lede">Before-and-after comparison for the five-phase plan in <code>entry-page-audit.md</code>, shown on <code>/react-native/low-level-cpp/cpp-for-js-developers/</code>.</p>
+  <p class="meta">2026-11-14 · Shots at 1440×900 (desktop, 1×) and 393×852 (phone, 2×), light theme unless noted · Astro dev toolbar hidden · Click any shot for full size.</p>
+
+  <div class="stats">
+    <div class="stat"><b><s>89</s>68</b><span>characters per line, desktop (target 60–75)</span></div>
+    <div class="stat"><b><s>20</s>17px</b><span>body text, desktop (phone 20 → 16px)</span></div>
+    <div class="stat"><b><s>4</s>7.9px</b><span>diagram label on phone, plus a 15px full-size view</span></div>
+    <div class="stat"><b><s>0</s>9</b><span>sections in the contents list, with copyable heading links</span></div>
+    <div class="stat"><b><s>1.16×</s>1.32×</b><span>H2 relative to body (23.2 → 22.4px over 20 → 17px)</span></div>
+    <div class="stat"><b><s>33</s>42</b><span>characters per line, phone</span></div>
+  </div>
+
+  <h2>Findings status</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>#</th><th>Finding</th><th>Status</th><th>What changed</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Line length ~98 chars on desktop</td><td><span class="pill fixed">Fixed</span></td><td>Running text capped at <code>--measure: 40rem</code> (640px, ~68 chars at 17px); diagrams, code and cards keep the full column.</td></tr>
+      <tr><td>2</td><td>No table of contents</td><td><span class="pill fixed">Fixed</span></td><td>Sticky "On this page" rail with scroll-spy when the column is ≥56rem (container query); a collapsible list under the lede otherwise.</td></tr>
+      <tr><td>3</td><td>No heading permalinks</td><td><span class="pill fixed">Fixed</span></td><td><code>#</code> on hover/focus (faint on touch) copies the section URL and shows "Copied".</td></tr>
+      <tr><td>4</td><td>Weak heading hierarchy</td><td><span class="pill fixed">Fixed</span></td><td>H2 is 1.32× body (22.4px over 17px) with 2.9rem top margin; H3 1.15rem.</td></tr>
+      <tr><td>5</td><td>Narrow 3-column Compare cards</td><td><span class="pill partial">Partial</span></td><td>Card body 20 → 15.5px, so cards are shorter. They are still three narrow columns.</td></tr>
+      <tr><td>6</td><td>Diagram unreadable on phone</td><td><span class="pill fixed">Fixed</span></td><td>Wide diagrams keep ≥640px and scroll sideways; an expand button opens a full-size modal (Esc / backdrop / × to close).</td></tr>
+      <tr><td>7</td><td>Code blocks lack file/language label</td><td><span class="pill partial">Partial</span></td><td>Header bar with language and copy button. Splitting the .hpp/.cpp example into <code>Tabs</code> is a content edit for the content-author loop.</td></tr>
+      <tr><td>8</td><td>Code font too small vs prose</td><td><span class="pill fixed">Fixed</span></td><td>14px code against 17px prose (was 14.1px against 20px).</td></tr>
+      <tr><td>9</td><td>Tags not shown</td><td><span class="pill fixed">Fixed</span></td><td>Tags link to <code>/tags/&lt;tag&gt;/</code> in the meta row.</td></tr>
+      <tr><td>10</td><td>"Updated" pill fights the title</td><td><span class="pill fixed">Fixed</span></td><td>One meta row: type · reading time (tested <code>readingMinutes</code>) · updated · tags.</td></tr>
+      <tr><td>11</td><td>Type tile squeezes the phone title</td><td><span class="pill fixed">Fixed</span></td><td>Tile hidden at ≤760px; the type is in the meta row.</td></tr>
+      <tr><td>12</td><td>No previous / next</td><td><span class="pill fixed">Fixed</span></td><td>Folder-order pager (tested <code>folderNeighbours</code>). Shows "Next: C++ ownership and RAII".</td></tr>
+      <tr><td>13</td><td>End matter blends in, source kind unused</td><td><span class="pill partial">Partial</span></td><td><code>docs</code>-style kind badge on each source. The See also section was later removed; Sources is unchanged otherwise.</td></tr>
+      <tr><td>14</td><td>Reveal has no answer cue</td><td><span class="pill fixed">Fixed</span></td><td>"Show answer" / "Hide answer" label.</td></tr>
+      <tr><td>15</td><td>Menu chip covers headings on phone</td><td><span class="pill fixed">Fixed</span></td><td>When scrolled, it becomes a blurred title bar. The bar hides while you scroll down and comes back when you scroll up.</td></tr>
+      <tr><td>16</td><td>Breadcrumbs wrap on phone</td><td><span class="pill fixed">Fixed</span></td><td>Home icon › current folder only (the Home label stays for screen readers).</td></tr>
+      <tr><td>17</td><td>~30 chars per line on phone</td><td><span class="pill partial">Partial</span></td><td>Body 20 → 16px gives 42 chars, close to the 45–55 ideal.</td></tr>
+      <tr><td>18</td><td>Popover not announced</td><td><span class="pill fixed">Fixed</span></td><td><code>aria-describedby</code> set while a wiki-link preview is shown. There is no tap-to-preview on touch.</td></tr>
+      <tr><td>19</td><td>Reduced motion</td><td><span class="pill fixed">Fixed</span></td><td>Transitions on progress, to-top, topbar, anchors, TOC and pager are off with <code>prefers-reduced-motion</code>.</td></tr>
+      <tr><td>—</td><td>Type scale too large after narrowing</td><td><span class="pill fixed">Fixed</span></td><td>App-wide: body 20 → 17px, line height 1.8 → 1.7, H1 max ~50 → ~38px, lede 20 → 18px, phone prose 16px. Headings, cards, popovers, the home census and shelf titles are reduced in the same proportion. Sidebar and mobile-nav sizes are unchanged.</td></tr>
+      <tr><td>—</td><td>Accent colour too intense</td><td><span class="pill fixed">Fixed</span></td><td><code>--accent</code> changed from crimson <code>#9f1239</code> to dusty berry <code>#8c4a6b</code> (light) and from <code>#fb7185</code> to mauve <code>#d9a5c0</code> (dark). Saturation drops from ~0.8–0.95 to ~0.3–0.4. Contrast on the page background is 5.9:1 (light) and 8.8:1 (dark), both above AA.</td></tr>
+      <tr><td>—</td><td>New: inline diagram smaller on desktop</td><td><span class="pill regress">Trade-off</span></td><td>The diagram now sits in the 640px column, so its labels drop from 11.7 to 7.5px. The expand button shows it at 15px.</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>Desktop</h2>
+  <h3>First screen</h3>
+  <div class="pair">
+    <figure><figcaption>Before</figcaption><a href="screenshots/before/desktop-light-top.png"><img src="screenshots/before/desktop-light-top.png" alt="Before: desktop first screen" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>After</figcaption><a href="screenshots/after/desktop-light-top.png"><img src="screenshots/after/desktop-light-top.png" alt="After: desktop first screen" loading="lazy"></a></figure>
+  </div>
+  <p class="note">The text column is capped, the meta row now shows type, reading time and tags, and the contents rail fills the empty right side.</p>
+
+  <h3>Diagram</h3>
+  <div class="pair">
+    <figure><figcaption>Before</figcaption><a href="screenshots/before/desktop-light-diagram.png"><img src="screenshots/before/desktop-light-diagram.png" alt="Before: desktop diagram" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>After</figcaption><a href="screenshots/after/desktop-light-diagram.png"><img src="screenshots/after/desktop-light-diagram.png" alt="After: desktop diagram with expand button" loading="lazy"></a></figure>
+  </div>
+
+  <h3>Code block</h3>
+  <div class="pair">
+    <figure><figcaption>Before</figcaption><a href="screenshots/before/desktop-light-code.png"><img src="screenshots/before/desktop-light-code.png" alt="Before: desktop code block" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>After</figcaption><a href="screenshots/after/desktop-light-code.png"><img src="screenshots/after/desktop-light-code.png" alt="After: code block with language header" loading="lazy"></a></figure>
+  </div>
+
+  <h3>Compare cards</h3>
+  <div class="pair">
+    <figure><figcaption>Before</figcaption><a href="screenshots/before/desktop-light-compare.png"><img src="screenshots/before/desktop-light-compare.png" alt="Before: compare cards" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>After</figcaption><a href="screenshots/after/desktop-light-compare.png"><img src="screenshots/after/desktop-light-compare.png" alt="After: compare cards" loading="lazy"></a></figure>
+  </div>
+
+  <h3>End of page</h3>
+  <div class="pair">
+    <figure><figcaption>Before</figcaption><a href="screenshots/before/desktop-light-end.png"><img src="screenshots/before/desktop-light-end.png" alt="Before: end of page" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>After</figcaption><a href="screenshots/after/desktop-light-end.png"><img src="screenshots/after/desktop-light-end.png" alt="After: end of page with pager and answer label" loading="lazy"></a></figure>
+  </div>
+
+  <h3>New interactions</h3>
+  <div class="solo">
+    <figure class="after"><figcaption>Heading link + active section</figcaption><a href="screenshots/after/desktop-light-anchor.png"><img src="screenshots/after/desktop-light-anchor.png" alt="Heading anchor on hover and active rail item" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>Full-size diagram</figcaption><a href="screenshots/after/desktop-light-dialog.png"><img src="screenshots/after/desktop-light-dialog.png" alt="Diagram dialog on desktop" loading="lazy"></a></figure>
+  </div>
+
+  <h2>Phone (393px)</h2>
+  <h3>First screen</h3>
+  <div class="pair mobile">
+    <figure><figcaption>Before</figcaption><a href="screenshots/before/mobile-light-top.png"><img src="screenshots/before/mobile-light-top.png" alt="Before: phone first screen" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>After</figcaption><a href="screenshots/after/mobile-light-top.png"><img src="screenshots/after/mobile-light-top.png" alt="After: phone first screen" loading="lazy"></a></figure>
+  </div>
+
+  <h3>Diagram</h3>
+  <div class="pair mobile">
+    <figure><figcaption>Before</figcaption><a href="screenshots/before/mobile-light-diagram.png"><img src="screenshots/before/mobile-light-diagram.png" alt="Before: phone diagram, unreadable, menu chip over heading" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>After</figcaption><a href="screenshots/after/mobile-light-diagram.png"><img src="screenshots/after/mobile-light-diagram.png" alt="After: phone diagram scrolls sideways" loading="lazy"></a></figure>
+  </div>
+  <p class="note">Before, the menu chip covers the heading and the diagram labels are ~4px. After, the bar is hidden while you scroll down, and the diagram scrolls sideways with an expand button.</p>
+
+  <h3>Code block</h3>
+  <div class="pair mobile">
+    <figure><figcaption>Before</figcaption><a href="screenshots/before/mobile-light-code.png"><img src="screenshots/before/mobile-light-code.png" alt="Before: phone code block" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>After</figcaption><a href="screenshots/after/mobile-light-code.png"><img src="screenshots/after/mobile-light-code.png" alt="After: phone code block" loading="lazy"></a></figure>
+  </div>
+
+  <h3>Compare cards</h3>
+  <div class="pair mobile">
+    <figure><figcaption>Before</figcaption><a href="screenshots/before/mobile-light-compare.png"><img src="screenshots/before/mobile-light-compare.png" alt="Before: phone compare cards" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>After</figcaption><a href="screenshots/after/mobile-light-compare.png"><img src="screenshots/after/mobile-light-compare.png" alt="After: phone compare cards" loading="lazy"></a></figure>
+  </div>
+
+  <h3>End of page</h3>
+  <div class="pair mobile">
+    <figure><figcaption>Before</figcaption><a href="screenshots/before/mobile-light-end.png"><img src="screenshots/before/mobile-light-end.png" alt="Before: phone end of page" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>After</figcaption><a href="screenshots/after/mobile-light-end.png"><img src="screenshots/after/mobile-light-end.png" alt="After: phone end of page" loading="lazy"></a></figure>
+  </div>
+
+  <h3>New interactions</h3>
+  <div class="solo mobile">
+    <figure class="after"><figcaption>Bar on scroll up</figcaption><a href="screenshots/after/mobile-light-scrolled-up.png"><img src="screenshots/after/mobile-light-scrolled-up.png" alt="Compact title bar on scroll up" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>Contents list</figcaption><a href="screenshots/after/mobile-light-toc.png"><img src="screenshots/after/mobile-light-toc.png" alt="Inline contents list open" loading="lazy"></a></figure>
+    <figure class="after"><figcaption>Full-size diagram</figcaption><a href="screenshots/after/mobile-light-dialog.png"><img src="screenshots/after/mobile-light-dialog.png" alt="Diagram dialog on phone" loading="lazy"></a></figure>
+  </div>
+
+  <h2>Full pages and dark theme</h2>
+  <p>Full-page captures, linked rather than inlined because of their size.</p>
+  <ul class="plain">
+    <li>Desktop light: <a href="screenshots/before/desktop-light-full.png">before</a> · <a href="screenshots/after/desktop-light-full.png">after</a></li>
+    <li>Desktop dark: <a href="screenshots/before/desktop-dark-full.png">before</a> · <a href="screenshots/after/desktop-dark-full.png">after</a></li>
+    <li>Phone light: <a href="screenshots/before/mobile-light-full.png">before</a> · <a href="screenshots/after/mobile-light-full.png">after</a></li>
+    <li>Phone dark: <a href="screenshots/before/mobile-dark-full.png">before</a> · <a href="screenshots/after/mobile-dark-full.png">after</a></li>
+  </ul>
+
+  <h2>Verification</h2>
+  <ul class="plain">
+    <li><code>bun test</code>: 59 pass, 0 fail. New tests cover <code>toc.ts</code>, <code>sequence.ts</code> and <code>reading-time.ts</code>. The See also section and its <code>related.ts</code> test were removed.</li>
+    <li><code>bun run build</code>: completes, and Pagefind indexes 35 pages.</li>
+    <li>Prettier: every touched file passes. The repo-wide <code>format:check</code> already reported 46 other files before these changes.</li>
+    <li>Not verified: <code>bun run check</code> (astro check) crashes inside <code>@astrojs/astro2tsx</code> with <code>setLastError is not a function</code>, and it crashes the same way with these changes stashed. <code>tsc</code> only reports existing errors (<code>astro.config.mjs</code>, a <code>bun:test</code> import), none in the touched files.</li>
+    <li>Not done: the <code>Tabs</code> split of the header/source example (content edit), tap-to-preview for wiki-links.</li>
+  </ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,112 @@
+---
+title: Mining
+type: note
+description: How Bitcoin miners brute-force a hash below a target to earn the right to add a block, why that is hard to do and easy to check, and what it costs.
+tags: [blockchain, mining, proof-of-work, bitcoin, sha-256]
+created: 2026-11-14
+updated: 2026-11-14
+order: 2
+related: [consensus, hashes-and-blocks, proof-of-stake, blockchain-vs-cryptocurrency, finality-and-attacks]
+references:
+  - title: Bitcoin, a Peer-to-Peer Electronic Cash System
+    url: https://bitcoin.org/bitcoin.pdf
+    kind: paper
+  - title: Bitcoin Wiki, Mining
+    url: https://en.bitcoin.it/wiki/Mining
+    kind: docs
+  - title: Bitcoin Wiki, Difficulty
+    url: https://en.bitcoin.it/wiki/Difficulty
+    kind: docs
+  - title: Ethereum documentation, Proof of Work
+    url: https://ethereum.org/en/developers/docs/consensus-mechanisms/pow/
+    kind: docs
+---
+
+Mining is how Bitcoin decides who writes the next block. Every miner races to find a number that makes the block's hash small enough. The first one to succeed broadcasts the block and collects the reward. The race is the "work" in Proof of Work, and it is the way the network picks a block producer without trusting anyone (the agreement side is in [[consensus]]).
+
+## What a miner actually does
+
+The core is the block header, a small fixed structure that includes the hash of the previous block, a summary of the transactions, a timestamp, the target, and a field called the nonce. Hashing is covered in [[hashes-and-blocks]]. Bitcoin hashes the header with *SHA-256* applied twice. The result is a 256-bit number, and a block is valid only if that number is below the current target.
+
+<Steps>
+  <Step title="Collect transactions">
+  The miner picks pending transactions from its pool, usually the ones paying the highest fees, and adds a coinbase transaction that pays the reward to itself.
+  </Step>
+  <Step title="Build a candidate block">
+  It assembles the header: previous block hash, a summary of the chosen transactions, timestamp, and the target.
+  </Step>
+  <Step title="Try nonces">
+  It sets the nonce, double-hashes the header, and compares the result to the target. If it is too large, it changes the nonce and tries again, billions of times per second. When the 32-bit nonce runs out, it changes an extra nonce inside the coinbase transaction, which changes the summary and gives a fresh range of nonces.
+  </Step>
+  <Step title="Broadcast">
+  Once a hash falls below the target, the miner sends the block to its peers.
+  </Step>
+  <Step title="Verification">
+  Every node checks the block with one double hash of the header. If the result is below the target and the transactions are valid, they accept it, and everybody starts building on top of it.
+  </Step>
+</Steps>
+
+## Why it is brute force
+
+A hash function has no structure to exploit. You cannot work backwards from "a hash below the target" to the input that produces it. The only way is to try inputs and look. The chance of success per attempt is fixed by the target, so the only way to find blocks faster is more attempts per second. Checking, by contrast, costs one double hash of the header. Work that is expensive to produce and trivial to verify is what makes the proof meaningful.
+
+## A toy version
+
+This is the shape of the idea, not Bitcoin mining. It uses a single *SHA-256* instead of two, a made-up data string instead of a header, and a tiny difficulty counted in leading hex zeros.
+
+```ts
+import { createHash } from 'node:crypto';
+
+function mine(data: string, zeros: number): { nonce: number; hash: string } {
+  const prefix = '0'.repeat(zeros);
+  let nonce = 0;
+  while (true) {
+    const hash = createHash('sha256').update(data + nonce).digest('hex');
+    if (hash.startsWith(prefix)) return { nonce, hash };
+    nonce += 1;
+  }
+}
+
+const { nonce, hash } = mine('block 1: alice pays bob 5', 5);
+console.log(nonce, hash);
+```
+
+The function `mine` increments `nonce` until the hash of `data + nonce` starts with the requested number of zeros. With 5 zeros it finishes in a fraction of a second here (it found nonce 400692 for this input). Verifying the result is one call to `createHash`. Each extra zero multiplies the expected work by 16, because one hex digit has 16 values.
+
+| Leading hex zeros | Expected attempts (16^n) |
+| --- | --- |
+| 1 | 16 |
+| 3 | 4,096 |
+| 5 | 1,048,576 |
+| 8 | about 4.3 billion |
+| 12 | about 281 trillion |
+
+The target in Bitcoin works the same way, just with a finer scale than whole zeros.
+
+## Difficulty adjustment
+
+The network does not care how many miners there are. Every 2016 blocks (about two weeks at the intended pace) the protocol compares how long those blocks took with the goal of ten minutes each and rescales the target. More hash rate makes blocks come faster, so the next target shrinks. Less hash rate does the opposite. The result is one block about every ten minutes regardless of total power, which is also why the price of securing the chain tracks the reward and not the number of miners.
+
+## Reward and how coins enter circulation
+
+The winning miner's coinbase transaction pays two things: the block subsidy and the fees of the included transactions. The subsidy is the only way new bitcoin is created. It halves every 210,000 blocks (about four years). After the April 2024 halving it is 3.125 *BTC* per block. The subsidy keeps shrinking until the total supply reaches the cap of 21 million, and after that miners live on fees alone. See [[blockchain-vs-cryptocurrency]] for why the coin pays for security.
+
+## Hardware and pools
+
+Mining moved through *CPU*, *GPU*, and *FPGA* to *ASIC*: chips that compute *SHA-256* and nothing else. An *ASIC* is orders of magnitude more efficient for this job, so a *GPU* is useless for Bitcoin. Other coins with different hash functions have been *GPU*-mineable, but the economics are the same.
+
+One miner with one machine finds a block rarely, so income is a lottery. Miners join pools that combine hash rate and split each reward by the shares of work every member submitted. Income becomes steady, in exchange for a fee and for trust in the pool. Large pools also concentrate block production, a point that returns in [[finality-and-attacks]].
+
+## Energy
+
+The electricity is not a side effect. It is the security: rewriting history would require redoing that work, so an attacker has to pay for it again (see [[finality-and-attacks]]). It is also the main criticism, since the work has no use beyond proving itself. Profit depends on four things: the price of electricity, the efficiency of the hardware, the current difficulty, and the price of the coin.
+
+<Callout tone="advice" title="Practical truth">
+Mining Bitcoin on a laptop or a *GPU* is unprofitable. The difficulty is set by industrial *ASIC* farms, and your hash rate is a rounding error next to theirs. Energy-based security is the reason [[proof-of-stake]] exists as an alternative.
+</Callout>
+
+## Check yourself
+
+<Reveal title="Is mining solving a complex math problem?">
+No. It is guessing. There is no insight, formula, or shortcut, only a fast loop of trying nonces until one hash lands below the target. The work is useless beyond proving that it was done, and that proof is exactly what the network needs.
+</Reveal>

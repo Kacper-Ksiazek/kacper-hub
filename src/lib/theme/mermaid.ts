@@ -13,23 +13,23 @@ type Palette = {
 };
 
 const lightPalette: Palette = {
-  ink: '#0f0e0e',
-  line: '#d1c6cd',
-  bg: '#fbf5f3',
+  ink: '#111111',
+  line: '#ebebeb',
+  bg: '#ffffff',
   raised: '#ffffff',
-  sunken: '#f0eae8',
-  code: '#ece9eb',
-  accent: '#9f1239',
+  sunken: '#f5f5f5',
+  code: '#fafafa',
+  accent: '#b03d64',
 };
 
 const darkPalette: Palette = {
-  ink: '#fbf5f3',
-  line: '#281a24',
-  bg: '#1b1214',
-  raised: '#26191c',
-  sunken: '#140d0f',
-  code: '#1e151b',
-  accent: '#fb7185',
+  ink: '#fafafa',
+  line: '#2a2a2a',
+  bg: '#0d0d0d',
+  raised: '#1a1a1a',
+  sunken: '#1a1a1a',
+  code: '#1a1a1a',
+  accent: '#ee8fab',
 };
 
 const themeCss = `

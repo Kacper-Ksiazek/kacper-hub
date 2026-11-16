@@ -1,0 +1,99 @@
+---
+title: Do you need a blockchain
+type: note
+description: A decision filter for when a blockchain is worth its costs, and when a normal database or a signed append-only log does the job better.
+tags: [blockchain, architecture, decision-making, layer-2, permissioned]
+created: 2026-11-14
+updated: 2026-11-14
+order: 2
+related: [what-is-blockchain, consensus, where-its-used]
+references:
+  - title: Layer 2
+    url: https://ethereum.org/en/layer-2/
+    kind: docs
+  - title: Scaling
+    url: https://ethereum.org/en/developers/docs/scaling/
+    kind: docs
+  - title: Oracles
+    url: https://ethereum.org/en/developers/docs/oracles/
+    kind: docs
+  - title: Bitcoin, a peer-to-peer electronic cash system
+    url: https://bitcoin.org/bitcoin.pdf
+    kind: paper
+---
+
+A blockchain is a database with a very specific trade. You give up speed, privacy, and the ability to fix mistakes. In return nobody has to trust a single operator. If you do not need that return, you pay for nothing. This note lists the costs, lists what they buy, and ends in a filter you can run on a real project. The mechanism of the chain itself is in [[what-is-blockchain]], and the agreement protocol that causes most of the costs is in [[consensus]].
+
+## What a chain costs
+
+- Low throughput. Bitcoin handles about 7 transactions per second, and Ethereum layer 1 about 15 to 30. A card network such as Visa is built for thousands. Every node repeats the work, so adding nodes does not add capacity.
+- Fees. Block space is limited, so users bid for it. The fee depends on demand, not on the size of your payment.
+- Latency to finality. A transaction is included in seconds or minutes, but it is only safe to rely on after more blocks pile on top. Probabilistic finality can mean waiting an hour on some chains.
+- Public data. On a public chain every node can read every transaction. Encryption hides content, but the addresses, amounts, and timing of activity stay visible.
+- Irreversibility. There is no chargeback and no support desk. A wrong address or a lost key means lost funds.
+- Operational complexity. You run or rent nodes, manage keys, handle forks and upgrades, and audit contracts that you cannot patch easily.
+
+## What a chain buys
+
+- No trusted operator. The rules are enforced by many independent nodes, not by one company that could change them.
+- Shared write access between parties that do not trust each other. Any participant can add data under the same rules.
+- Censorship resistance. No single party can block a valid transaction or erase an old one.
+- Public auditability. Anyone can verify the whole history themselves.
+
+## Requirement to answer
+
+| If you need | A normal database | A blockchain |
+| --- | --- | --- |
+| Speed and large volume | Yes, easily | Only with scaling layers |
+| One party in charge of the data | Yes | Wasted on a chain |
+| Fixing or deleting records | Yes | Not by design |
+| Several parties writing, none in charge | Needs a trusted host | Yes |
+| History no one can rewrite | Signed log helps | Yes |
+| Private data | Access control | Hard, data is replicated |
+
+The middle option is an append-only log where each entry is signed and linked to the previous one by a hash. It gives tamper evidence when a single operator runs it, because any edit breaks the chain of hashes, and clients can check the log head. It does not stop the operator from refusing to write an entry.
+
+## The decision filter
+
+```mermaid
+flowchart TD
+  A{"Do multiple parties write data"} -->|No| Z["Use a normal database"]
+  A -->|Yes| B{"Do they distrust each other,<br/>with no common trusted operator"}
+  B -->|No| Z
+  B -->|Yes| C{"Must no single party be able<br/>to alter or censor history"}
+  C -->|No| Z
+  C -->|Yes| D{"Is it fine for the data to be<br/>replicated and visible to the nodes"}
+  D -->|No| Z
+  D -->|Yes| E["Consider a blockchain"]
+```
+
+Read it from the top. Each question is a gate, and any "No" sends you to a normal database (or a signed append-only log). Only a project that passes all four gates should consider a chain, and then it still has to be weighed against the costs above.
+
+## Two scenarios
+
+### An internal inventory tracker: no
+
+One company, one warehouse team, and one database owner. The writers all trust the company, so the first two gates fail at once. A chain would add fees and latency to something a table with an audit column does well.
+
+### Competing banks sharing settlement state: maybe
+
+Several banks need one agreed record of who owes whom. None wants a rival to run the ledger, and each must be able to check it. Multiple writers, mutual distrust, and no neutral host: the first three gates pass. The data question decides the rest, because settlement details are sensitive, so the banks would look at a permissioned chain or a privacy design. Even then, a neutral third party running a database is a serious alternative.
+
+## Scaling answer: layer 2 rollups
+
+A rollup executes transactions off the main chain, then posts the results (and the data to rebuild them) to layer 1. Layer 1 becomes the place where final state and disputes are settled.
+
+- Optimistic rollups assume a batch is valid unless someone submits a fraud proof within a challenge window. Withdrawals back to layer 1 wait for that window.
+- Zero-knowledge rollups attach a validity proof to each batch, and layer 1 checks the proof instead of repeating the work.
+
+Both cut the cost per transaction because many transactions share one layer 1 posting. The trade is in the trust assumptions: users depend on the rollup's sequencer for ordering and on the correctness of its proof system or fraud-challenge setup. Rollups give a cheaper chain, not an answer to the question of whether you needed one. See the reference on layer 2 for the current designs.
+
+## Permissioned chains
+
+A permissioned chain restricts who can run nodes and who can write. This removes most of the cost of open participation, because the validators are known and can use a simpler agreement protocol with faster finality. It also removes much of the benefit: if the members are known and a few can collude, the shared ledger behaves like a database run by a consortium. It fits a group that already has a legal framework and wants shared state. If one member would host it anyway, a database is simpler.
+
+<Callout tone="warning" title="A chain does not make data true">
+The chain guarantees that a record is unchanged after it is written. It says nothing about whether the record was correct when it was entered. If a sensor reports a wrong temperature or a supplier lies about origin, the chain stores the wrong value and protects it from later edits, which makes the error permanent and easy to believe.
+</Callout>
+
+Trust in the input has to come from somewhere else: audits, signed sensor data, or a process that gives entrants something to lose. Data born on the chain, such as a token balance, avoids the problem, which is why most working uses sit there. The surveyed cases are in [[where-its-used]].

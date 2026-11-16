@@ -1,0 +1,190 @@
+---
+title: SwiftUI native views in Expo
+type: note
+description: "How the pull request's numeric text view puts a SwiftUI view on a React Native screen with Expo UI's Host, and how its state, logic and styling are split into files."
+tags: [swiftui, expo-ui, ios, native-views, react-native]
+created: 2026-11-15
+updated: 2026-11-15
+related: [expo-modules-api-swift, swift-for-ts-developers, device-vs-interface-orientation]
+references:
+  - title: "Expo UI: SwiftUI"
+    url: https://docs.expo.dev/versions/latest/sdk/ui/swift-ui/
+    kind: docs
+  - title: "View"
+    url: https://developer.apple.com/documentation/swiftui/view
+    kind: docs
+  - title: "State"
+    url: https://developer.apple.com/documentation/swiftui/state
+    kind: docs
+  - title: "ObservedObject"
+    url: https://developer.apple.com/documentation/swiftui/observedobject
+    kind: docs
+  - title: "withAnimation(_:_:)"
+    url: https://developer.apple.com/documentation/swiftui/withanimation(_:_:)
+    kind: docs
+---
+
+## A SwiftUI view on a React Native screen
+
+The Expo *UI* page for SwiftUI says that to cross the boundary from React Native (UIKit) to SwiftUI you need the `Host` component. It compares `Host` to `svg` or `Canvas` as the container for SwiftUI views, and says it uses `UIHostingController` under the hood.
+
+The numeric text view of pull request 12 in swm-pokemony (the `apps/03-native-modules` app) is a SwiftUI view reached that way. It is a counter: a card that shows a three digit number and two round buttons that add or subtract a random amount. Three layers carry it. A Swift module registers the view under a name, a SwiftUI view draws it, and a React component renders `Host` around the native view that JavaScript requests by that name. The module definition itself is covered in [[expo-modules-api-swift]], and the Swift constructs in [[swift-for-ts-developers]]. This note goes deeper on the view.
+
+The module's `expo-module.config.json` lists `KksiazekNumericTextModule` under `apple.modules` and a Kotlin class under `android.modules`. Its podspec depends on `ExpoModulesCore` and `ExpoUI`, and lists `:ios => '16.4'` and `:tvos => '16.4'` as its platforms.
+
+## The module and the view
+
+```swift
+// Two files from the pull request, shown one after another and complete.
+// Each file starts with its own imports.
+
+// KksiazekNumericTextModule.swift
+import ExpoModulesCore
+import ExpoUI
+
+public class KksiazekNumericTextModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("KksiazekNumericText")
+
+    ExpoUIView(KksiazekNumericTextSwiftUIView.self)
+  }
+}
+
+// KksiazekNumericTextSwiftUIView.swift
+import ExpoModulesCore
+import ExpoUI
+import SwiftUI
+
+struct KksiazekNumericTextSwiftUIView: ExpoSwiftUI.View {
+  @ObservedObject var props: UIBaseViewProps
+
+  @State private var count = 0
+  @State private var countsDown = false
+
+  var body: some View {
+    VStack(spacing: 20) {
+      NumericValueCard(value: NumericCounter.display(count), countsDown: countsDown)
+
+      HStack(spacing: 28) {
+        NumericControlButton(
+          symbol: "−",
+          accessibilityLabel: "Subtract random amount",
+          isEnabled: count > NumericCounter.range.lowerBound
+        ) {
+          change(by: -NumericCounter.randomDelta())
+        }
+
+        NumericControlButton(symbol: "+", accessibilityLabel: "Add random amount") {
+          change(by: NumericCounter.randomDelta())
+        }
+      }
+
+      Children()
+    }
+    .frame(maxWidth: .infinity)
+  }
+
+  private func change(by delta: Int) {
+    countsDown = delta < 0
+
+    withAnimation {
+      count = NumericCounter.applying(delta, to: count)
+    }
+  }
+}
+```
+
+The module registers the view with `ExpoUIView(KksiazekNumericTextSwiftUIView.self)` after `Name("KksiazekNumericText")`. The Expo pages used for this note do not document `ExpoUIView` or `ExpoSwiftUI.View`, so what they do is left to the names: the struct lists `ExpoSwiftUI.View` after its name, and the module hands that struct to `ExpoUIView`. The sketch is the two files in full. The `Children()` call, `UIBaseViewProps` and the `ExpoUI` import also come from outside the sources of this note.
+
+The body has a `VStack` with three children: the `NumericValueCard`, an `HStack` with two `NumericControlButton` values, and `Children()`. The minus button passes `isEnabled: count > NumericCounter.range.lowerBound`, so it is disabled when the count sits at the lower bound. Both buttons call `change(by:)` with `NumericCounter.randomDelta()`, negated for the minus button. `change(by:)` sets `countsDown` from the sign of the delta and then changes `count` inside `withAnimation`.
+
+## The React wrapper
+
+```tsx
+// KksiazekNumericTextSwiftUIView.tsx from the pull request.
+// Omitted: a console.log call at the top of the component.
+import { Host, type CommonViewModifierProps } from "@expo/ui/swift-ui";
+import { createViewModifierEventListener } from "@expo/ui/swift-ui/modifiers";
+import { requireNativeView } from "expo";
+import { View } from "react-native";
+
+export interface KksiazekNumericTextSwiftUIViewProps extends CommonViewModifierProps {
+  title: string;
+  children?: React.ReactNode;
+}
+
+const NativeKksiazekNumericTextSwiftUIView = requireNativeView<KksiazekNumericTextSwiftUIViewProps>(
+  "KksiazekNumericText",
+  "KksiazekNumericTextSwiftUIView",
+);
+
+export default function KksiazekNumericTextSwiftUIView({
+  modifiers,
+  ...rest
+}: KksiazekNumericTextSwiftUIViewProps) {
+  return (
+    <View style={{ width: "100%" }}>
+      <Host matchContents={{ vertical: true }}>
+        <NativeKksiazekNumericTextSwiftUIView
+          modifiers={modifiers}
+          {...(modifiers ? createViewModifierEventListener(modifiers) : undefined)}
+          {...rest}
+        />
+      </Host>
+    </View>
+  );
+}
+```
+
+The wrapper renders a React Native `View` that is `"100%"` wide and puts `Host` inside it. The native view sits inside `Host`. `requireNativeView` takes two strings: `"KksiazekNumericText"` is the `Name` from the Swift module, and `"KksiazekNumericTextSwiftUIView"` is the name of the Swift struct. The type argument is the props interface, which extends `CommonViewModifierProps` and adds `title` and `children`.
+
+The Expo *UI* page says modifiers come from `@expo/ui/swift-ui/modifiers` and are passed as an array in the `modifiers` prop. The wrapper passes `modifiers` through, and when it is set, it spreads the result of `createViewModifierEventListener(modifiers)` as well. The page used for this note does not describe that function. It also does not list `matchContents`, so the fact stated here is that the pull request passes `matchContents={{ vertical: true }}` to `Host`. The same holds for `requireNativeView`, `CommonViewModifierProps` and `UIBaseViewProps`, which these Expo pages do not cover.
+
+## SwiftUI pieces the view uses
+
+| Piece | What the Apple documentation says | Where the pull request uses it |
+| --- | --- | --- |
+| `View` and `body` | `View` is a protocol. You create a custom view by declaring a type that conforms to `View` and implements the required `body` computed property. | `NumericValueCard`, `NumericControlButton` and `PressableButtonStyle` are written as `View` or `ButtonStyle` types. The Swift view has `var body: some View`, and its protocol is `ExpoSwiftUI.View`. |
+| `@State` | A property wrapper for a value that SwiftUI manages. It is the single source of truth for a value type stored in a view hierarchy. SwiftUI updates dependent views when the value changes. The page advises declaring it private with an initial value and using it for view-local storage. | `@State private var count = 0` and `@State private var countsDown = false`. |
+| `@ObservedObject` | A property wrapper that subscribes to an observable object and invalidates a view whenever that object changes. The page advises using it on a subview's input parameter and giving it no default value. | `@ObservedObject var props: UIBaseViewProps` has no default value. |
+| `VStack` | A view that arranges its subviews in a vertical line. Unlike `LazyVStack`, it renders all its views at once. | `VStack(spacing: 20)` holds the card, the button row and `Children()`. |
+| `withAnimation` | Returns the result of recomputing the view's body with the provided animation. The signature takes an optional `Animation` that defaults to `.default`, and a body closure. | `change(by:)` calls `withAnimation` with no animation argument and updates `count` inside it. |
+
+## Logic, components and styling in separate files
+
+The file paths in the two blocks below are relative to the module's `ios` folder.
+
+<Compare>
+  <Side title="NumericCounter" kicker="Logic" icon="Hash">
+  The enum in `Logic/NumericCounter.swift` has no *UI* code. It holds two static ranges, `range = 0 ... 999` and `deltaRange = 0 ... 25`, and three static functions. `applying(_:to:)` returns `value + delta` clamped between the bounds of `range`. `randomDelta()` returns `Int.random(in: deltaRange)`. `display(_:)` turns the number into a string and pads it with leading zeros up to three characters. The view calls `randomDelta()` in both button closures, `applying` in `change(by:)`, `display` for the card and `range.lowerBound` for the minus button.
+  </Side>
+  <Side title="NumericValueCard" kicker="Component" icon="LayoutGrid">
+  `Components/NumericValueCard.swift` is a SwiftUI view that receives `value`, a string, and `countsDown`, a Bool. It draws `Text(value)` with a bold system font, `monospacedDigit()`, `tracking(2)`, a white foreground at 0.92 opacity and `.contentTransition(.numericText(countsDown: countsDown))`. The font size is a `@ScaledMetric` that starts at 88 relative to `.largeTitle`. A `RoundedRectangle` with corner radius 16 behind the text is filled with `NumericPalette.cardGradient`, and the card sets `accessibilityLabel(value)`. `Theme/NumericPalette.swift` holds that three stop gradient from top leading to bottom trailing and the two button colors. `NumericControlButton` takes its foreground and background from the palette and applies `PressableButtonStyle` from `Styles/PressableButtonStyle.swift`, which scales a pressed button to 0.96 and sets opacity to 0.75 when pressed and 0.35 when disabled.
+  </Side>
+</Compare>
+
+## Layers from React to SwiftUI
+
+```mermaid
+flowchart TD
+  A["React component<br/>KksiazekNumericTextSwiftUIView.tsx"] --> B["Host<br/>uses UIHostingController under the hood"]
+  B --> C["Native view<br/>requireNativeView with the module and view names"]
+  C --> D["Module registration<br/>ExpoUIView(KksiazekNumericTextSwiftUIView.self)"]
+  D --> E["KksiazekNumericTextSwiftUIView<br/>body"]
+  E --> F["NumericValueCard"]
+  E --> G["NumericControlButton"]
+```
+
+Read it top to bottom: the React component renders `Host`, `Host` contains the native view that `requireNativeView` returns, the module's `ExpoUIView` registration provides the Swift struct, and the struct's `body` composes the card and the buttons. The note on `Host` in the second box is the statement from the Expo *UI* page.
+
+## A prop the Swift view does not read
+
+<Callout tone="warning" title="The wrapper passes title and the Swift view does not read it">
+The TypeScript props include `title: string`, and the wrapper spreads `rest`, which holds `title`, onto the native view element. The Android Compose view declares `@Field val title` and renders it with `Text(props.title)`. The Swift view in the pull request declares `props` as `@ObservedObject var props: UIBaseViewProps`, and `props` has no other use in the file. Nothing in it reads `title`, so a reader who compares the two platforms finds a title on Android and no place where the iOS view draws one. The files do not show what iOS does with the value it receives.
+</Callout>
+
+## Check yourself
+
+<Reveal title="Why does change(by:) update count inside withAnimation?">
+`count` is `@State`, a value that SwiftUI manages and uses to update the views that depend on it. The documentation says `withAnimation` returns the result of recomputing the view's body with the provided animation, so assigning the new `count` inside the closure lets the body recompute with the default animation. `NumericCounter.applying` first adds the delta to the current value and clamps the sum to the range 0 to 999, so the value assigned to `count` stays within that range. `countsDown` is assigned on the line before `withAnimation`, outside the closure, and the page used here does not say how an assignment outside the closure is animated. The card receives both values: `countsDown` feeds `.numericText(countsDown:)`, which the file shows as the content transition on the text.
+</Reveal>

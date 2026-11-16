@@ -1,0 +1,204 @@
+---
+title: JNI and CMake on Android
+type: note
+description: How the pull request's JSI module is built into libkksiazekjsi.so with CMake, loaded from Kotlin, and connected to C++ through JNI so the shared installer runs on Android.
+tags: [jni, cmake, android, jsi, cpp, react-native]
+created: 2026-11-15
+updated: 2026-11-15
+related: [jsi-runtime-and-values, jsi-host-functions-and-objects, cpp-for-js-developers, native-code-options]
+references:
+  - title: "NDK: CMake"
+    url: https://developer.android.com/ndk/guides/cmake
+    kind: docs
+  - title: "JNI tips"
+    url: https://developer.android.com/training/articles/perf-jni
+    kind: docs
+  - title: "NDK: Android ABIs"
+    url: https://developer.android.com/ndk/guides/abis
+    kind: docs
+  - title: "Shrink, obfuscate, and optimize your app"
+    url: https://developer.android.com/build/shrink-code
+    kind: docs
+---
+
+## One installer, two glue layers
+
+`JsiInstaller.cpp` holds the C++ that installs values and host functions on the *JSI* runtime, and its `main(runtime)` is the entry point. [[jsi-runtime-and-values]] and [[jsi-host-functions-and-objects]] explain what it installs. In the pull request, both the iOS and the Android side have glue that reaches `main`. On iOS the glue is an Objective-C++ class, shown in [[native-code-options]]. On Android the path runs through Kotlin, *JNI* and a shared library. In swm-pokemony pull request 12 the Android side has four pieces:
+
+- `CMakeLists.txt` declares a shared library named `kksiazekjsi` built from `JsiBindingsInstaller.cpp` and `JsiInstaller.cpp`.
+- `JsiBindingsInstaller.cpp` is the *JNI* glue: it registers the native method `getBindingsInstaller` and, inside it, calls `main(runtime)`.
+- `KksiazekJsiModule.kt` is the Kotlin module class. It loads the library and declares `getBindingsInstaller` as an `external` function.
+- `KksiazekJsiPackage.kt` is a `BaseReactPackage` that returns a `KksiazekJsiModule` when asked for the module name `KksiazekJsi`.
+
+[[cpp-for-js-developers]] explains translation units and linking, which is what the first piece does with the two `.cpp` files.
+
+## CMakeLists.txt
+
+This is the pull request's `CMakeLists.txt` verbatim, including the two conditional `include` blocks.
+
+```cmake
+cmake_minimum_required(VERSION 3.16)
+project(kksiazekjsi)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+find_package(fbjni REQUIRED CONFIG)
+find_package(ReactAndroid REQUIRED CONFIG)
+
+if(EXISTS "${REACT_NATIVE_DIR}/ReactAndroid/cmake-utils/folly-flags.cmake")
+  include("${REACT_NATIVE_DIR}/ReactAndroid/cmake-utils/folly-flags.cmake")
+  add_compile_options(${folly_FLAGS})
+endif()
+
+add_library(
+  kksiazekjsi
+  SHARED
+  src/main/cpp/JsiBindingsInstaller.cpp
+  ../cpp/JsiInstaller.cpp)
+
+target_include_directories(kksiazekjsi PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../cpp"
+                                               "${REACT_NATIVE_DIR}/ReactAndroid/src/main/jni/react/turbomodule")
+
+if(EXISTS "${REACT_NATIVE_DIR}/ReactCommon/cmake-utils/react-native-flags.cmake")
+  include("${REACT_NATIVE_DIR}/ReactCommon/cmake-utils/react-native-flags.cmake")
+  target_compile_reactnative_options(kksiazekjsi PUBLIC)
+endif()
+
+target_link_libraries(kksiazekjsi ReactAndroid::jsi ReactAndroid::reactnative fbjni::fbjni log)
+```
+
+## What each CMake line does
+
+The first two columns are facts from the pull request file. The third column holds what the opened *NDK* CMake page says about the line. Where the page says nothing about it, the cell says so. The table leaves out `cmake_minimum_required(VERSION 3.16)` and the two `if(EXISTS ...)` blocks.
+
+| Line | What it does in the pull request | What the *NDK* guide says |
+| --- | --- | --- |
+| `project(kksiazekjsi)` | Names the CMake project `kksiazekjsi`, the same word as the library target below. | No statement about this line was read on the opened page. |
+| `set(CMAKE_CXX_STANDARD 20)` and `set(CMAKE_CXX_STANDARD_REQUIRED ON)` | Selects the C++20 standard and marks it as required. | No statement about this line was read on the opened page. |
+| `find_package(fbjni REQUIRED CONFIG)` and `find_package(ReactAndroid REQUIRED CONFIG)` | Looks up the packages `fbjni` and `ReactAndroid` in config mode and marks both as required. `jsi-build.gradle` turns on `prefab` under `buildFeatures`. | No statement about this line was read on the opened page. |
+| `add_library(kksiazekjsi SHARED ...)` | Declares a shared library target `kksiazekjsi` from two sources: `src/main/cpp/JsiBindingsInstaller.cpp` and `../cpp/JsiInstaller.cpp`. | The *ABI* page says libraries sit at `lib/<abi>/lib<name>.so` inside the *APK*. The Kotlin side loads this one as `kksiazekjsi`. |
+| `target_include_directories(kksiazekjsi PRIVATE ...)` | Adds two include directories: `../cpp` next to the file, and the `ReactAndroid/src/main/jni/react/turbomodule` directory under `REACT_NATIVE_DIR`. | No statement about this line was read on the opened page. |
+| `target_link_libraries(kksiazekjsi ReactAndroid::jsi ReactAndroid::reactnative fbjni::fbjni log)` | Links the target against `ReactAndroid::jsi`, `ReactAndroid::reactnative`, `fbjni::fbjni` and `log`. | Not covered by the opened *NDK* page. |
+
+`jsi-build.gradle` connects the file to the build. Under `externalNativeBuild` it points `cmake` at `CMakeLists.txt`, and in `defaultConfig` it passes the arguments `-DANDROID_STL=c++_shared`, `-DANDROID_TOOLCHAIN=clang`, `-DREACT_NATIVE_DIR=...` (the directory of the `react-native` package, found by running `node`) and `-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`. The same block sets `abiFilters` from a function that reads the Gradle property `reactNativeArchitectures` and otherwise returns `armeabi-v7a`, `x86`, `x86_64` and `arm64-v8a`. Under `buildFeatures` it also sets `prefab true`.
+
+The *NDK* page says that with `externalNativeBuild` the toolchain file is used automatically, that extra arguments go in `android.defaultConfig.externalNativeBuild.cmake.arguments`, that Gradle sets `ANDROID_ABI`, that `abiFilters` controls the target *ABI*s, and that CMake builds one *ABI* per invocation. It also says `ANDROID_STL` defaults to `c++_static`, and the pull request sets `c++_shared`. `CMakeLists.txt` itself does not mention an *ABI*, which matches the *ABI* page's note that `-DANDROID_ABI` comes from the command line.
+
+## JNI_OnLoad and registerNatives
+
+This is the pull request's `JsiBindingsInstaller.cpp` verbatim.
+
+```cpp
+#include <ReactCommon/BindingsInstallerHolder.h>
+#include <fbjni/fbjni.h>
+#include <jsi/jsi.h>
+
+#include "JsiInstaller.hpp"
+
+namespace jni = facebook::jni;
+
+namespace kksiazek::jsi {
+
+class JsiModuleBindings : public jni::JavaClass<JsiModuleBindings> {
+public:
+  static constexpr auto kJavaDescriptor =
+      "Lexpo/modules/kksiazekjsi/KksiazekJsiModule;";
+
+  static void registerNatives() {
+    javaClassStatic()->registerNatives({
+        makeNativeMethod("getBindingsInstaller",
+                         JsiModuleBindings::getBindingsInstaller),
+    });
+  }
+
+private:
+  static jni::local_ref<facebook::react::BindingsInstallerHolder::javaobject>
+  getBindingsInstaller(jni::alias_ref<JsiModuleBindings>) {
+    return facebook::react::BindingsInstallerHolder::newObjectCxxArgs(
+        [](facebook::jsi::Runtime &runtime,
+           const std::shared_ptr<facebook::react::CallInvoker> &) {
+          main(runtime);
+        });
+  }
+};
+
+} // namespace kksiazek::jsi
+
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
+  return jni::initialize(
+      vm, [] { kksiazek::jsi::JsiModuleBindings::registerNatives(); });
+}
+```
+
+The class `JsiModuleBindings` derives from `jni::JavaClass`, where `jni` is the alias for `facebook::jni` declared in the file. Its `kJavaDescriptor` is the *JNI* name of the Kotlin class, `Lexpo/modules/kksiazekjsi/KksiazekJsiModule;`. `registerNatives` calls `javaClassStatic()->registerNatives` with one `makeNativeMethod` entry that ties the name `getBindingsInstaller` to the C++ function of that name. That function returns `BindingsInstallerHolder::newObjectCxxArgs` with a lambda. The lambda receives the `facebook::jsi::Runtime` and a `std::shared_ptr` to a `CallInvoker` that it leaves unnamed, and calls `main(runtime)` from `JsiInstaller.cpp`.
+
+`JNI_OnLoad` sits outside the namespace and calls `jni::initialize` with a lambda that runs `registerNatives`. The pull request's file does not call `FindClass` or build a `JNINativeMethod` table itself.
+
+Two points here come from the *JNI* tips page, a separate source from the pull request's files. The page's `JNI_OnLoad` example calls `FindClass` and then `RegisterNatives`. Registering explicitly catches signature errors at load time, where discovery by symbol name finds a mismatch on the first call.
+
+## The Kotlin side
+
+This is the pull request's `KksiazekJsiModule.kt` verbatim.
+
+```kotlin
+package expo.modules.kksiazekjsi
+
+import com.facebook.proguard.annotations.DoNotStrip
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReactContextBaseJavaModule
+import com.facebook.react.turbomodule.core.interfaces.BindingsInstallerHolder
+import com.facebook.react.turbomodule.core.interfaces.TurboModule
+import com.facebook.react.turbomodule.core.interfaces.TurboModuleWithJSIBindings
+import com.facebook.soloader.SoLoader
+
+@DoNotStrip
+class KksiazekJsiModule(
+    reactContext: ReactApplicationContext,
+) : ReactContextBaseJavaModule(reactContext),
+    TurboModule,
+    TurboModuleWithJSIBindings {
+    override fun getName(): String = NAME
+
+    @DoNotStrip external override fun getBindingsInstaller(): BindingsInstallerHolder
+
+    companion object {
+        const val NAME: String = "KksiazekJsi"
+
+        init {
+            SoLoader.loadLibrary("kksiazekjsi")
+        }
+    }
+}
+```
+
+`KksiazekJsiModule` extends `ReactContextBaseJavaModule` and implements `TurboModule` and `TurboModuleWithJSIBindings`. `getName` returns the constant `NAME`, which is `"KksiazekJsi"`. `getBindingsInstaller` is declared `external override` and has no body in the file. The C++ file registers a native method of the same name on this class.
+
+The `init` block of the companion object calls `SoLoader.loadLibrary("kksiazekjsi")`. The string matches the name in `add_library(kksiazekjsi SHARED ...)`. The *JNI* tips page says `System.loadLibrary("fubar")` loads `libfubar.so`, so the name goes without the `lib` prefix and the `.so` suffix, and its example puts the call in a static initializer or a Kotlin companion object `init` block. The pull request passes the same bare name to `SoLoader.loadLibrary`. What `SoLoader.loadLibrary` does beyond that call is not stated in the sources read for this note.
+
+## From the build to main(runtime)
+
+Read the flowchart from the top. The build comes first, loading and registration follow, and the call that ends at `main(runtime)` comes last.
+
+```mermaid
+flowchart TD
+  A[CMakeLists.txt] -->|builds| B[libkksiazekjsi.so<br/>JsiBindingsInstaller.cpp<br/>JsiInstaller.cpp]
+  C[KksiazekJsiModule<br/>companion object init] -->|SoLoader.loadLibrary| B
+  B --> D[JNI_OnLoad<br/>jni::initialize]
+  D --> E[registerNatives<br/>getBindingsInstaller]
+  E --> F[Kotlin external fun<br/>getBindingsInstaller]
+  F --> G[BindingsInstallerHolder<br/>newObjectCxxArgs lambda]
+  G --> H["main(runtime)<br/>JsiInstaller.cpp"]
+```
+
+## Code only JNI calls
+
+<Callout tone="warning" title="Keep rules for native-only code">
+The *JNI* tips page says the code shrinker might remove classes, methods or fields used only from *JNI*, and advises configuring keep rules. The pull request marks `KksiazekJsiModule` and `getBindingsInstaller` with `@DoNotStrip`, and `jsi-build.gradle` lists `proguard-rules.pro` under `consumerProguardFiles`. That file holds two lines, `-keep class expo.modules.kksiazekjsi.KksiazekJsiModule { *; }` and the same rule for `KksiazekJsiPackage`. The opened R8 page does not mention `@DoNotStrip`, so what the annotation does is not stated here.
+</Callout>
+
+## Check yourself
+
+<Reveal title="What connects the C++ getBindingsInstaller to the Kotlin external fun of the same name?">
+The `kJavaDescriptor` of `JsiModuleBindings` names the Kotlin class `Lexpo/modules/kksiazekjsi/KksiazekJsiModule;`, and `makeNativeMethod("getBindingsInstaller", ...)` names the method. `JNI_OnLoad` calls `registerNatives` through `jni::initialize` when the library loads. The *JNI* tips page says explicit registration reports a signature mismatch at load time instead of at the first call. In the pull request the companion object `init` block loads the library with `SoLoader.loadLibrary("kksiazekjsi")`.
+</Reveal>

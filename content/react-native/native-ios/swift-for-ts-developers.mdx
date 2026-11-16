@@ -1,0 +1,196 @@
+---
+title: Swift for TypeScript developers
+type: note
+description: "The Swift constructs a TypeScript developer meets first in React Native iOS modules: let and var, optionals, guard, exhaustive switch, struct versus class, and closures with self."
+tags: [swift, ios, typescript, react-native]
+created: 2026-11-15
+updated: 2026-11-15
+related: [expo, cpp-for-js-developers]
+references:
+  - title: "The Swift Programming Language: The Basics"
+    url: https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/TheBasics.md
+    kind: docs
+  - title: "The Swift Programming Language: Classes and Structures"
+    url: https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/ClassesAndStructures.md
+    kind: docs
+  - title: "The Swift Programming Language: Closures"
+    url: https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/Closures.md
+    kind: docs
+  - title: "The Swift Programming Language: Control Flow"
+    url: https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/ControlFlow.md
+    kind: docs
+  - title: "The Swift Programming Language: Automatic Reference Counting"
+    url: https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/AutomaticReferenceCounting.md
+    kind: docs
+  - title: "The Swift Programming Language: Statements"
+    url: https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/ReferenceManual/Statements.md
+    kind: docs
+---
+
+## A compiled language with a strict compiler
+
+Swift is a statically typed, compiled language. It is type-safe: values and the places that store them have a type, and Swift checks that the types match while it builds the code. Type inference works out the type from the initial value, so most annotations disappear: `let orientationChangeEventName = "onOrientationChange"` needs no `: String`.
+
+Swift reports several mistakes as compile errors without extra setup: a `switch` that misses a case, an optional used as if it held a value, a reassigned constant. The Swift book says Swift performs most of its safety checks while building the code and some additional checks while the code runs.
+
+This is what you read when you open a native module file in a React Native app, such as the Expo modules of the swm-pokemony pull request (see [[expo]] for what Expo is). The examples below come from that pull request's Swift files. Where a sketch is a reduced stand-in, the text says so and names the invented identifiers.
+
+## TypeScript and Swift side by side
+
+| TypeScript | Swift | What differs |
+| --- | --- | --- |
+| `const` | `let` | Both bind a name once. A `let` constant can't be reassigned, and trying is a compile-time error. |
+| `let` | `var` | Both allow the value to change later. |
+| `T \| undefined` | `T?` (optional) | An optional holds either a value or `nil`. A non-optional can't hold `nil`, so using an optional as if it had a value is a compile error. |
+| `"A" \| "B"` (string literal union) | `enum` with cases | An enum names a closed set of cases, and a `switch` over it must cover every case or the code doesn't compile. |
+| `interface` | `protocol` | A protocol is a blueprint of requirements. A type adopts it by writing the protocol name after a colon, and a class, struct or enum can adopt it. |
+| `type` object shape | `struct` | A struct is a value type: assigning it or passing it copies it. |
+| `class` | `class` | A class is a reference type: assigning it shares one instance. Class instances are reference counted (*ARC*), which struct values are not. |
+| Arrow function | Closure | Parameters and return type go inside the braces, and the keyword `in` starts the body. A single-expression body returns without `return`. |
+| `async function` and `await` | `async` and `await` | `async` is written after the parameters, before the `->`. Each place where execution can pause is marked with `await`. |
+| `throw` | `throws` and `try` | The signature carries `throws`, the caller writes `try`, and a `do` and `catch` block handles the error. |
+
+## let, var and optionals
+
+```swift
+// Top-level statements for a playground or main.swift. The names orientationChangeEventName
+// and isObservingDeviceOrientation come from the pull request, where the var is a private
+// stored property of the module class. lastOrientation is a stand-in.
+private let orientationChangeEventName = "onOrientationChange"
+// orientationChangeEventName = "other"   // compile-time error: a let constant can't change
+
+var isObservingDeviceOrientation = false
+isObservingDeviceOrientation = true
+
+var lastOrientation: String? = nil   // an optional: a String or no value at all
+lastOrientation = "PORTRAIT_UP"
+
+if let orientation = lastOrientation {
+  print(orientation.count)   // orientation is a plain String here
+} else {
+  print("no value yet")
+}
+
+lastOrientation = nil
+```
+
+The pull request declares `private let orientationChangeEventName = "onOrientationChange"` at the top of the module file and `private var isObservingDeviceOrientation = false` as a stored property of the module class. A `let` constant can't be changed once it is set, while a `var` can take a new value. The sketch adds `lastOrientation`, an optional `String?`, to show that an optional has to be unwrapped before use. `if let orientation = lastOrientation` runs the first branch only when a value exists, and inside it `orientation` has the plain type `String`.
+
+## guard and the early return
+
+```swift
+// Excerpt of KksiazekDeviceOrientationModule as in the pull request.
+// The @objc handleDeviceOrientationDidChange method it names is omitted.
+private func startObservingDeviceOrientation() {
+  guard !isObservingDeviceOrientation else { return }
+  isObservingDeviceOrientation = true
+
+  NotificationCenter.default.addObserver(
+    self,
+    selector: #selector(handleDeviceOrientationDidChange),
+    name: UIDevice.orientationDidChangeNotification,
+    object: nil
+  )
+}
+
+private func stopObservingDeviceOrientationIfNeeded() {
+  guard isObservingDeviceOrientation else { return }
+  isObservingDeviceOrientation = false
+
+  NotificationCenter.default.removeObserver(
+    self,
+    name: UIDevice.orientationDidChangeNotification,
+    object: nil
+  )
+}
+```
+
+A `guard` statement requires a condition to be true for the code after it to run. It always has an `else` branch, and that branch must leave the scope, here with `return`. When the condition holds, execution continues after the closing brace, so the main path of the function stays unindented. In the start function the guard returns early when the module already observes, so the observer is registered once. The stop function mirrors it. The TypeScript version is the same early return:
+
+```ts
+function startObserving() {
+  if (isObserving) return;
+  isObserving = true;
+  // register the listener
+}
+```
+
+The difference is that Swift requires the `else` branch to exit, which the compiler checks.
+
+## A switch the compiler checks
+
+```swift
+private static func stringify(deviceOrientation: UIDeviceOrientation) -> String {
+  switch deviceOrientation {
+  case .portrait:
+    "PORTRAIT_UP"
+  case .portraitUpsideDown:
+    "PORTRAIT_DOWN"
+  case .landscapeLeft:
+    "LANDSCAPE_LEFT"
+  case .landscapeRight:
+    "LANDSCAPE_RIGHT"
+  case .faceUp, .faceDown, .unknown:
+    "UNKNOWN"
+  @unknown default:
+    "UNKNOWN"
+  }
+}
+```
+
+This is the `stringify` function of the pull request, which maps a `UIDeviceOrientation` to the strings of the TypeScript type `KksiazekOrientation` (`"PORTRAIT_UP" | "PORTRAIT_DOWN" | "LANDSCAPE_LEFT" | "LANDSCAPE_RIGHT" | "UNKNOWN"`). Four things show in it.
+
+- A `switch` must be exhaustive. Every possible value of the type has to match a case, or a `default` case covers the rest. For an enumeration, omitting a case means the code doesn't compile.
+- Cases don't fall through. The `switch` ends after the first matching case, with no `break`.
+- Several patterns can share one body: `case .faceUp, .faceDown, .unknown:` lists them with commas.
+- Each case here is a bare string and the function has no `return`. The Control Flow chapter describes this expression form of `switch`, including as the value that a function or closure returns.
+
+The last branch, `@unknown default`, covers nonfrozen enumerations. The Swift reference describes a nonfrozen enumeration as one that may gain new cases in the future, even after an app is compiled and shipped. When you switch over one, a default case is needed even if every known case already has its own branch. Marking that default `@unknown` says it should match only cases added in the future. If it matches a case that is known at compile time, Swift produces a warning, which tells you that the library author added a new case without a matching switch case. The reference text does not say whether `UIDeviceOrientation` is nonfrozen. In the pull request the branch returns `"UNKNOWN"` for such a case.
+
+## Struct or class
+
+<Compare>
+  <Side title="struct" kicker="Value type" icon="Copy">
+  Assigning or passing a struct copies it, much like spreading a flat TypeScript object into a new one. Changing the copy leaves the original as it was. The Swift book says to prefer structures because they are easier to reason about, and to use classes when they are appropriate or necessary. In the pull request, `KksiazekNumericTextSwiftUIView` is a struct. It lists `ExpoSwiftUI.View` after its name, which is how a Swift type adopts a protocol.
+  </Side>
+  <Side title="class" kicker="Reference type" icon="Link">
+  Assigning or passing a class instance shares one instance, like two variables that point at one JavaScript object. A change made through one name shows through the other. The pull request's modules, `KksiazekDeviceOrientationModule` and `KksiazekSystemThemeModule`, are classes. A module is one object with state that lives between calls, such as `isObservingDeviceOrientation`. Class instances are reference counted, covered in the callout below.
+  </Side>
+</Compare>
+
+## Closures and self
+
+```swift
+// An excerpt of definition() in KksiazekDeviceOrientationModule, as in the pull request.
+OnCreate {
+  UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+}
+
+OnDestroy {
+  self.stopObservingDeviceOrientationIfNeeded()
+  UIDevice.current.endGeneratingDeviceOrientationNotifications()
+}
+
+AsyncFunction("getOrientationAsync") { () -> String in
+  Self.stringify(deviceOrientation: UIDevice.current.orientation)
+}
+
+// A stand-in closure with the same pieces. The name double is invented.
+let double = { (n: Int) -> Int in n * 2 }
+```
+
+A closure is written in braces. When it declares parameters or a return type, they sit inside the braces and the keyword `in` marks where the body begins, as in `{ () -> String in ... }`. `OnCreate` and `OnDestroy` take a closure as a trailing closure, written after the call instead of inside parentheses. The `AsyncFunction` closure has a single expression, so it returns the result of `Self.stringify(...)` without the `return` keyword. `Self` with a capital S is how the pull request calls its `private static` helper, and the chapters used here do not cover it.
+
+The `OnDestroy` closure writes `self.stopObservingDeviceOrientationIfNeeded()` with an explicit `self`. The Swift book says that an escaping closure, one that is stored and called after the function it was passed to returns, has to write `self` explicitly when it refers to the instance. It reminds you to check that no reference cycle forms. A nonescaping closure may leave it out. The pull request source does not show whether the Expo closures are escaping, but it writes `self.` in `OnDestroy`, `OnStartObserving` and `OnStopObserving`.
+
+## A closure that keeps self alive
+
+<Callout tone="warning" title="A stored closure can keep its owner in memory">
+Swift frees class instances with automatic reference counting (*ARC*), which counts the strong references to each instance and frees it when none are left. Closures are reference types too. If an object stores a closure and the closure's body uses `self`, the closure holds a strong reference back to the object. Neither can be freed, and the Swift book calls this a strong reference cycle. A capture list breaks it by declaring the captured reference `weak` or `unowned`: the chapter writes `[unowned self]` before the closure's parameters, or at the start of the body followed by `in`, and each item pairs `weak` or `unowned` with a reference such as `self`. A weak reference becomes `nil` when the instance is freed, so the closure has to handle an optional. The pull request closures have no capture list. Whether any of them forms a cycle depends on whether the object that stores the closure is also held by `self`, which the pull request source does not show. Its `KksiazekSystemThemeModule` does declare `private weak var observedScene: UIWindowScene?`, a weak property. Where a C++ lambda lists exactly what it copies or references, a Swift closure captures what it uses, as covered in [[cpp-lambdas-and-captures]].
+</Callout>
+
+## Check yourself
+
+<Reveal title="What happens if you add a new case to a Swift enum and forget it in a switch?">
+A `switch` over an enumeration without a `default` branch must cover every case, so the build fails until the new case is handled. With a `default` branch the code still compiles, because `default` covers any case that no earlier branch names, and the new case lands there silently. With `@unknown default` the compiler still accepts the code, but a case that is known at compile time and reaches that branch produces a warning. That warning tells you a new case has no switch case of its own, and the default still covers cases a library adds after the app is compiled.
+</Reveal>

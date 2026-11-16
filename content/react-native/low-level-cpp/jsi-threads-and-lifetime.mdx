@@ -1,0 +1,162 @@
+---
+title: JSI threads and lifetime
+type: note
+description: Which thread may touch a jsi::Runtime, how long JSI handles stay valid, and what React Native's CallInvoker offers for work that starts on another thread.
+tags: [jsi, cpp, threads, lifetime, react-native]
+created: 2026-11-15
+updated: 2026-11-15
+related: [jsi-runtime-and-values, jsi-host-functions-and-objects, cpp-ownership-and-raii, new-architecture]
+references:
+  - title: jsi.h in React Native
+    url: https://raw.githubusercontent.com/facebook/react-native/main/packages/react-native/ReactCommon/jsi/jsi/jsi.h
+    kind: repo
+  - title: CallInvoker.h in React Native
+    url: https://raw.githubusercontent.com/facebook/react-native/main/packages/react-native/ReactCommon/callinvoker/ReactCommon/CallInvoker.h
+    kind: repo
+---
+
+## The installer runs on the JavaScript thread
+
+The pull request declares its entry point in `JsiInstaller.hpp` with a comment above it: "Runs on the *JS* thread. iOS and Android both call this with the app runtime." The iOS glue in `KksiazekJsi.mm` calls `kksiazek::jsi::main(runtime)` from `installJSIBindingsWithRuntime:callInvoker:`, and the Android lambda in `JsiBindingsInstaller.cpp` calls `main(runtime)` too. Everything the installer does with the `jsi::Runtime`, from `task1` to `task7` and the readiness flag, therefore happens on that one thread, one call after another.
+
+That matches what `jsi.h` asks for. The header says a `Runtime` may not be thread-aware and cannot be used safely from multiple threads at once, and that the application is responsible for ensuring it is used safely. [[jsi-runtime-and-values]] states the rule. This note covers the two questions that follow once the installer has returned: how long a *JSI* handle stays valid, and how work that starts on another thread gets back to the runtime.
+
+## What jsi.h says about threads and lifetime
+
+| Topic | What the header says | What it means for a native module author |
+| --- | --- | --- |
+| Runtime and threads | A `Runtime` may not be thread-aware and cannot be used safely from multiple threads at once. The application ensures safety, for example with a single thread, a mutex or a serial queue. The rule covers the class methods and any method in the *API* that takes a `Runtime&`. Destructors (all but `~Scope`), operators and methods without a `Runtime&` argument are safe from any thread, and write operations on a single instance from more than one thread are still forbidden | A call that passes the runtime belongs on the thread that owns it. A worker thread needs another route back, which the `CallInvoker` sections show |
+| Handles | `String`, `Object` and the other handle classes build on `Pointer`, whose destructor calls `invalidate()` on the pointer value it holds | The engine reference ends when the C++ handle is destroyed, so the scope of a local variable sets how long that reference lasts |
+| Outliving the runtime | Objects associated with the `Runtime` must be destroyed before the `Runtime` is destroyed, or from the destructor of a managed `HostObject` or `HostFunction`. The header calls holding a *JSI* object in a non-Runtime-managed object, without cleaning it up before shutdown, the main source of unsafe behavior | A handle in a global, a class member or a cache needs a point where it is released before the runtime shuts down |
+| Copying a `Value` | `Value` can be moved or explicitly copied, and has no copy constructor. `Value(runtime, other)` creates a value from another `Value` lvalue | A copy takes the runtime as an argument, so it is a runtime call that follows the thread rule |
+| Destruction of host functions and host objects | The `std::function` of a host function and the destructor of a `HostObject` run when the garbage collector (*GC*) finalizes them, which may be as late as runtime shutdown and may be on an arbitrary thread. A `HostObject` destructor runs inside the *GC*, where a runtime operation is unsafe. The header suggests adding such work to a queue managed externally | Captured values need destructors that are safe to call on any thread, and a destructor has no runtime to call. [[jsi-host-functions-and-objects]] has the sketch with captures |
+
+## A handle that outlives its call
+
+```cpp
+#include <jsi/jsi.h>
+#include <memory>
+#include <string>
+
+using namespace facebook;
+
+namespace hub {
+
+struct Slot {
+  std::shared_ptr<jsi::Function> callback;  // a handle into the engine
+  std::string name;                          // plain C++ data
+};
+
+std::shared_ptr<Slot> installSlot(jsi::Runtime &runtime) {
+  auto slot = std::make_shared<Slot>();
+
+  // Risky shape: the handle is copied out of args and kept after the call.
+  auto saveCallback = [slot](jsi::Runtime &runtime,
+                             const jsi::Value &thisValue,
+                             const jsi::Value *args,
+                             size_t count) -> jsi::Value {
+    if (count < 1 || !args[0].isObject() ||
+        !args[0].asObject(runtime).isFunction(runtime)) {
+      throw jsi::JSError(runtime, "saveCallback() requires a function");
+    }
+
+    // The Function lives in slot->callback until the last owner of slot lets go.
+    // Its destructor needs the runtime still to be alive at that moment.
+    slot->callback = std::make_shared<jsi::Function>(
+        args[0].asObject(runtime).asFunction(runtime));
+    return jsi::Value::undefined();
+  };
+
+  // Safe shape: copy plain data out of the jsi values and keep only that.
+  auto saveName = [slot](jsi::Runtime &runtime,
+                         const jsi::Value &thisValue,
+                         const jsi::Value *args,
+                         size_t count) -> jsi::Value {
+    if (count < 1 || !args[0].isString()) {
+      throw jsi::JSError(runtime, "saveName() requires a string");
+    }
+
+    // The temporary jsi::String is destroyed at the end of this statement,
+    // inside the call, while the runtime is alive. Only std::string remains.
+    slot->name = args[0].asString(runtime).utf8(runtime);
+    return jsi::Value::undefined();
+  };
+
+  runtime.global().setProperty(
+      runtime,
+      "saveCallback",
+      jsi::Function::createFromHostFunction(
+          runtime, jsi::PropNameID::forAscii(runtime, "saveCallback"), 1, saveCallback));
+  runtime.global().setProperty(
+      runtime,
+      "saveName",
+      jsi::Function::createFromHostFunction(
+          runtime, jsi::PropNameID::forAscii(runtime, "saveName"), 1, saveName));
+
+  return slot;  // the caller now co-owns the slot, and the handle inside it
+}
+
+}  // namespace hub
+```
+
+This sketch is an illustration written for this note and has no counterpart in the pull request. The namespace `hub`, the struct `Slot`, the function `installSlot` and the names `saveCallback` and `saveName` are neutral stand-ins, and the includes are written out so it reads on its own.
+
+`saveName` copies a `std::string` out of the `jsi::String` and keeps that, so nothing in `slot` points into the engine after the call returns. `saveCallback` keeps a `jsi::Function` in `slot->callback`. The slot is shared between the two lambdas and the caller of `installSlot`, so the handle is destroyed when the last owner releases it. The caller is an owner outside anything the runtime manages, which is the situation the header names as the main source of unsafe behavior. When the lambdas are the last owners, the handle is destroyed from the destructor of a managed `HostFunction`, which the header allows. Whichever owner is last, the code has to arrange for the handle to be released before the runtime shuts down.
+
+## The CallInvoker interface
+
+```cpp
+#include <functional>
+
+namespace facebook::jsi {
+class Runtime;
+}
+
+namespace facebook::react {
+
+using CallFunc = std::function<void(jsi::Runtime &)>;
+
+/**
+ * An interface for a generic native-to-JS call invoker. See BridgeJSCallInvoker
+ * for an implementation.
+ */
+class CallInvoker {
+ public:
+  virtual void invokeAsync(CallFunc &&func) noexcept = 0;
+  virtual void invokeSync(CallFunc &&func) = 0;
+
+  virtual ~CallInvoker() = default;
+};
+
+} // namespace facebook::react
+```
+
+This is a reduced excerpt of `CallInvoker.h`. The comment above the class is copied from the header, which also includes `UmbrellaGuard.h` and `SchedulerPriority.h`. The excerpt leaves out an `invokeAsync` overload that takes a `SchedulerPriority` and falls back to a regular async call, two backward-compatibility overloads of `invokeAsync` and `invokeSync` that take a `std::function<void()>`, and the `NativeMethodCallFunc` alias with the `NativeMethodCallInvoker` class that follows the interface in the same file. The `#include <functional>` line and the `namespace facebook::jsi` forward declaration of `Runtime` are written out so the excerpt reads on its own.
+
+A `CallFunc` is a `std::function` that receives a `jsi::Runtime &`, and `invokeAsync` and `invokeSync` take one. The pull request uses neither. The iOS glue receives the invoker as `const std::shared_ptr<CallInvoker> &callInvoker` and writes `(void)callInvoker;` as its first statement, and the Android lambda takes `const std::shared_ptr<facebook::react::CallInvoker> &` as a second, unnamed parameter and calls `main(runtime)` without it.
+
+## Handing work back to the JavaScript thread
+
+```mermaid
+sequenceDiagram
+  participant N as Native thread
+  participant C as CallInvoker
+  participant J as JS thread
+  N->>C: invokeAsync(CallFunc)
+  C->>J: hand the CallFunc over
+  J->>J: CallFunc runs with the jsi::Runtime
+```
+
+Read it top to bottom. This is the purpose the header comment names for the interface, a native-to-*JS* call invoker: native code on its own thread hands a `CallFunc` to `invokeAsync`, and the function runs with the `jsi::Runtime` on the JavaScript thread. The excerpt says nothing about how calls are queued or ordered, so the diagram leaves that out.
+
+## One thread at a time
+
+<Callout tone="warning" title="Runtime calls belong on one thread">
+The header says the application has to make sure a `Runtime` is not used from multiple threads at once. A background thread that calls `setProperty`, `call` or any other method that takes the runtime, while the JavaScript thread runs, breaks that rule. A `CallFunc` receives the `jsi::Runtime &` as its argument.
+</Callout>
+
+## Check yourself
+
+<Reveal title="A timer thread finishes and needs to call a stored jsi::Function. What does the header suggest instead of calling it directly?">
+The `jsi.h` header does not name `CallInvoker`. Its closest advice, in the `HostObject` destructor comment, is to add *JS* operations or other nontrivial work to a work queue and manage it externally. `CallInvoker.h` describes `CallInvoker` as a generic native-to-*JS* call invoker whose `CallFunc` takes the `jsi::Runtime &`, so handing a `CallFunc` to `invokeAsync` is this note's reading of how the timer thread gets back to the runtime, and the header does not state it. The stored `jsi::Function` is a handle, so the header's lifetime comment applies: it has to be destroyed before the `Runtime` is destroyed, or from the destructor of a managed `HostObject` or `HostFunction`. The files this note draws on from the pull request contain no thread hand-off.
+</Reveal>

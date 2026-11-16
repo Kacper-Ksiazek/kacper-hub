@@ -1,0 +1,108 @@
+---
+title: Hashes and blocks
+type: note
+description: How SHA-256 hashes link blocks into a chain, what a block header holds, and why a Merkle tree lets you prove one transaction with a few hashes.
+tags: [blockchain, hash, sha-256, merkle-tree, block]
+created: 2026-11-14
+updated: 2026-11-14
+order: 2
+related: [what-is-blockchain, keys-and-signatures, transactions-and-nodes, mining]
+references:
+  - title: Bitcoin, A Peer-to-Peer Electronic Cash System
+    url: https://bitcoin.org/bitcoin.pdf
+    kind: paper
+  - title: Blocks in Ethereum
+    url: https://ethereum.org/en/developers/docs/blocks/
+    kind: docs
+  - title: Node.js crypto module
+    url: https://nodejs.org/api/crypto.html
+    kind: docs
+---
+
+The chain in blockchain is made of hashes. Each block stores the hash of the block before it, so the whole history is bound together. This note covers the hash function, the block layout, and the Merkle tree. The big picture is in [[what-is-blockchain]].
+
+## Hash functions
+
+A hash function maps any input to a fixed-size output. Bitcoin uses *SHA-256*, which always returns 256 bits, written as 64 hex characters, and hashes a block header with it applied twice (see [[mining]]). Three properties matter:
+
+- Deterministic: the same input always gives the same output.
+- One-way: from the output you cannot recover the input, you can only guess inputs and compare.
+- Sensitive: changing one character of the input changes the whole output in an unpredictable way.
+
+### Two inputs, two unrelated digests
+
+```ts
+import { createHash } from 'node:crypto';
+
+const sha256 = (text: string) =>
+  createHash('sha256').update(text).digest('hex');
+
+console.log(sha256('hello'));
+console.log(sha256('hello!'));
+```
+
+This is a Node snippet using the built-in `crypto` module. Running it prints these two digests:
+
+```text
+2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824
+ce06092fb948d9ffac7d1a376e404b26b7575bcc11ee05a4615fef4fec3a308b
+```
+
+One added character gives a digest with no visible relation to the first one. That is the property blocks rely on.
+
+## What a block holds
+
+A block has a header and a body. The body is the list of transactions. The header is a small fixed record, and the block hash is the hash of the header only.
+
+| Header field | Purpose |
+| --- | --- |
+| Previous block hash | Links this block to its parent |
+| Merkle root | One hash that commits to every transaction in the body |
+| Timestamp | Roughly when the block was produced |
+| Nonce | A number that miners change to search for a valid hash, see [[mining]] |
+| Difficulty target | How small the block hash must be to count as valid |
+
+## The chain
+
+```mermaid
+flowchart LR
+  B1[Block 1<br/>prev hash: 0000<br/>tx root: R1<br/>nonce: n1] --> B2[Block 2<br/>prev hash: hash of block 1<br/>tx root: R2<br/>nonce: n2]
+  B2 --> B3[Block 3<br/>prev hash: hash of block 2<br/>tx root: R3<br/>nonce: n3]
+```
+
+Read it left to right. Each box is a header, and each arrow means the next block stores the hash of the box it points from. Block 1 is the first block, so it has no real parent.
+
+### What happens if someone edits block 2
+
+<Steps>
+  <Step title="Change a transaction">
+  The attacker alters one transaction in block 2, for example the amount of a payment.
+  </Step>
+  <Step title="The Merkle root changes">
+  The transaction hash changes, so the tree above it changes, so block 2 has a new Merkle root and therefore a new header.
+  </Step>
+  <Step title="The block 2 hash changes">
+  The hash of the header is now different from the one block 3 stored as its previous hash. The link between block 2 and block 3 is broken.
+  </Step>
+  <Step title="Every later block must be rebuilt">
+  To make block 3 valid again the attacker must change its header, which changes its hash, which breaks block 4, and so on to the tip. Under proof of work each rebuilt block also needs a fresh valid nonce, which is the expensive part. Honest nodes meanwhile keep extending the original chain.
+  </Step>
+</Steps>
+
+## Merkle tree
+
+Transactions are hashed one by one. The hashes are then paired and hashed together, level by level, until one hash is left. That hash is the Merkle root stored in the header.
+
+```mermaid
+flowchart BT
+  T1[Hash of tx 1] --> H12[Hash 1 and 2]
+  T2[Hash of tx 2] --> H12
+  T3[Hash of tx 3] --> H34[Hash 3 and 4]
+  T4[Hash of tx 4] --> H34
+  H12 --> R[Merkle root]
+  H34 --> R
+```
+
+Read it bottom to top. Leaves are transaction hashes, each level hashes pairs of the level below, and the top node is the root in the header.
+
+To prove that transaction 3 is in the block, you send the transaction plus the sibling hashes along its path: hash of tx 4 and hash 1 and 2. The verifier recomputes the root and compares it with the header. That takes about log2(n) hashes, so a block with a thousand transactions needs around ten. Light clients use this to check a payment without downloading whole blocks.

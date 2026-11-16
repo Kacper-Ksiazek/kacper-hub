@@ -12,21 +12,21 @@ import Steps from '../content/Steps.astro';
 import Tab from '../content/Tab.astro';
 import Tabs from '../content/Tabs.astro';
 import Icon from '../Icon.astro';
-import TypeIcon from '../TypeIcon.astro';
 import Breadcrumbs from '../breadcrumbs/breadcrumbs.astro';
 import { folderCrumbs } from '../breadcrumbs/crumbs';
 import HubLayout from '../../layouts/HubLayout.astro';
-import { relativeDay } from '../../lib/content/dates';
-import SeeAlso from './components/see-also.astro';
+import EntryPager from './components/entry-pager.astro';
+import EntryToc from './components/entry-toc.astro';
 import Sources from './components/sources.astro';
-import { seeAlsoIds } from './related';
+import { folderNeighbours } from './sequence';
+import { TOC_MIN_ITEMS, tocItems } from './toc';
 import type { EntryViewProps } from './types';
 import { wikiDefinitions } from './wiki';
 
 interface Props extends EntryViewProps {}
 
 const { hub, entry } = Astro.props;
-const { Content } = await render(entry.entry);
+const { Content, headings } = await render(entry.entry);
 const contentBlocks = { Callout, Compare, Side, Steps, Step, Tabs, Tab, Reveal, Figure, Pair, Sample };
 const isMdx = entry.entry.filePath?.endsWith('.mdx') ?? false;
 const crumbs = folderCrumbs(entry.id, (path) => hub.folders.get(path)?.title);
@@ -38,34 +38,35 @@ const definitions = wikiDefinitions(
   })),
 );
 const hasMermaid = /```mermaid|~~~mermaid/.test(entry.body);
-const seeAlso = seeAlsoIds(entry.detail.related, entry.detail.backlinks);
+const toc = tocItems(headings);
+const hasToc = toc.length >= TOC_MIN_ITEMS;
+const neighbours = folderNeighbours(hub.folders.get(entry.folder)?.entries ?? [], entry.id);
 ---
 
 <HubLayout hub={hub} title={entry.data.title} description={entry.data.description} current={entry.id}>
-  <article class="entry" data-pagefind-body>
-    <Breadcrumbs crumbs={crumbs} />
-    <header class="entry-head">
-      <div class="entry-title">
-        <span class="entry-mark">
-          <TypeIcon type={entry.data.type} size={28} />
-        </span>
-        <h1>{entry.data.title}</h1>
+  <article class:list={['entry', { 'has-toc': hasToc }]} data-pagefind-body>
+    <div class="entry-main">
+      <Breadcrumbs crumbs={crumbs} />
+      <header class="entry-head">
+        <div class="entry-title">
+          <h1>{entry.data.title}</h1>
+        </div>
+      </header>
+      <p class="lede">{entry.data.description}</p>
+      {hasToc && <EntryToc items={toc} variant="inline" />}
+      <div class="lede-rule"></div>
+      <div class="prose">{isMdx ? <Content components={contentBlocks} /> : <Content />}</div>
+      <div class="lede-rule"></div>
+      <div class="entry-sections">
+        <Sources references={entry.detail.references} />
+        <EntryPager hub={hub} neighbours={neighbours} />
       </div>
-      <span class="meta-updated">
-        <Icon name="Clock" size={15} />
-        <time datetime={entry.summary.updated} title={entry.summary.updated}>
-          Updated {relativeDay(entry.summary.updated)}
-        </time>
-      </span>
-    </header>
-    <p class="lede">{entry.data.description}</p>
-    <div class="lede-rule"></div>
-    <div class="prose">{isMdx ? <Content components={contentBlocks} /> : <Content />}</div>
-    <div class="lede-rule"></div>
-    <div class="entry-sections">
-      <SeeAlso hub={hub} ids={seeAlso} />
-      <Sources references={entry.detail.references} />
     </div>
+    {hasToc && (
+      <aside class="entry-rail">
+        <EntryToc items={toc} variant="rail" />
+      </aside>
+    )}
   </article>
   <div class="wiki-popover" id="wiki-popover" hidden role="tooltip">
     <strong></strong>
@@ -79,6 +80,7 @@ const seeAlso = seeAlsoIds(entry.detail.related, entry.detail.backlinks);
   ></script>
   <script>
     import './entry-client';
+    import './section-nav-client';
   </script>
   <template id="code-copy-button">
     <button type="button" class="code-copy icon-button" aria-label="Copy code">
@@ -93,6 +95,16 @@ const seeAlso = seeAlsoIds(entry.detail.related, entry.detail.backlinks);
   <script>
     import '../../scripts/copy-code';
   </script>
+  <template id="diagram-expand-button">
+    <button type="button" class="diagram-expand icon-button" aria-label="Open diagram full size">
+      <Icon name="Maximize2" size={15} />
+    </button>
+  </template>
+  <template id="diagram-close-button">
+    <button type="button" class="diagram-dialog-close icon-button" aria-label="Close diagram">
+      <Icon name="X" size={18} />
+    </button>
+  </template>
   {hasMermaid && <script>
     import '../../scripts/diagrams';
   </script>}

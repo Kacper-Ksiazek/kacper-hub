@@ -1,0 +1,228 @@
+---
+title: JSI runtime and values
+type: note
+description: How jsi::Runtime gives C++ a handle on the JavaScript engine, how jsi::Value, String, Object and Array map to JavaScript values, and how C++ puts them on the global object.
+tags: [jsi, cpp, hermes, react-native]
+created: 2026-11-15
+updated: 2026-11-15
+related: [cpp-for-js-developers, cpp-ownership-and-raii, cpp-lambdas-and-captures, new-architecture]
+references:
+  - title: jsi.h in React Native
+    url: https://raw.githubusercontent.com/facebook/react-native/main/packages/react-native/ReactCommon/jsi/jsi/jsi.h
+    kind: repo
+---
+
+## The runtime is the engine you hold
+
+A `jsi::Runtime` is the C++ handle on one JavaScript engine, which is Hermes by default in React Native (see [[new-architecture]]). The installer in the pull request receives it as a parameter, and the *JSI* calls in the sketches take it as the first argument: `setProperty(runtime, ...)`, `createFromUtf8(runtime, ...)`, `getValueAtIndex(runtime, ...)`. A value only means something inside the engine that made it, so the runtime argument says which engine to ask.
+
+This is the object that replaces a bridge message. With the legacy bridge, JavaScript and native code swapped serialized messages. With *JSI*, C++ holds the engine and reads or writes its values directly, in the same call.
+
+The header gives a hard rule about threads. A `Runtime` cannot be used safely from multiple threads at once, and the application is responsible for ensuring that, for example by using it from a single thread, using a mutex, or doing all work on a serial queue. The header's own wording is that this applies to the methods of the class and to any method in the *API* that takes a `Runtime&`. The sketches below are reduced stand-ins for the pull request code, and the namespace `hub` and the function names `installScalars` and `installArray` are neutral stand-ins, as in [[cpp-for-js-developers]].
+
+In the header, the *API* methods take an `IRuntime&`, an interface that `Runtime` implements. Passing a `jsi::Runtime&` works, so the sketches keep writing `runtime`.
+
+## Values and handles
+
+`jsi::Value` is one C++ type that holds a JavaScript undefined, null, boolean, number, symbol, bigint, string or object. A default-constructed `Value` is `undefined`, and the type has no copy constructor. It can be moved, and copying is explicit through `Value(runtime, other)`, which takes the runtime like the *JSI* calls that read or create engine values.
+
+`String`, `Object` and `Array` are different. They are handles built on a base class named `Pointer`, which holds a pointer to a value inside the engine. The destructor of `Pointer` calls `invalidate()` on that pointer, so the engine's reference is released when the C++ handle goes away. This is the *RAII* pattern from [[cpp-ownership-and-raii]]: the C++ object owns a resource that lives in the engine. Each of these classes can be moved but has no copy constructor, which fits a single owner. A function that only reads one takes it by `const&`, and each handle is used with the runtime that created it.
+
+`Array` derives from `Object`, and `Function` derives from `Object` too, so an array or a function is an object that the header gives extra methods.
+
+## JavaScript value, JSI type
+
+| JS value | C++ type/constructor | Check or conversion to read back |
+| --- | --- | --- |
+| `undefined` | `jsi::Value::undefined()` or `jsi::Value()` | `isUndefined()` |
+| `null` | `jsi::Value::null()` or `jsi::Value(nullptr)` | `isNull()` |
+| boolean | `jsi::Value(true)` | `isBool()` |
+| number | `jsi::Value(42)` or `jsi::Value(1.5)` | `isNumber()`, `asNumber()` |
+| string | `jsi::String::createFromUtf8(runtime, "text")` | `isString()`, `asString(runtime).utf8(runtime)` |
+| array | `jsi::Array(runtime, length)` | `asObject(runtime).asArray(runtime)`, `length(runtime)`, `getValueAtIndex(runtime, i)` |
+| object | `jsi::Object(runtime)` | `isObject()`, `asObject(runtime)` |
+| function | `jsi::Function::createFromHostFunction(...)` | `isFunction(runtime)` on an `Object`, `call(runtime, args)` |
+
+`Value` has constructors for `bool`, `double` and `int`, which is why a bare `42` or `false` converts to a `jsi::Value`. The `as...` methods throw when the value has the wrong type, and the `get...` methods assert, so the sketches use `as...`. How a host function is built and registered is covered in [[cpp-lambdas-and-captures]].
+
+## Injecting a number, a boolean and a string
+
+```cpp
+#include <jsi/jsi.h>
+#include <string>
+
+using namespace facebook;
+
+namespace hub {
+
+static void jsLog(jsi::Runtime &runtime, const std::string &message) {
+  auto console = runtime.global().getPropertyAsObject(runtime, "console");
+  auto log = console.getPropertyAsFunction(runtime, "log");
+
+  log.call(runtime, jsi::String::createFromUtf8(runtime, "[C++] " + message));
+}
+
+void installScalars(jsi::Runtime &runtime) {
+  jsLog(runtime, "Starting JSI workshop");
+
+  runtime.global().setProperty(
+      runtime,
+      "answerToTheUltimateQuestionOfLifeTheUniverseAndEverything",
+      jsi::Value(42));
+
+  const char *wednesdayName = "isWednesday";
+  jsi::Value wednesday = jsi::Value(false);
+  runtime.global().setProperty(runtime, wednesdayName, wednesday);
+
+  const char *workshopNameKey = "workshopName";
+  jsi::Value workshop = jsi::String::createFromUtf8(runtime, "JSI workshop");
+  runtime.global().setProperty(runtime, workshopNameKey, workshop);
+}
+
+}  // namespace hub
+```
+
+This is the shape of `task1` to `task3` from the pull request. `runtime.global()` returns the JavaScript global object, a place that C++ and JavaScript share, so a property set there is visible to JavaScript as a global variable. The property name is a C string (`const char *`). A bare `42` or `false` converts to a `jsi::Value`, and a `jsi::String` built by `createFromUtf8` is moved into a `jsi::Value`. In JavaScript the results read as `answerToTheUltimateQuestionOfLifeTheUniverseAndEverything === 42`, `isWednesday === false` and `workshopName === 'JSI workshop'`.
+
+The `jsLog` helper is reduced from the pull request too. It reads the `console` property of the global as an object, gets the `log` function from it with `getPropertyAsFunction`, and calls it from C++ with a string, so the message appears in the JavaScript console.
+
+## Injecting an array
+
+```cpp
+#include <jsi/jsi.h>
+
+using namespace facebook;
+
+namespace hub {
+
+void installArray(jsi::Runtime &runtime) {
+  jsi::Array arrayValue(runtime, 3);
+
+  arrayValue.setValueAtIndex(runtime, 0, 42);
+  arrayValue.setValueAtIndex(runtime, 1, true);
+  arrayValue.setValueAtIndex(
+      runtime, 2, jsi::String::createFromUtf8(runtime, "JSI workshop"));
+
+  runtime.global().setProperty(runtime, "myAwesomeArray", arrayValue);
+}
+
+}  // namespace hub
+```
+
+This is the shape of `task4`. `jsi::Array arrayValue(runtime, 3)` asks the engine for an array of length 3 whose elements start as `undefined`. Each `setValueAtIndex` writes one element, and the header says an index outside the array's range throws. The elements have three different types, which is fine because every slot is a `jsi::Value`. JavaScript reads `myAwesomeArray` as `[42, true, 'JSI workshop']`.
+
+## From a C++ call to a JavaScript global
+
+```mermaid
+flowchart LR
+  A[Installer runs once<br/>with the Runtime] --> B[task calls setProperty<br/>on runtime.global]
+  B --> C[Property lives on the<br/>global object]
+  C --> D[JavaScript reads the<br/>property by name]
+  A -.->|sets last| E[Readiness flag<br/>on the global]
+  E -.-> D
+```
+
+Read it left to right. The installer runs once with the `Runtime`, each task calls `setProperty` on the global object, and JavaScript then reads the same property by name, with no bridge message in between. The dotted arrow is the readiness flag, which the pull request's `main` sets after `task1` to `task7` have run.
+
+## Typing the globals on the JavaScript side
+
+```ts
+declare global {
+  var __kksiazekJsiReady: boolean;
+
+  var answerToTheUltimateQuestionOfLifeTheUniverseAndEverything: number;
+  var isWednesday: boolean;
+  var workshopName: string;
+  var myAwesomeArray: [number, boolean, string];
+}
+
+export {};
+```
+
+This is the part of the pull request's `global.d.ts` that covers the values from this note. In the pull request, TypeScript knows these globals because the declaration file says so, and no step checks the declaration against the C++ code, so if the installer sets `isWednesday` to a number, the type still says `boolean` and the mismatch shows up at runtime. The installer sets `__kksiazekJsiReady` to `true` after the tasks run, so the intended use is that JavaScript checks it before reading the other globals.
+
+## Reading arguments and throwing
+
+```cpp
+#include <jsi/jsi.h>
+#include <string>
+
+using namespace facebook;
+
+namespace hub {
+
+auto calculate = [](jsi::Runtime &runtime, const jsi::Value &thisValue,
+                    const jsi::Value *args, size_t count) -> jsi::Value {
+  if (count < 2) {
+    throw jsi::JSError(runtime, "calculate() requires at least 2 arguments");
+  }
+
+  if (!args[0].isObject() || !args[0].asObject(runtime).isArray(runtime)) {
+    throw jsi::JSError(
+        runtime, "calculate() requires an array of numbers as the first argument");
+  }
+
+  jsi::Array array = args[0].asObject(runtime).asArray(runtime);
+  size_t arrayLength = array.length(runtime);
+
+  if (arrayLength < 2) {
+    throw jsi::JSError(
+        runtime, "calculate() requires an array of at least 2 numbers");
+  }
+
+  if (!args[1].isString()) {
+    throw jsi::JSError(
+        runtime, "calculate() requires a string as the second argument");
+  }
+
+  std::string operation = args[1].asString(runtime).utf8(runtime);
+
+  if (operation != "add" && operation != "subtract" && operation != "multiply") {
+    throw jsi::JSError(
+        runtime, "calculate() requires 'add', 'subtract', or 'multiply'");
+  }
+
+  auto readNumber = [&runtime, &array](size_t index) -> double {
+    jsi::Value value = array.getValueAtIndex(runtime, index);
+
+    if (!value.isNumber()) {
+      throw jsi::JSError(
+          runtime, "calculate() requires a number at index " + std::to_string(index));
+    }
+
+    return value.asNumber();
+  };
+
+  double result = readNumber(0);
+
+  for (size_t i = 1; i < arrayLength; i++) {
+    double number = readNumber(i);
+
+    if (operation == "add") {
+      result += number;
+    } else if (operation == "subtract") {
+      result -= number;
+    } else if (operation == "multiply") {
+      result *= number;
+    }
+  }
+
+  return jsi::Value(result);
+};
+
+}  // namespace hub
+```
+
+This is the `calculate` lambda from `task6`, reduced in the wording of its error messages, in the namespace `hub`, and by lifting it out of `task6`, where the pull request registers it on the global with `createFromHostFunction`. Arguments arrive as a `const jsi::Value *` plus a `count`, so the code first checks `count`, then checks that `args[0]` is an object and that the object is an array, and only then narrows it with `asObject(runtime).asArray(runtime)`. It checks the array length, checks that `args[1]` is a string before reading it with `asString(runtime).utf8(runtime)`, and validates the operation name. The `readNumber` lambda reads each element with `getValueAtIndex` and tests `isNumber()` before `asNumber()`, so the untyped *JS* arguments are checked before they are used. The lambda itself is registered as a global function through `createFromHostFunction`, as covered in [[cpp-lambdas-and-captures]].
+
+## A C++ exception becomes a JavaScript error
+
+<Callout tone="warning" title="Validate before narrowing">
+The header says that when a host function throws a C++ exception, a *JS* `Error` is created and thrown into the caller. A `jsi::JSError` carries the message you chose. An unrelated C++ exception also becomes a *JS* error, and when it extends `std::exception`, the error's message is whatever `what()` returns. The narrowing calls `asObject`, `asArray` and `asString` throw a `jsi::JSIException` when the value has the wrong type, so the checks in the sketch run first, and the message that reaches JavaScript is one you wrote. The `get...` variants assert instead of throwing, so they suit code that has already checked the type.
+</Callout>
+
+## Check yourself
+
+<Reveal title="Why does every jsi::Array and jsi::String call take the runtime as an argument?">
+These objects are handles into one engine's memory, so reading, creating or converting them needs the engine that owns them. The runtime argument names it. That also shows the limit: a handle belongs to the runtime that made it, and the header forbids using a runtime from multiple threads at once, so a value is used with its own runtime and from one thread at a time.
+</Reveal>
