@@ -1,0 +1,234 @@
+---
+title: Gesture-driven animation
+type: note
+description: Patterns where Gesture Handler and Reanimated meet, built around an orbit camera, a tap that selects, a smooth focus, and a simulation.
+tags: [react-native, gesture-handler, reanimated, worklets, shared-values, ui-thread]
+created: 2026-11-17
+updated: 2026-11-17
+order: 6
+related: [reanimated, react-native-gesture-handler, react-native-worklets, reanimated-api, recognizable-gestures]
+references:
+  - title: Integration with Reanimated
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/fundamentals/reanimated-interactions
+    kind: docs
+  - title: useSimultaneousGestures
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/composition/use-simultaneous-gestures
+    kind: docs
+  - title: useFrameCallback
+    url: https://docs.swmansion.com/react-native-reanimated/docs/advanced/useFrameCallback/
+    kind: docs
+  - title: scheduleOnRN
+    url: https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnRN
+    kind: docs
+  - title: scheduleOnUI
+    url: https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnUI
+    kind: docs
+  - title: "Reanimated: Handling gestures"
+    url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/handling-gestures/
+    kind: docs
+---
+
+## The one idea
+
+Shared values are the single source of truth. Gestures write them, animations write them, a frame callback writes them, and readers turn them into what you see. React only hears about the few moments that change the screen's meaning, such as "an item was selected".
+
+| Term | Plain meaning |
+| --- | --- |
+| Shared value | The box both threads see. |
+| Start value | The box copied in `onActivate`, so a gesture continues from where the last one ended. |
+| Hit test | Finding the item under the finger. |
+| Source of truth | The one place a value is written from. |
+
+The running example is a small 3D scene: planets orbit a sun, a camera orbits the scene, the user drags to rotate, pinches to zoom, and taps a planet to focus it. The mechanisms behind each piece are in [[reanimated]], [[react-native-gesture-handler]], and [[react-native-worklets]].
+
+## Who writes which box
+
+Read the diagram as "arrows point at the box a piece writes, and from the box to what reads it".
+
+```mermaid
+flowchart LR
+  P[Pan and pinch<br/>UI thread] --> CAM[yaw, pitch,<br/>distance]
+  F[Focus worklet<br/>withTiming] --> CAM
+  CAM --> SIM[Frame callback<br/>simulation]
+  SIM --> POS[projections]
+  POS --> S[Animated styles<br/>and props]
+  POS --> T[Tap hit test<br/>UI thread]
+  T -->|scheduleOnRN| R[React state:<br/>selected item]
+  R -->|effect + scheduleOnUI| F
+```
+
+Only one arrow enters React and one leaves it. Everything else stays on the *UI* thread.
+
+## Pan and pinch drive an orbit camera
+
+The camera is three boxes: `yaw` (turn left and right), `pitch` (tilt up and down), and `distance` (zoom). A pan changes yaw and pitch, a pinch changes distance. Both use the start-value pattern and clamp with small worklets.
+
+```tsx
+const startYaw = useSharedValue(0);
+const startPitch = useSharedValue(DEFAULT_PITCH);
+const startDistance = useSharedValue(BASE_DISTANCE);
+
+const pan = usePanGesture({
+  maxPointers: 1,
+  onActivate: () => {
+    startYaw.set(yaw.get());
+    startPitch.set(pitch.get());
+  },
+  onUpdate: (event) => {
+    yaw.set(startYaw.get() + event.translationX * RADIANS_PER_POINT);
+    pitch.set(clampPitch(startPitch.get() - event.translationY * RADIANS_PER_POINT));
+  },
+});
+
+const pinch = usePinchGesture({
+  onActivate: () => {
+    startDistance.set(distance.get());
+  },
+  onUpdate: (event) => {
+    if (event.scale <= 0) return;
+    distance.set(clampDistance(startDistance.get() / event.scale));
+  },
+});
+```
+
+`maxPointers: 1` limits the pan to one finger: if more fingers land before it activates, the pan fails, so a pinch whose fingers land together does not also start a rotation. Yaw is not clamped, so the camera can spin all the way around. Pitch is clamped so the camera never flips over the top.
+
+### Run them together
+
+Pan, pinch, and tap share one view and should not cancel each other, so they go into `useSimultaneousGestures` and one detector.
+
+```tsx
+const gesture = useSimultaneousGestures(pinch, pan, tap);
+```
+
+## A tap that hit-tests on the UI thread
+
+The tap answers "which planet is under the finger?" without asking React. The planets' screen positions are already in a shared value, written by the simulation every frame. The tap reads them in the same thread, then tells React the answer.
+
+```tsx
+const tap = useTapGesture({
+  maxDistance: TAP_SLOP,
+  onActivate: (event) => {
+    const { width, height } = viewport.get();
+    if (width <= 0 || height <= 0) return;
+
+    const hit = findBodyAt(event.x - width / 2, event.y - height / 2, projections.get());
+
+    if (hit === -1) {
+      scheduleOnRN(onSelect, null);
+      return;
+    }
+
+    focusOnUI(hit);
+    scheduleOnRN(onSelect, hit);
+  },
+});
+```
+
+`maxDistance` makes the tap fail if the finger travels too far, so the start of a drag is not read as a tap. `event.x` and `event.y` are relative to the detector view, so subtracting half the view size gives a position measured from the center. `findBodyAt` is a worklet. `onSelect` is a prop from React, and `scheduleOnRN` runs it on the *JS* thread with the index as its argument.
+
+## One focus worklet, called from two places
+
+Focusing a planet animates the camera toward it. The user can ask for that by tapping the planet (*UI* thread) or by pressing a button in a list (*JS* thread). Both paths run the same worklet.
+
+```tsx
+const focusOnUI = useCallback(
+  (index: number) => {
+    'worklet';
+    const target = focusDistanceFor(SIZES[index], viewport.get());
+    focusedIndex.set(index);
+    distance.set(withTiming(target, { duration: FOCUS_MS }));
+  },
+  [distance, focusedIndex, viewport],
+);
+```
+
+`useCallback` keeps the function stable between renders, and the `'worklet'` line is needed because the Babel plugin does not workletize a function inside `useCallback` on its own.
+
+### From a gesture: call it directly
+
+The tap callback is already a worklet on the *UI* thread, so it calls `focusOnUI(hit)` like any function. No scheduling is needed.
+
+### From React: scheduleOnUI in an effect
+
+A list button sets React state. An effect sees the new request and sends the same worklet to the *UI* thread, with the argument in the same call.
+
+```tsx
+useEffect(() => {
+  if (!focusRequest) return;
+  scheduleOnUI(focusOnUI, focusRequest.index);
+}, [focusOnUI, focusRequest]);
+```
+
+<Callout tone="advice" title="Write the animation once">
+Put the animation in one worklet. A gesture calls it directly, React reaches it with `scheduleOnUI`. Both paths then animate the same boxes the same way.
+</Callout>
+
+## A simulation in useFrameCallback
+
+The planets move every frame, and their screen positions depend on the camera boxes that gestures change. A recipe cannot express that, so one frame callback does the math and writes the results into boxes.
+
+```tsx
+const frame = useFrameCallback((frameInfo) => {
+  const rawDt = (frameInfo.timeSincePreviousFrame ?? 16) / 1000;
+
+  const next = stepSimulation({
+    dt: Math.min(rawDt, 0.05),
+    orbits: orbitAngles.get(),
+    yaw: yaw.get(),
+    pitch: pitch.get(),
+    distance: distance.get(),
+    viewport: viewport.get(),
+  });
+
+  orbitAngles.set(next.orbits);
+  projections.set(next.projections);
+}, false);
+```
+
+`stepSimulation` is a worklet that returns new arrays, and each one goes into its box with `set`, never by changing the old array. The callback reads the camera boxes, so a drag in the middle of a frame shows up in the next one. Planet styles read `projections` with `useAnimatedStyle`, and the tap reads the same `projections` for its hit test.
+
+### Pause it with the screen
+
+The second argument `false` starts the callback paused. An effect turns it on and off with the screen.
+
+```tsx
+useEffect(() => {
+  frame.setActive(isActive);
+}, [frame, isActive]);
+```
+
+<Reveal title="Why clamp dt to 0.05 seconds?">
+After the app returns from the background, the first `timeSincePreviousFrame` can be seconds long. One huge step would jump the planets forward. The clamp keeps one step at most 50 ms, as if the simulation had paused too.
+</Reveal>
+
+## Show a box in a small indicator
+
+Any component can read a box it receives as a prop. A zoom indicator takes `distance` and scales a ring, with no React state in between.
+
+```tsx
+function ZoomIndicator({ distance }: { distance: SharedValue<number> }) {
+  const ringStyle = useAnimatedStyle(() => {
+    const t = zoomToUnit(distance.get());
+    return { transform: [{ scale: 0.5 + t * 2 }] };
+  });
+
+  return <Animated.View style={[styles.ring, ringStyle]} />;
+}
+```
+
+A reset button in the same component is plain React: `onPress` runs on the *JS* thread and calls `distance.set(withTiming(BASE_DISTANCE))`.
+
+## Check yourself
+
+<Reveal title="Why does the tap read projections instead of asking React where the planets are?">
+React does not know: positions change every frame in a shared value and never pass through state. Reading the box on the *UI* thread gives the positions the user sees right now.
+</Reveal>
+
+<Reveal title="Why does the gesture call focusOnUI directly but the effect uses scheduleOnUI?">
+The gesture callback already runs on the *UI* thread, so a worklet call is an ordinary call. The effect runs on the *JS* thread, and `scheduleOnUI` is how *JS* code runs a worklet on the *UI* thread.
+</Reveal>
+
+<Reveal title="What happens if pinch and pan are not composed?">
+A detector takes one gesture object, so pinch and pan must be composed. With `useCompetingGestures` or `useExclusiveGestures` only one could be active, so zooming while rotating would stop working. `useSimultaneousGestures` lets both run.
+</Reveal>

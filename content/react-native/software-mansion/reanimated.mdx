@@ -1,12 +1,12 @@
 ---
 title: React Native Reanimated
 type: note
-description: How Reanimated runs animation logic on the UI thread via shared values and worklets, and how that differs from the core Animated API on legacy paths.
+description: How Reanimated works inside, built up from shared values, animation recipes, readers, and the frame loop on the UI thread.
 tags: [react-native, reanimated, animation, worklets, shared-values, ui-thread]
 created: 2026-10-28
-updated: 2026-10-28
+updated: 2026-11-17
 order: 2
-related: [new-architecture, expo, react-native-gesture-handler, react-native-worklets, skia-and-reanimated, react-navigation-animations]
+related: [react-native-worklets, reanimated-api, react-native-gesture-handler, gesture-driven-animation, new-architecture, expo, skia-and-reanimated, react-navigation-animations]
 references:
   - title: "Reanimated fundamentals: Getting started"
     url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/getting-started/
@@ -14,187 +14,276 @@ references:
   - title: Reanimated glossary
     url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary/
     kind: docs
-  - title: Your first animation
-    url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/your-first-animation/
+  - title: useSharedValue
+    url: https://docs.swmansion.com/react-native-reanimated/docs/core/useSharedValue/
     kind: docs
-  - title: Animating styles and props
-    url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/animating-styles-and-props/
+  - title: useAnimatedStyle
+    url: https://docs.swmansion.com/react-native-reanimated/docs/core/useAnimatedStyle/
     kind: docs
-  - title: Customizing animations
-    url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/customizing-animation/
+  - title: useDerivedValue
+    url: https://docs.swmansion.com/react-native-reanimated/docs/core/useDerivedValue/
+    kind: docs
+  - title: useAnimatedProps
+    url: https://docs.swmansion.com/react-native-reanimated/docs/core/useAnimatedProps/
+    kind: docs
+  - title: useFrameCallback
+    url: https://docs.swmansion.com/react-native-reanimated/docs/advanced/useFrameCallback/
+    kind: docs
+  - title: withRepeat
+    url: https://docs.swmansion.com/react-native-reanimated/docs/animations/withRepeat/
+    kind: docs
+  - title: cancelAnimation
+    url: https://docs.swmansion.com/react-native-reanimated/docs/core/cancelAnimation/
+    kind: docs
+  - title: Worklets guide
+    url: https://docs.swmansion.com/react-native-reanimated/docs/guides/worklets/
     kind: docs
   - title: React Native Reanimated repository
     url: https://github.com/software-mansion/react-native-reanimated
     kind: repo
 ---
 
-## What Reanimated is and what problem it solves
+## The one-sentence model
 
-React Native Reanimated is Software Mansion's animation library for React Native, aimed at animations on the UI thread. It targets smooth interactions by keeping frame updates off the congested JavaScript render path and running them on the native *UI* thread instead. Teams often pair it with gesture libraries so drags and springs stay responsive under load; this note stays on animation mechanics, not gesture handlers.
+React describes what is on screen. Reanimated changes how it looks this frame, without a React re-render.
 
-## Core Animated versus Reanimated on the thread model
+Everything below adds one layer to that sentence: a box that holds the number, a recipe that moves the number, readers that turn the number into a style, and the frame loop that runs all of it on the *UI* thread.
 
-<Compare>
-  <Side title="React Native Animated (typical path)" kicker="JS scheduling" icon="Workflow">
-  Many `Animated` updates still round-trip through JavaScript scheduling and legacy async native messaging. **Rapid input can stutter when the *JS* thread is busy with React work**, because each frame may wait for a bridge-era path to deliver the next style.
-  </Side>
-  <Side title="Reanimated (UI thread path)" kicker="UI thread" icon="Smartphone">
-  Shared values and workletized style functions can update native views on the *UI* thread while React props stay stable. Motion continues even when JavaScript is mid-render, because the animated style loop does not need a React commit every frame.
-  </Side>
-</Compare>
+## Words this note uses
 
-## How a shared value ties JavaScript to the UI thread
+| Term | Plain meaning |
+| --- | --- |
+| Shared value | A box with one value inside. React code and the *UI* thread both see it. |
+| Worklet | A function that can run on the *UI* thread. See [[react-native-worklets]]. |
+| Animation | A recipe (`withTiming`, `withSpring`) that says how the box should move toward a target. |
+| Reader | A worklet that turns boxes into a style, a prop, or another box. |
+| Frame | One screen refresh, about 16 ms at 60 Hz. |
 
-Read the flow top to bottom: the handler runs on the *JS* thread, the shared value bridges threads, and layout updates apply on the *UI* thread.
+## Setup in one paragraph
+
+Reanimated 4 runs only on the New Architecture ([[new-architecture]]) and needs two packages: `react-native-reanimated` and `react-native-worklets`. The worklets Babel plugin, the rebuild, and the Metro cache reset are in [[react-native-worklets]]. Expo templates usually ship that wiring already ([[expo]]).
+
+## Shared value: a box both threads can see
+
+`useSharedValue(0)` gives you a box. `set` puts a new value in it, `get` reads the value out. The box lives as long as the component.
+
+```tsx
+const offset = useSharedValue(0);
+
+function nudge() {
+  offset.set(offset.get() + 10);
+}
+```
+
+### Why a write does not re-render
+
+The box is a plain object, not React state. A `set` changes what the *UI* thread draws, and React never hears about it. That is the whole speed trick: no render, no diff, no commit, just a new number.
+
+### Why get and set instead of .value
+
+The box also has a `.value` property that does the same thing. The React Compiler treats a property write on a hook result as a bug, so the docs say to use `get()` and `set()` when the compiler is on. Every snippet in this note uses them.
+
+### Objects and arrays: replace, do not mutate
+
+A box can hold an object or an array. Reanimated notices a new value only when you `set` a new object. Changing a field inside the old one is invisible.
+
+```tsx
+type Point = { x: number; y: number };
+const points = useSharedValue<Point[]>([]);
+
+// Seen: a new array goes into the box.
+points.set([...points.get(), { x: 10, y: 20 }]);
+
+// Not seen: the same array, changed in place.
+// points.get().push({ x: 10, y: 20 });
+```
+
+<Reveal title="Are there other rules for what goes into the box?">
+Do not store functions (worklets included) in a shared value. Do not destructure it (`let { value } = sv`), because the copy loses the link to the box. For a very large array, `modify` lets you change it in place inside a worklet and still notify readers. A read of the box on the *JS* thread waits for the *UI* thread to answer, so reading it in a hot loop on *JS* has a cost.
+</Reveal>
+
+## An animation is a recipe, not a value
+
+`withTiming(100)` does not return 100. It returns a description: "go to 100 over 300 ms with this curve". When you put that recipe into the box, the *UI* thread computes the next number every frame and writes it into the box until the recipe is done.
+
+```tsx
+const opacity = useSharedValue(0);
+
+function show() {
+  opacity.set(withTiming(1, { duration: 250 }));
+}
+```
+
+After the animation ends, the box holds a plain number (here `1`), not the recipe.
+
+### Recipes wrap recipes
+
+A modifier takes a recipe and returns a bigger recipe. `withRepeat`, `withSequence`, and `withDelay` all work this way.
+
+```tsx
+const pulse = withRepeat(
+  withSequence(withTiming(1.2, { duration: 200 }), withTiming(1, { duration: 200 })),
+  -1, // repeat until cancelled
+);
+scale.set(withDelay(500, pulse));
+```
+
+A non-positive repeat count, such as `-1`, repeats until the animation is cancelled or the component unmounts.
+
+### A new write takes over
+
+The box runs one recipe at a time. A new `set` (a number or another recipe) replaces the running one, and the new recipe starts from the number the box holds right now. That is why a drag can grab a view mid-animation and a release can spring back from wherever the finger let go.
+
+## Readers turn boxes into what you see
+
+A reader is a worklet that reads boxes and returns something. Reanimated reruns it when a box it reads changes. There are three kinds.
+
+| Hook | Returns | Goes to |
+| --- | --- | --- |
+| `useAnimatedStyle` | A style object | `style` of an `Animated` component |
+| `useAnimatedProps` | A props object | `animatedProps` of an `Animated` component |
+| `useDerivedValue` | A new readonly box | Other readers |
+
+### useAnimatedStyle
+
+The style reader returns only the part of the style that moves. Static style stays in `StyleSheet`.
+
+```tsx
+const style = useAnimatedStyle(() => ({
+  opacity: opacity.get(),
+  transform: [{ translateX: offset.get() }],
+}));
+
+return <Animated.View style={[styles.card, style]} />;
+```
+
+### useDerivedValue and useAnimatedProps
+
+`useDerivedValue` is a box computed from other boxes. `useAnimatedProps` sets props that are not style, such as the `d` of an *SVG* path. The chain below morphs a line into a circle: one looping box drives a derived progress, and the progress drives the path.
+
+```tsx
+import Animated from 'react-native-reanimated';
+import { Path } from 'react-native-svg';
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+
+const cycle = useSharedValue(0);
+
+const progress = useDerivedValue(() => easeInOut(cycle.get()));
+
+const pathProps = useAnimatedProps(() => ({
+  d: lineToCirclePath(progress.get()),
+}));
+
+return <AnimatedPath animatedProps={pathProps} />;
+```
+
+Read the diagram left to right: each arrow is "a change here reruns the reader there".
+
+```mermaid
+flowchart LR
+  A[cycle<br/>shared value] --> B[progress<br/>useDerivedValue]
+  B --> C[path props<br/>useAnimatedProps]
+  C --> D[AnimatedPath d]
+```
+
+`easeInOut` and `lineToCirclePath` are helpers marked with `'worklet'`, because a reader can only call other worklets.
+
+<Reveal title="Why does useAnimatedStyle run twice at first?">
+The style reader runs once on the *JS* thread and right after on the *UI* thread. Code that assumes it is only on the *UI* thread can fail on that first run. `global._WORKLET` is true only on the *UI* thread if you need to branch.
+</Reveal>
+
+## The frame loop
+
+A simplified picture of one frame: running animations and frame callbacks write their next numbers into their boxes, readers whose boxes changed run again, and the native views get the new styles and props.
 
 ```mermaid
 flowchart TD
-  A[Press handler<br/>JavaScript thread] --> B["sv.value = withSpring(...) or withTiming(...)"]
-  B --> C[Shared value<br/>syncs JS and UI copies]
-  C --> D[Inline style on Animated.View<br/>or useAnimatedStyle worklet]
-  D --> E[Native view layout<br/>UI thread]
+  A[Frame N starts] --> B[Running recipes and frame callbacks<br/>write next numbers]
+  B --> C[Readers of changed boxes<br/>rerun]
+  C --> D[Native views get<br/>new style and props]
+  D --> E[Frame N+1]
 ```
 
-## Version 4, New Architecture, and the worklets package
+React is not in this loop. A heavy React render on the *JS* thread does not stop the frames.
 
-Reanimated 4.x works only with React Native New Architecture (Fabric). Old-architecture apps stay on Reanimated 3.x, which is no longer actively maintained. Version 4 requires both `react-native-reanimated` and a separate `react-native-worklets` npm package. On bare React Native Community *CLI* projects, `react-native-worklets/plugin` must be the last entry in `babel.config.js` `plugins`, not in `presets`. **Expo *SDK* 50+ starter templates often include that plugin already. After install, run `npx expo prebuild` or `pod install` plus a native rebuild, then reset the Metro cache so workletized code is picked up.** Fabric and prebuild are covered in [[new-architecture]] and [[expo]].
+## useFrameCallback: when a recipe is not enough
 
-## New Architecture is not optional for Reanimated 4
-
-<Callout tone="warning" title="Fabric required for v4">
-Installing Reanimated 4 on a legacy-architecture project does not match the supported stack. Enable the New Architecture (see [[new-architecture]]) or stay on the 3.x line instead of mixing versions blindly.
-</Callout>
-
-## Install and wire Reanimated in a React Native app
-
-<Steps>
-  <Step title="Install packages">
-  Install `react-native-reanimated` and `react-native-worklets` from npm. As of the 4.x split they are separate modules and both must be present.
-  </Step>
-  <Step title="Configure Babel on bare RN">
-  Add `react-native-worklets/plugin` as the last plugin in `babel.config.js`, never inside `presets`, per the getting-started guide.
-
-```js
-plugins: [
-  ...
-  'react-native-worklets/plugin',
-],
-```
-  </Step>
-  <Step title="Rebuild native projects">
-  Run `npx expo prebuild` or `pod install` plus a full native rebuild so the Reanimated and Worklets binaries match the JavaScript version. Expo projects tie this step to [[expo]] prebuild and `run:*` flows.
-  </Step>
-  <Step title="Reset Metro cache">
-  Start the bundler with a cache reset after plugin or native changes so Metro does not serve stale transforms.
-  </Step>
-</Steps>
-
-## Vocabulary the rest of the note reuses
-
-| Term | Mechanism |
-| --- | --- |
-| Animated components | `Animated.View`, `Animated.Text`, or `Animated.createAnimatedComponent` for third-party views that must accept animated styles |
-| Shared values | `useSharedValue` returns a ref-like object; read and write only through `.value`, which keeps *JS* and *UI* copies in sync |
-| Animation functions | `withTiming`, `withSpring`, `withDecay` drive a shared value toward a target over time or physics |
-| Modifiers | `withDelay`, `withRepeat`, `withSequence`, `withClamp` wrap another animation object |
-| Worklets | UI-thread JavaScript functions the Babel plugin serializes; Reanimated callbacks are workletized automatically, and you can mark custom functions with the `'worklet';` directive or call `runOnUI` |
-
-## Minimal press-driven spring on width
-
-The snippet matches the first-animation tutorial: inline `width` in style, press handler, and `.value` assignment.
+A recipe moves one box toward one target. A simulation (planets on orbits, particles, physics) needs your own math every frame. `useFrameCallback` runs a worklet on every frame and passes a `frameInfo` object.
 
 ```tsx
-import { Button, View } from 'react-native';
-import Animated, { useSharedValue, withSpring } from 'react-native-reanimated';
+const angle = useSharedValue(0);
+const SPEED = 0.8; // radians per second
 
-export default function App() {
-  const width = useSharedValue(100);
-
-  const handlePress = () => {
-    width.value = withSpring(Math.random() * 100 + 50);
-  };
-
-  return (
-    <View style={{ flex: 1, alignItems: 'center' }}>
-      <Animated.View
-        style={{
-          width,
-          height: 100,
-          backgroundColor: 'violet',
-        }}
-      />
-      <Button onPress={handlePress} title="Click me" />
-    </View>
-  );
-}
-```
-
-## When inline animated styles stop being enough
-
-Passing a shared value directly in `style` works for simple binds such as `width` or `opacity`. JSX cannot read `.value` for math on the render path, so expressions like `width * 5` in the style object belong in `useAnimatedStyle`, where the callback runs as a worklet and can branch on shared values. Non-style props (for example an *SVG* circle radius) use `useAnimatedProps` and the `animatedProps` prop on the animated component.
-
-## Derived transform with useAnimatedStyle
-
-`useAnimatedStyle` returns derived styles; the transform multiplies `translateX.value` inside the worklet and wraps the result in `withSpring`.
-
-```tsx
-import { Button, View } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
-
-export default function App() {
-  const translateX = useSharedValue(0);
-
-  const animatedStyles = useAnimatedStyle(() => ({
-    transform: [{ translateX: withSpring(translateX.value * 2) }],
-  }));
-
-  return (
-    <View style={{ flex: 1, justifyContent: 'center' }}>
-      <Animated.View
-        style={[{ width: 100, height: 100, backgroundColor: 'violet' }, animatedStyles]}
-      />
-      <Button onPress={() => { translateX.value += 10; }} title="Nudge" />
-    </View>
-  );
-}
-```
-
-## Timing curves versus spring physics
-
-<Tabs>
-  <Tab title="withTiming">
-  The second argument is a config object. `duration` is in milliseconds and defaults to about 300. `easing` comes from the built-in `Easing` module and defaults to `Easing.inOut(Easing.quad)`.
-
-```tsx
-withTiming(sv.value, {
-  duration: 300,
-  easing: Easing.inOut(Easing.quad),
+const frame = useFrameCallback((frameInfo) => {
+  const rawDt = (frameInfo.timeSincePreviousFrame ?? 16) / 1000;
+  const dt = Math.min(rawDt, 0.05);
+  angle.set(angle.get() + SPEED * dt);
 });
 ```
-  </Tab>
-  <Tab title="withSpring">
-  Physics tuning uses `mass`, `stiffness`, and `damping`. Mid-flight `withSpring` returns an animation object, but the shared value eventually holds a plain number when the spring settles.
+
+### Time step, not frame count
+
+`timeSincePreviousFrame` is the time in milliseconds since the last frame: about 16 at 60 Hz, about 8 at 120 Hz. Multiplying speed by that time makes the motion the same on both screens. It is `null` on the first frame after the callback starts, hence the `?? 16` fallback.
+
+The `Math.min` clamp matters after a pause. When the app comes back from the background, the first gap can be seconds long, and an unclamped step would jump the simulation forward.
+
+### Pause and resume
+
+The hook returns a handle. `setActive(false)` stops the callback, `setActive(true)` starts it, and `isActive` tells you which. The second argument, `autostart`, defaults to `true`. Pass `false` to start paused and let an effect decide.
 
 ```tsx
-withSpring(sv.value, {
-  mass: 1,
-  stiffness: 100,
-  damping: 10,
-});
+const frame = useFrameCallback(step, false);
+
+useEffect(() => {
+  frame.setActive(isActive);
+}, [frame, isActive]);
 ```
-  </Tab>
-</Tabs>
 
-## Layout animations on mount and unmount
+## Start and stop an animation with an effect
 
-Entering and exiting props on `Animated.View` animate layout when children mount or unmount, separate from shared-value style loops. Modifiers such as `.duration`, `.easing`, and `.springify` adjust the preset without rewriting the whole animation in `useAnimatedStyle`.
+An endless animation belongs to the lifetime of the screen. Start it in `useEffect`, and stop it with `cancelAnimation` in the cleanup and when the screen is not active.
 
-## Why must you write sv.value = 100?
+```tsx
+useEffect(() => {
+  if (!isActive) {
+    cancelAnimation(spin);
+    return;
+  }
 
-<Reveal title="Can you assign width = 100 instead of width.value = 100?">
-No. Reassigning the hook return object does not mutate the synchronized store. Only `width.value = 100` updates both the JavaScript and *UI* thread copies, which is the common beginner bug from the first-animation docs.
+  spin.set(0);
+  spin.set(withRepeat(withTiming(2 * Math.PI, { duration: 4000, easing: Easing.linear }), -1));
+
+  return () => cancelAnimation(spin);
+}, [isActive, spin]);
+```
+
+`cancelAnimation` leaves the box at its current number. Putting a recipe into the box again starts a new animation from there.
+
+## Common mistakes
+
+<Reveal title="Why does nothing move when I write width = 100?">
+`width = 100` reassigns the local variable and leaves the box alone. Only `width.set(100)` changes the box.
+</Reveal>
+
+<Reveal title="Why should I not read a shared value in the component body?">
+A `get` or `set` while the component renders is a side effect, and the render would only see a snapshot that never updates. Read boxes in a reader, an effect, an event handler, or a gesture callback.
+</Reveal>
+
+<Reveal title="Why must useAnimatedStyle not write a shared value?">
+A reader that writes a box can trigger itself again. The docs call this undefined behavior that may loop forever. Write boxes in handlers, effects, gestures, or `useFrameCallback`, and keep readers read-only.
+</Reveal>
+
+## Check yourself
+
+<Reveal title="What does the box hold while withTiming(1) runs, and after it ends?">
+While it runs, the *UI* thread writes a new in-between number every frame. After it ends, the box holds the plain number `1`.
+</Reveal>
+
+<Reveal title="When would you pick useFrameCallback over withRepeat(withTiming(...))?">
+`withRepeat` fits one box looping toward a fixed target. `useFrameCallback` fits math that depends on the time step and on other boxes every frame, such as a simulation that a gesture can change mid-flight.
+</Reveal>
+
+<Reveal title="Why does a shared value change not show up in React state?">
+A `set` updates the box and the *UI* thread, and never schedules a React render. To tell React, call a *JS* function with `scheduleOnRN` from [[react-native-worklets]].
 </Reveal>
