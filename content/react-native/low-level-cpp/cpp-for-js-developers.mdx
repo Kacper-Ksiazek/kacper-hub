@@ -75,7 +75,7 @@ void install(facebook::jsi::Runtime &runtime) {
 }  // namespace hub
 ```
 
-The first half is the header `JsiInstaller.hpp`, which declares `install` inside a namespace. The second half is `JsiInstaller.cpp`, which includes the header and defines `install`. That include is what lets the compiler check that the definition matches the declaration. Both the function name `install` and the namespace `hub` are stand-ins for the pull request's `main`, which calls `task1` to `task6` on the runtime.
+The first half is the header `JsiInstaller.hpp`, which declares `install` inside a namespace. The second half is `JsiInstaller.cpp`, which includes the header and defines `install`. That include is what lets the compiler check that the definition matches the declaration. Both the function name `install` and the namespace `hub` are example names. They stand in for the real entry point, `main` in the glue shown in [[native-code-options]], which registers every value and host function on the runtime.
 
 ## Values copy, references alias, pointers point
 
@@ -106,7 +106,7 @@ A namespace plays the role of module scope. `jsi::Value` means the name `Value` 
    size_t count) -> jsi::Value
 ```
 
-This is the host function signature from the module in the pull request. It is a lambda, which later notes cover. The four parameters map to the concepts above:
+This is the signature that every *JSI* host function has. It is written here as a lambda, which later notes cover. The four parameters map to the concepts above:
 
 - `jsi::Runtime &runtime` is a non-const reference. The function uses the runtime and may change it, and it is never null.
 - `const jsi::Value &thisValue` is a const reference. JavaScript's `this` is read without a copy and cannot be modified.

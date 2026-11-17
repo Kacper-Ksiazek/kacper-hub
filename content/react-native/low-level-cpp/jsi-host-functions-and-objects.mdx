@@ -16,7 +16,7 @@ references:
 
 A host function is a C++ callable that the engine exposes as an ordinary JavaScript function. Its type, `jsi::HostFunctionType`, is a `std::function` with a fixed signature: it takes the runtime, a `this` value, a pointer to the arguments and an argument count, and returns a `jsi::Value`. Because the type is a `std::function`, a copyable lambda fits, and [[cpp-lambdas-and-captures]] covers why the closure must be copyable and what its captures keep alive.
 
-`jsi::Function::createFromHostFunction` wraps the callable. It takes the runtime, a `jsi::PropNameID` for the function's `name` property, an unsigned `paramCount` for its `length` property, and the callable. The header notes that `paramCount` may not be the number of arguments the function is passed, so it is a declaration that JavaScript can read, and the call itself decides what arrives. The wrapped function is a value like any other, so the pull request stores it on the global object with `setProperty`, as described in [[jsi-runtime-and-values]].
+`jsi::Function::createFromHostFunction` wraps the callable. It takes the runtime, a `jsi::PropNameID` for the function's `name` property, an unsigned `paramCount` for its `length` property, and the callable. The header notes that `paramCount` may not be the number of arguments the function is passed, so it is a declaration that JavaScript can read, and the call itself decides what arrives. The wrapped function is a value like any other, so the installer stores it on the global object with `setProperty`, as described in [[jsi-runtime-and-values]].
 
 ## The four parameters and the return value
 
@@ -73,13 +73,13 @@ void installCounter(jsi::Runtime &runtime) {
 }  // namespace hub
 ```
 
-This is a reduced version of `task5` from the pull request. The namespace `hub` and the function name `installCounter` are neutral stand-ins, and `counter`, `syncCounter` and `increment` keep the names from the pull request. The recipe has three steps: write the lambda, wrap it with a name and `paramCount`, and set the result on the global. The pull request's `decrement` is the same lambda with `-= 1`, and it is registered the same way, with `paramCount` 0 for both. Writing `counter` to the global before the first call means JavaScript can read it straight away.
+This is a sketch of an installer. The namespace `hub` and the function name `installCounter` are neutral stand-ins. The recipe has three steps: write the lambda, wrap it with a name and `paramCount`, and set the result on the global. A `decrement` is the same lambda with `-= 1`, and it is registered the same way, with `paramCount` 0 for both. Writing `counter` to the global before the first call means JavaScript can read it straight away.
 
 ## Arguments are untyped
 
 JavaScript can call `calculate` with anything. The `count` that arrives may be smaller than the declared `paramCount`, and each `args[i]` may be a number, a string, `undefined` or an object, because the declaration only sets the function's `length`. The host function has to establish both facts itself.
 
-The pull request's `calculate` and `transformString` do it in the same order. They check `count` first, then test the type with `isObject` (followed by `isArray`) or `isString`, then narrow with `asObject` or `asString`, and throw a `jsi::JSError` with a message for each failure. Both are registered with `paramCount` 2. The narrowing calls and the reasons to check before them are in [[jsi-runtime-and-values]], so they are not repeated here.
+A `calculate` and a `transformString` host function do it in the same order. They check `count` first, then test the type with `isObject` (followed by `isArray`) or `isString`, then narrow with `asObject` or `asString`, and throw a `jsi::JSError` with a message for each failure. Both are registered with `paramCount` 2. The narrowing calls and the reasons to check before them are in [[jsi-runtime-and-values]], so they are not repeated here.
 
 ## What JavaScript sees
 
@@ -96,7 +96,7 @@ try {
   // calculate() requires an array of at least 2 numbers as the first argument
 }
 
-// global.d.ts, reduced from the pull request.
+// global.d.ts, reduced to the functions above.
 declare global {
   var increment: () => void;
   var decrement: () => void;
@@ -110,7 +110,7 @@ declare global {
 export {};
 ```
 
-The first half calls three of the host functions, `increment`, `calculate` and `transformString`, and the `catch` prints the message that the `jsi::JSError` in `calculate` carried. The second half is reduced from the pull request's `global.d.ts`. It uses single quotes and leaves out the other globals, and it is how TypeScript learns that these globals exist.
+The first half calls three of the host functions, `increment`, `calculate` and `transformString`, and the `catch` prints the message that the `jsi::JSError` in `calculate` carried. The second half is a reduced `global.d.ts`. It uses single quotes and leaves out the other globals, and it is how TypeScript learns that these globals exist.
 
 The declaration and the C++ already disagree. The file types `increment` and `decrement` as `() => void`, while the C++ lambdas end with `return jsi::Value(*counter)`, so a call returns the new count and TypeScript says there is no value. TypeScript does not check the declaration file against the C++ code, so the mismatch stays until someone reads it.
 
@@ -215,7 +215,7 @@ void installCounterBox(jsi::Runtime &runtime) {
 }  // namespace hub
 ```
 
-This sketch has no counterpart in the pull request, which installs no host object. The namespace `hub`, the class `CounterBox`, the function `installCounterBox` and the global name `box` are neutral stand-ins. The class adds the two overrides that the new-architecture sketch leaves out, `set` and `getPropertyNames`, next to `get`, with the signatures from `jsi.h`. When JavaScript reads `box.value`, the runtime calls `get` with the property name, and `get` answers from `count_`. When JavaScript assigns `box.value = 5`, the runtime calls `set`, which accepts a number and throws a `jsi::JSError` for anything else. When JavaScript asks for the property names, the runtime calls `getPropertyNames`, which lists `value` and `increment`.
+The namespace `hub`, the class `CounterBox`, the function `installCounterBox` and the global name `box` are neutral stand-ins. The class adds the two overrides that the new-architecture sketch leaves out, `set` and `getPropertyNames`, next to `get`, with the signatures from `jsi.h`. When JavaScript reads `box.value`, the runtime calls `get` with the property name, and `get` answers from `count_`. When JavaScript assigns `box.value = 5`, the runtime calls `set`, which accepts a number and throws a `jsi::JSError` for anything else. When JavaScript asks for the property names, the runtime calls `getPropertyNames`, which lists `value` and `increment`.
 
 The header documents the defaults. `get` returns undefined, `set` throws a type error as a frozen object would in strict mode, and `getPropertyNames` returns an empty list. An override that throws also reaches JavaScript as an `Error`. The function that `get` returns for `increment` captures a copy of the `shared_ptr`, so it does not depend on the host object staying alive, which the next section explains.
 
@@ -228,5 +228,5 @@ The installing function returns long before JavaScript calls the host function, 
 ## Check yourself
 
 <Reveal title="Why does a host function read count before it reads args[1]?">
-`args` points at the values JavaScript passed, and `count` says how many there are. JavaScript can pass fewer arguments than the declared `paramCount`, so reading `args[1]` when `count` is 1 reads past the values the engine provided, which is undefined behavior (*UB*) in C++. The pull request's `calculate` checks `count < 2` before it touches `args` at all, and throws a `jsi::JSError` when the check fails.
+`args` points at the values JavaScript passed, and `count` says how many there are. JavaScript can pass fewer arguments than the declared `paramCount`, so reading `args[1]` when `count` is 1 reads past the values the engine provided, which is undefined behavior (*UB*) in C++. A `calculate` host function checks `count < 2` before it touches `args` at all, and throws a `jsi::JSError` when the check fails.
 </Reveal>

@@ -1,7 +1,7 @@
 ---
 title: Expo Modules API in Kotlin
 type: note
-description: "The Android half of the pull request's Expo modules: the same definition components in Kotlin, the Compose-based view, and where the Android code differs from the Swift code."
+description: "The Android half of a set of Expo modules: the same definition components in Kotlin, the Compose-based view, and where the Android code differs from the Swift code."
 tags: [expo-modules, kotlin, android, react-native]
 created: 2026-11-15
 updated: 2026-11-15
@@ -25,9 +25,9 @@ references:
 
 A native module in the Expo Modules *API* on Android is a Kotlin class that extends `Module` and returns a `ModuleDefinition` from its `definition()` method. The components inside it carry the same names as in the Swift version: `Name`, `Events`, `Function`, `View`, `Prop`. What each component does, and when its closure runs, is described in [[expo-modules-api-swift]], and this note does not repeat that table. The Kotlin constructs used below (lambdas, nullable types, `data class`) are explained in [[kotlin-for-ts-developers]].
 
-The examples come from the Android files of pull request 12 in swm-pokemony, the `apps/03-native-modules` app: `KksiazekSystemThemeModule.kt`, `KksiazekWebViewModule.kt`, `KksiazekWebView.kt`, `KksiazekNumericTextModule.kt` and `KksiazekNumericTextComposeView.kt`. The pull request has Android modules next to the Swift ones for three of its modules, and these three Kotlin modules declare the same `Name` string as their Swift counterparts: `KksiazekSystemTheme`, `KksiazekWebView` and `KksiazekNumericText`. The Module *API* page lists two Kotlin forms that differ from Swift: `View(TextView::class)` takes a class reference where Swift takes `UITextView.self`, and an event payload is a Kotlin `Bundle` where Swift sends a dictionary. The pull request's Kotlin files use the class reference form for the web view and the Compose form for numeric text.
+The examples come from five Android files of an Expo app with local native modules: `KksiazekSystemThemeModule.kt`, `KksiazekWebViewModule.kt`, `KksiazekWebView.kt`, `KksiazekNumericTextModule.kt` and `KksiazekNumericTextComposeView.kt`. Three of the app's modules have an Android module next to the Swift one, and these three Kotlin modules declare the same `Name` string as their Swift counterparts: `KksiazekSystemTheme`, `KksiazekWebView` and `KksiazekNumericText`. The Module *API* page lists two Kotlin forms that differ from Swift: `View(TextView::class)` takes a class reference where Swift takes `UITextView.self`, and an event payload is a Kotlin `Bundle` where Swift sends a dictionary. The Kotlin files use the class reference form for the web view and the Compose form for numeric text.
 
-## Swift and Kotlin in the pull request
+## Swift and Kotlin side by side
 
 | Module | Swift file does | Kotlin file does |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ The examples come from the Android files of pull request 12 in swm-pokemony, the
 ## Module definitions in Kotlin
 
 ```kotlin
-// Reduced excerpts of two files from the pull request, shown one after another.
+// Reduced excerpts of two files, shown one after another.
 // Omitted from both: the package line and the imports (expo.modules.kotlin.modules.Module,
 // expo.modules.kotlin.modules.ModuleDefinition, and java.net.URL in the second file).
 // The class KksiazekWebView, which Prop("url") calls, is in KksiazekWebView.kt and is not shown here.
@@ -90,12 +90,12 @@ The system theme module declares an event name with `Events` and a synchronous `
 }
 ```
 
-This is the `expo-module.config.json` of the web view module in the pull request, shown in full. The module config page says `android.modules` takes full Kotlin class names and `apple.modules` takes Swift class names. The pull request follows that: the Swift entry is the bare class name `KksiazekWebViewModule`, and the Android entry is that class name behind the package `expo.modules.kksiazekwebview`, which is the `package` line of `KksiazekWebViewModule.kt`. The `platforms` array lists both `apple` and `android`.
+This is the `expo-module.config.json` of the web view module, shown in full. The module config page says `android.modules` takes full Kotlin class names and `apple.modules` takes Swift class names. The config follows that: the Swift entry is the bare class name `KksiazekWebViewModule`, and the Android entry is that class name behind the package `expo.modules.kksiazekwebview`, which is the `package` line of `KksiazekWebViewModule.kt`. The `platforms` array lists both `apple` and `android`.
 
 ## A view built with Compose
 
 ```kotlin
-// Reduced excerpts of two files from the pull request, shown one after another.
+// Reduced excerpts of two files, shown one after another.
 // Omitted from both: the package line and the imports (among them expo.modules.ui.ExpoUIView,
 // androidx.compose.foundation.layout.Column, androidx.compose.material3.Text and
 // expo.modules.kotlin.views.ComposeProps).
@@ -157,11 +157,11 @@ Read it top to bottom: the TypeScript wrapper asks for the module by its `Name` 
 ## Where Android lags the Swift module
 
 <Callout tone="warning" title="The Kotlin system theme module declares an event and sends none">
-The pull request's TypeScript contract for the system theme types `onColorSchemeChange` as an event with a `colorScheme` payload of `"light"` or `"dark"`, and types `getColorScheme()` as returning that same union. The Swift module observes trait changes on the window scene and sends that event. The Kotlin module declares `Events("onColorSchemeChange")` and returns the constant `"light"` from `getColorScheme`, and `KksiazekSystemThemeModule.kt` contains no `sendEvent` call. A reader who compares the platforms finds that a listener added with `addListener("onColorSchemeChange", ...)` has no sending code in the Kotlin file on Android, while the Swift file contains the code that sends it.
+The TypeScript contract for the system theme types `onColorSchemeChange` as an event with a `colorScheme` payload of `"light"` or `"dark"`, and types `getColorScheme()` as returning that same union. The Swift module observes trait changes on the window scene and sends that event. The Kotlin module declares `Events("onColorSchemeChange")` and returns the constant `"light"` from `getColorScheme`, and `KksiazekSystemThemeModule.kt` contains no `sendEvent` call. A reader who compares the platforms finds that a listener added with `addListener("onColorSchemeChange", ...)` has no sending code in the Kotlin file on Android, while the Swift file contains the code that sends it.
 </Callout>
 
 ## Check yourself
 
 <Reveal title="Why does the Kotlin config list a fully qualified class name?">
-The module config page says `android.modules` takes full Kotlin class names and `apple.modules` takes Swift class names. The system theme module in the pull request shows both entries side by side: `"apple": { "modules": ["KksiazekSystemThemeModule"] }` and `"android": { "modules": ["expo.modules.kksiazeksystemtheme.KksiazekSystemThemeModule"] }`. The Kotlin entry is the package from the `package` line of `KksiazekSystemThemeModule.kt`, then a dot, then the class name. The Autolinking page says a package is autolinked only if its root has `expo-module.config.json` with a matching `platforms` entry. The sources do not describe how the Android build turns the listed names into registered modules beyond that.
+The module config page says `android.modules` takes full Kotlin class names and `apple.modules` takes Swift class names. The system theme module shows both entries side by side: `"apple": { "modules": ["KksiazekSystemThemeModule"] }` and `"android": { "modules": ["expo.modules.kksiazeksystemtheme.KksiazekSystemThemeModule"] }`. The Kotlin entry is the package from the `package` line of `KksiazekSystemThemeModule.kt`, then a dot, then the class name. The Autolinking page says a package is autolinked only if its root has `expo-module.config.json` with a matching `platforms` entry. The sources do not describe how the Android build turns the listed names into registered modules beyond that.
 </Reveal>
