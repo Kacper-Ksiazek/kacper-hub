@@ -99,7 +99,7 @@ using namespace facebook;
 
 namespace hub {
 
-void task5(jsi::Runtime &runtime) {
+void installCounter(jsi::Runtime &runtime) {
   auto counter = std::make_shared<int>(0);
 
   auto increment = [counter](jsi::Runtime &runtime, const jsi::Value &thisValue,
@@ -129,9 +129,9 @@ void task5(jsi::Runtime &runtime) {
 }  // namespace hub
 ```
 
-This is the shape of `task5` from the module in the pull request, reduced to the ownership. The namespace `hub` and the function name are stand-ins. JavaScript sees two global functions, `increment()` and `decrement()`, and a global number `counter` that each call updates.
+This is the shape of a counter installer, reduced to the ownership. The namespace `hub` and the function name `installCounter` are stand-ins. JavaScript sees two global functions, `increment()` and `decrement()`, and a global number `counter` that each call updates.
 
-Each lambda captures `counter` by value, which copies the `shared_ptr`, so both lambdas point at the same `int` and it lives as long as either host function does. A plain local `int counter` would be destroyed when `task5` returns, while JavaScript keeps calling the functions long after that. The lambdas are moved into the host functions, so no extra copies are counted.
+Each lambda captures `counter` by value, which copies the `shared_ptr`, so both lambdas point at the same `int` and it lives as long as either host function does. A plain local `int counter` would be destroyed when `installCounter` returns, while JavaScript keeps calling the functions long after that. The lambdas are moved into the host functions, so no extra copies are counted.
 
 ## How the count moves
 
@@ -139,11 +139,11 @@ Each lambda captures `counter` by value, which copies the `shared_ptr`, so both 
 flowchart TD
   A["make_shared returns<br/>count 1"] --> B["increment lambda captures a copy<br/>count 2"]
   B --> C["decrement lambda captures a copy<br/>count 3"]
-  C --> D["task5 returns, its local counter goes out of scope<br/>count 2"]
+  C --> D["installCounter returns, its local counter goes out of scope<br/>count 2"]
   D --> E["JavaScript releases both host functions<br/>count 0, the int is destroyed"]
 ```
 
-Read it top to bottom as time: the count is 1 at `make_shared`, 3 once both lambdas hold a copy, 2 after the local in `task5` goes out of scope, and 0 only after JavaScript releases both host functions.
+Read it top to bottom as time: the count is 1 at `make_shared`, 3 once both lambdas hold a copy, 2 after the local in `installCounter` goes out of scope, and 0 only after JavaScript releases both host functions.
 
 ## weak_ptr and cycles
 
@@ -159,6 +159,6 @@ A raw pointer, or a reference to an existing object, never extends its lifetime.
 
 ## Check yourself
 
-<Reveal title="Why does task5 use make_shared<int> and not a local int?">
-A local `int` is destroyed when `task5` returns, while the host functions JavaScript holds are called later. Capturing it by reference would dangle, and capturing it by value would give each lambda its own copy, so `increment` and `decrement` would no longer share one counter. A `shared_ptr` copy in each lambda keeps one `int` alive and shared until both functions are released.
+<Reveal title="Why does installCounter use make_shared<int> and not a local int?">
+A local `int` is destroyed when `installCounter` returns, while the host functions JavaScript holds are called later. Capturing it by reference would dangle, and capturing it by value would give each lambda its own copy, so `increment` and `decrement` would no longer share one counter. A `shared_ptr` copy in each lambda keeps one `int` alive and shared until both functions are released.
 </Reveal>

@@ -17,7 +17,7 @@ references:
 
 ## The installer runs on the JavaScript thread
 
-The pull request declares its entry point in `JsiInstaller.hpp` with a comment above it: "Runs on the *JS* thread. iOS and Android both call this with the app runtime." The iOS glue in `KksiazekJsi.mm` calls `kksiazek::jsi::main(runtime)` from `installJSIBindingsWithRuntime:callInvoker:`, and the Android lambda in `JsiBindingsInstaller.cpp` calls `main(runtime)` too. Everything the installer does with the `jsi::Runtime`, from `task1` to `task7` and the readiness flag, therefore happens on that one thread, one call after another.
+The installer's entry point, `main(runtime)`, is declared in the installer header with a comment above it: "Runs on the *JS* thread. iOS and Android both call this with the app runtime." The iOS glue calls `main(runtime)` from `installJSIBindingsWithRuntime:callInvoker:`, and the lambda registered on Android calls `main(runtime)` too. Everything the installer does with the `jsi::Runtime`, from setting each global to setting the readiness flag, therefore happens on that one thread, one call after another.
 
 That matches what `jsi.h` asks for. The header says a `Runtime` may not be thread-aware and cannot be used safely from multiple threads at once, and that the application is responsible for ensuring it is used safely. [[jsi-runtime-and-values]] states the rule. This note covers the two questions that follow once the installer has returned: how long a *JSI* handle stays valid, and how work that starts on another thread gets back to the runtime.
 
@@ -99,7 +99,7 @@ std::shared_ptr<Slot> installSlot(jsi::Runtime &runtime) {
 }  // namespace hub
 ```
 
-This sketch is an illustration written for this note and has no counterpart in the pull request. The namespace `hub`, the struct `Slot`, the function `installSlot` and the names `saveCallback` and `saveName` are neutral stand-ins, and the includes are written out so it reads on its own.
+The namespace `hub`, the struct `Slot`, the function `installSlot` and the names `saveCallback` and `saveName` are neutral stand-ins, and the includes are written out so it reads on its own.
 
 `saveName` copies a `std::string` out of the `jsi::String` and keeps that, so nothing in `slot` points into the engine after the call returns. `saveCallback` keeps a `jsi::Function` in `slot->callback`. The slot is shared between the two lambdas and the caller of `installSlot`, so the handle is destroyed when the last owner releases it. The caller is an owner outside anything the runtime manages, which is the situation the header names as the main source of unsafe behavior. When the lambdas are the last owners, the handle is destroyed from the destructor of a managed `HostFunction`, which the header allows. Whichever owner is last, the code has to arrange for the handle to be released before the runtime shuts down.
 
@@ -133,7 +133,7 @@ class CallInvoker {
 
 This is a reduced excerpt of `CallInvoker.h`. The comment above the class is copied from the header, which also includes `UmbrellaGuard.h` and `SchedulerPriority.h`. The excerpt leaves out an `invokeAsync` overload that takes a `SchedulerPriority` and falls back to a regular async call, two backward-compatibility overloads of `invokeAsync` and `invokeSync` that take a `std::function<void()>`, and the `NativeMethodCallFunc` alias with the `NativeMethodCallInvoker` class that follows the interface in the same file. The `#include <functional>` line and the `namespace facebook::jsi` forward declaration of `Runtime` are written out so the excerpt reads on its own.
 
-A `CallFunc` is a `std::function` that receives a `jsi::Runtime &`, and `invokeAsync` and `invokeSync` take one. The pull request uses neither. The iOS glue receives the invoker as `const std::shared_ptr<CallInvoker> &callInvoker` and writes `(void)callInvoker;` as its first statement, and the Android lambda takes `const std::shared_ptr<facebook::react::CallInvoker> &` as a second, unnamed parameter and calls `main(runtime)` without it.
+A `CallFunc` is a `std::function` that receives a `jsi::Runtime &`, and `invokeAsync` and `invokeSync` take one. The installer sketched above uses neither. The iOS glue receives the invoker as `const std::shared_ptr<CallInvoker> &callInvoker` and writes `(void)callInvoker;` as its first statement, and the Android lambda takes `const std::shared_ptr<facebook::react::CallInvoker> &` as a second, unnamed parameter and calls `main(runtime)` without it.
 
 ## Handing work back to the JavaScript thread
 
@@ -158,5 +158,5 @@ The header says the application has to make sure a `Runtime` is not used from mu
 ## Check yourself
 
 <Reveal title="A timer thread finishes and needs to call a stored jsi::Function. What does the header suggest instead of calling it directly?">
-The `jsi.h` header does not name `CallInvoker`. Its closest advice, in the `HostObject` destructor comment, is to add *JS* operations or other nontrivial work to a work queue and manage it externally. `CallInvoker.h` describes `CallInvoker` as a generic native-to-*JS* call invoker whose `CallFunc` takes the `jsi::Runtime &`, so handing a `CallFunc` to `invokeAsync` is this note's reading of how the timer thread gets back to the runtime, and the header does not state it. The stored `jsi::Function` is a handle, so the header's lifetime comment applies: it has to be destroyed before the `Runtime` is destroyed, or from the destructor of a managed `HostObject` or `HostFunction`. The files this note draws on from the pull request contain no thread hand-off.
+The `jsi.h` header does not name `CallInvoker`. Its closest advice, in the `HostObject` destructor comment, is to add *JS* operations or other nontrivial work to a work queue and manage it externally. `CallInvoker.h` describes `CallInvoker` as a generic native-to-*JS* call invoker whose `CallFunc` takes the `jsi::Runtime &`, so handing a `CallFunc` to `invokeAsync` is this note's reading of how the timer thread gets back to the runtime, and the header does not state it. The stored `jsi::Function` is a handle, so the header's lifetime comment applies: it has to be destroyed before the `Runtime` is destroyed, or from the destructor of a managed `HostObject` or `HostFunction`. The installer sketched in this note contains no thread hand-off.
 </Reveal>

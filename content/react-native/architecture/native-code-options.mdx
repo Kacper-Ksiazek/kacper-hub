@@ -26,7 +26,7 @@ references:
 
 ## One question, several doors
 
-React Native offers several ways for JavaScript to reach native code. This note answers which door fits which job, and which door the learning pull request (swm-pokemony pull request 12) used at each place. Five options come up:
+React Native offers several ways for JavaScript to reach native code. This note answers which door fits which job, and which door an example app that combines them uses at each place. The example app has four Expo modules (orientation, theme, numeric text and web view) and one C++ *JSI* module. Five options come up:
 
 - The Expo Modules *API* lets you write Swift and Kotlin modules and views.
 - A Turbo Native Module is a typed spec, generated interfaces and native code written against them.
@@ -38,14 +38,14 @@ The New Architecture page describes *JSI* replacing the asynchronous bridge betw
 
 ## The options side by side
 
-Cells marked "pull request" are facts about swm-pokemony pull request 12. The opened React Native and Expo pages do not make those claims.
+Cells marked "example" describe the example app. The opened React Native and Expo pages do not make those claims.
 
 | Option | Native languages | How JavaScript reaches it | Hub note |
 | --- | --- | --- | --- |
 | Expo Modules *API* | Swift and Kotlin | Through *JSI*, with a definition block in the module class | [[expo-modules-api-swift]] |
 | Turbo Native Module | Java or Kotlin on Android, Objective-C++ on iOS (from the introduction) | App code calls a typed spec, loaded with `TurboModuleRegistry.getEnforcing` | [[new-architecture]] (no dedicated note yet) |
 | Fabric Native Component | Java or Kotlin on Android, Objective-C++ on iOS (from the introduction) | App code renders a component declared with `codegenNativeComponent` | [[new-architecture]] (no dedicated note yet) |
-| Direct *JSI* install | C++ (pull request: `JsiInstaller.cpp`) | Pull request: native code installs values and host functions on the runtime global | [[jsi-runtime-and-values]], [[jsi-host-functions-and-objects]] |
+| Direct *JSI* install | C++ (example: `JsiInstaller.cpp`) | Example: native code installs values and host functions on the runtime global | [[jsi-runtime-and-values]], [[jsi-host-functions-and-objects]] |
 | Legacy Native Module | Java, Objective-C or C++ classes | Exposed to JavaScript as JavaScript objects | [[new-architecture]] (the legacy bridge) |
 
 ## Expo Modules API or Turbo Native Module
@@ -54,16 +54,16 @@ The Expo overview compares these two options. Both leverage *JSI* rather than th
 
 <Compare>
   <Side title="Expo Modules API" kicker="Expo" icon="Smartphone">
-  The modules are written in Swift and Kotlin, with a definition block in the module class. The approach depends on the `expo` package. Expo Modules support the New Architecture and are automatically backwards compatible with the old one. The overview says the *API* is designed for performance characteristics comparable to Turbo Modules. The pull request's four modules (orientation, theme, numeric text and web view) use it. The Swift side is explained in [[expo-modules-api-swift]].
+  The modules are written in Swift and Kotlin, with a definition block in the module class. The approach depends on the `expo` package. Expo Modules support the New Architecture and are automatically backwards compatible with the old one. The overview says the *API* is designed for performance characteristics comparable to Turbo Modules. The example app's four modules (orientation, theme, numeric text and web view) use it. The Swift side is explained in [[expo-modules-api-swift]].
   </Side>
   <Side title="Turbo Native Module" kicker="React Native" icon="Workflow">
-  The module starts from a typed spec in Flow or TypeScript. Codegen generates interfaces from the spec, and the native code is written against them: Java or Kotlin on Android, Objective-C++ on iOS in the introduction. The Expo overview says to use Turbo Modules if you need C++, since they give easier access to lower-level mechanisms. The pull request's to-do checklist lists a clean Turbo Module with codegen (a TypeScript spec plus Swift) as a later task.
+  The module starts from a typed spec in Flow or TypeScript. Codegen generates interfaces from the spec, and the native code is written against them: Java or Kotlin on Android, Objective-C++ on iOS in the introduction. The Expo overview says to use Turbo Modules if you need C++, since they give easier access to lower-level mechanisms. A clean Turbo Module with codegen (a TypeScript spec plus Swift) is a further option that the example app does not use.
   </Side>
 </Compare>
 
 ## Installing values and functions with JSI
 
-This is a reduced excerpt of the pull request's `ios/KksiazekJsi.mm`, the iOS glue of the `kksiazek-jsi` module in the jsi app. The excerpt omits the imports (including `#import "JsiInstaller.hpp"`), the `using namespace facebook::react;` line, `RCT_EXPORT_MODULE()`, the `requiresMainQueueSetup` method and the `getTurboModule:` method.
+This is a reduced excerpt of an example `ios/KksiazekJsi.mm`, the iOS glue of the `kksiazek-jsi` module in the example *JSI* app. The excerpt omits the imports (including `#import "JsiInstaller.hpp"`), the `using namespace facebook::react;` line, `RCT_EXPORT_MODULE()`, the `requiresMainQueueSetup` method and the `getTurboModule:` method.
 
 ```objc
 @interface KksiazekJsi : NSObject <RCTBridgeModule, RCTTurboModule, RCTTurboModuleWithJSIBindings>
@@ -98,7 +98,7 @@ flowchart TD
   B -->|a library already provides it| F[Use that library]
 ```
 
-The Turbo Native Modules introduction describes its purpose as writing your own integration with platform *APIs* that React Native or existing libraries do not provide. The Expo overview supplies the Swift and Kotlin branch and the C++ branch. Direct *JSI* installation has no branch because the opened pages do not describe it as a module option. The pull request contains it, and the pages say nothing more about it.
+The Turbo Native Modules introduction describes its purpose as writing your own integration with platform *APIs* that React Native or existing libraries do not provide. The Expo overview supplies the Swift and Kotlin branch and the C++ branch. Direct *JSI* installation has no branch because the opened pages do not describe it as a module option. The example app uses it, and the pages say nothing more about it.
 
 ## The legacy path
 
@@ -123,7 +123,7 @@ Read the notes in this order. Each step names the question it answers.
   [[expo-modules-api-swift]] answers how a Swift class that extends `Module` becomes a JavaScript module.
   </Step>
   <Step title="A worked module">
-  [[device-vs-interface-orientation]] answers what the pull request's orientation module reads from UIKit and why UIKit has two orientation enums.
+  [[device-vs-interface-orientation]] answers what the example orientation module reads from UIKit and why UIKit has two orientation enums.
   </Step>
   <Step title="The C++ language">
   [[cpp-for-js-developers]] answers how a C++ file becomes a program. [[cpp-ownership-and-raii]] answers who frees an object and when. [[cpp-lambdas-and-captures]] answers which captures stay valid when JavaScript calls a function later.
@@ -135,10 +135,10 @@ Read the notes in this order. Each step names the question it answers.
 
 ## Check yourself
 
-<Reveal title="Why does the pull request keep its JSI module in C++ but its orientation module in Swift?">
-These are the pull request's facts. The jsi app installs values and host functions on the JavaScript runtime from C++ (`JsiInstaller.cpp`), reached through a module's *JSI* bindings hook. The orientation module wraps UIKit calls in Swift through the Expo Modules *API*.
+<Reveal title="Why does the example app keep its JSI module in C++ but its orientation module in Swift?">
+These are facts about the example app. The *JSI* app installs values and host functions on the JavaScript runtime from C++ (`JsiInstaller.cpp`), reached through a module's *JSI* bindings hook. The orientation module wraps UIKit calls in Swift through the Expo Modules *API*.
 
 This is the Expo overview's advice. The Expo overview recommends Turbo Modules if you need C++ and lower-level mechanisms, and the Expo Modules *API* for a better developer experience when depending on the `expo` package is acceptable.
 
-The pull request's to-do checklist says that in Expo you do not write codegen by hand and use the Expo Modules *API*. It gives no reason for choosing C++ for the jsi app.
+An Expo module needs no hand-written codegen spec, which is the Expo Modules *API* route. The opened pages do not say so directly, and they give no reason that makes C++ the choice for the example *JSI* app.
 </Reveal>

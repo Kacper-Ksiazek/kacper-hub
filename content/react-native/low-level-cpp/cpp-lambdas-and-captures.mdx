@@ -67,7 +67,7 @@ A lambda `[calls]() mutable { return ++calls; }` returns 1, then 2, because the 
 
 In JavaScript a closed-over `let` is one shared, mutable binding, so the function and its surroundings see the same variable. A C++ capture by copy makes a separate variable inside the closure. To share state between several lambdas or with the outside, capture a reference or, as in the next section, a `shared_ptr`.
 
-## The host function lambda from the PR
+## A host function lambda
 
 ```cpp
 #include <jsi/jsi.h>
@@ -100,7 +100,7 @@ void installIncrement(jsi::Runtime &runtime) {
 }  // namespace hub
 ```
 
-This is a reduced stand-in for the `increment` host function of `task5` in the pull request. The namespace `hub` and the function name are made up. The capture list `[counter, name]` copies a `shared_ptr` and a `std::string` into the closure. The parameter list is the fixed one that every host function has: the runtime, the `this` value, a pointer to the arguments, and how many there are. The body bumps the shared `int`, writes it to a global property, and returns it.
+This is a reduced example of an `increment` host function. The namespace `hub` and the function name are made up. The capture list `[counter, name]` copies a `shared_ptr` and a `std::string` into the closure. The parameter list is the fixed one that every host function has: the runtime, the `this` value, a pointer to the arguments, and how many there are. The body bumps the shared `int`, writes it to a global property, and returns it.
 
 The closure holds copies of both captures, so it can be copied too. That matters in the section on `std::function` below.
 
@@ -120,7 +120,7 @@ A closure that owns a move-only member is itself move-only. The consequence for 
 
 Each lambda expression has its own unnamed closure type, so the variable that holds it is declared with `auto`. Two lambdas with identical bodies still have two different types.
 
-Only a lambda without captures converts to a plain function pointer. The `calculate` lambda of `task6` in the pull request has an empty capture list, so it could be passed where a function pointer is expected. A lambda with captures has no such conversion, because a plain function pointer has nowhere to keep the captured members.
+Only a lambda without captures converts to a plain function pointer. A host function lambda with an empty capture list, such as one that only computes from its arguments, could be passed where a function pointer is expected. A lambda with captures has no such conversion, because a plain function pointer has nowhere to keep the captured members.
 
 `std::function` is a general-purpose wrapper that can store any copyable callable, including a capturing lambda, at the price of the wrapper itself. Calling an empty `std::function` throws `std::bad_function_call`. `jsi::Function::createFromHostFunction` takes a `jsi::HostFunctionType`, which is a `std::function`, and the lambda converts to it at the call, so the code does not write the closure type. That conversion needs a copyable closure. A closure that owns a `unique_ptr` is move-only, so it cannot be wrapped in a `std::function`. To give a host function such an object, hold it in a `shared_ptr` and capture that.
 

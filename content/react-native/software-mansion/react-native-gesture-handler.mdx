@@ -1,166 +1,298 @@
 ---
 title: React Native Gesture Handler
 type: note
-description: How GestureDetector and Gesture builders recognize native touches and drive Reanimated shared values for drags, pinches, decay, and coordinated gestures.
-tags: [react-native, gesture-handler, reanimated, touch, pan, pinch]
+description: How Gesture Handler 3 hooks recognize touches natively, run your callbacks as worklets, compose gestures, and call back into React.
+tags: [react-native, gesture-handler, reanimated, touch, pan, pinch, tap]
 created: 2026-10-28
-updated: 2026-10-28
+updated: 2026-11-17
 order: 4
-related: [reanimated]
+related: [reanimated, react-native-worklets, gesture-driven-animation, recognizable-gestures, reanimated-api]
 references:
-  - title: Gesture Handler installation
-    url: https://docs.swmansion.com/react-native-gesture-handler/docs/fundamentals/installation
+  - title: Gesture Handler getting started
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/fundamentals/getting-started
     kind: docs
-  - title: Pan gesture
-    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/pan-gesture/
+  - title: Callbacks and events
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/fundamentals/callbacks-events
+    kind: docs
+  - title: Gesture states
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/under-the-hood/state
+    kind: docs
+  - title: Integration with Reanimated
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/fundamentals/reanimated-interactions
+    kind: docs
+  - title: Gesture composition overview
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/composition/overview
+    kind: docs
+  - title: simultaneousWith
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/composition/simultaneous-with
+    kind: docs
+  - title: GestureHandlerRootView
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/core-components/root-view
     kind: docs
   - title: Gesture Detectors
-    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/gesture-detector/
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/core-components/gesture-detectors
     kind: docs
-  - title: Your first gesture-driven animation
-    url: https://docs.swmansion.com/react-native-gesture-handler/docs/guides/quickstart/
+  - title: usePanGesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/use-pan-gesture
+    kind: docs
+  - title: usePinchGesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/use-pinch-gesture
+    kind: docs
+  - title: useTapGesture
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/gestures/use-tap-gesture
+    kind: docs
+  - title: Upgrading to Gesture Handler 3
+    url: https://docs.swmansion.com/react-native-gesture-handler/docs/guides/upgrading-to-3
+    kind: docs
+  - title: scheduleOnRN
+    url: https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnRN
     kind: docs
 ---
 
-## What Gesture Handler is and why it pairs with Reanimated
+## The one-sentence model
 
-React Native Gesture Handler (*RNGH*) replaces the core Gesture Responder System with native platform touch recognition wired through declarative builders such as `Gesture.Pan()` and `Gesture.Pinch()`. Touches are classified on the native side before your React tree negotiates responders in JavaScript, which keeps drags and pinches responsive under render pressure. With [[reanimated]] installed, gesture callbacks are workletized by default and run on the *UI* thread alongside `useSharedValue` and `useAnimatedStyle`, so translation and scale can update every frame without waiting on React commits. This note covers recognition and wiring; animation curves and shared-value rules live in [[reanimated]].
+A gesture is a small state machine that lives on the native side. Your callbacks are worklets that run on the *UI* thread when that machine changes state.
 
-## Wire GestureHandlerRootView and GestureDetector
+Because the callbacks run on the *UI* thread, they can write [[reanimated]] shared values directly, and the view moves in the same frame as the finger.
 
-<Steps>
-  <Step title="Install and set the gesture root">
-  Add `react-native-gesture-handler` per the installation guide and wrap the app (or the screen subtree) in `GestureHandlerRootView` near the entry point so native handlers attach to a valid root. Modal and overlay trees that mount outside the main root need their own nested `GestureHandlerRootView`, or gestures inside the modal will not receive touches.
-  </Step>
-  <Step title="Attach Gesture.Pan to the animated view">
-  Build a chain with `Gesture.Pan()` (or another `Gesture.*` builder), pass it to `GestureDetector`, and wrap the target `Animated.View`. Hold drag offset in a shared value, drive layout with `useAnimatedStyle`, and keep React props stable while the gesture runs on the *UI* thread.
-  </Step>
-</Steps>
+## Words this note uses
 
-## Pan translation into shared values
+| Term | Plain meaning |
+| --- | --- |
+| Gesture | One recognizer (pan, pinch, tap) created by a hook such as `usePanGesture`. |
+| State | Where the recognizer is now: began, active, ended, failed, or cancelled. |
+| Callback | Your function for one state change, such as `onUpdate`. |
+| Detector | `GestureDetector`, the component that attaches a gesture to a view. |
+| Composition | One object that holds several gestures and the rule between them. |
 
-The pan chain writes `translationX` into a shared value on each update and snaps back with `withTiming` on release, matching the official pan quickstart pattern.
+## Root and detector
 
-```tsx
-import { StyleSheet } from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-
-export function DraggableBox() {
-  const position = useSharedValue(0);
-
-  const panGesture = Gesture.Pan()
-    .onUpdate((e) => {
-      position.value = e.translationX;
-    })
-    .onEnd(() => {
-      position.value = withTiming(0);
-    });
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: position.value }],
-  }));
-
-  return (
-    <GestureHandlerRootView style={styles.root}>
-      <GestureDetector gesture={panGesture}>
-        <Animated.View style={[styles.box, animatedStyle]} />
-      </GestureDetector>
-    </GestureHandlerRootView>
-  );
-}
-
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  box: { width: 100, height: 100, backgroundColor: 'violet' },
-});
-```
-
-## Flick release with withDecay
-
-On `onEnd`, assign `withDecay` using the gesture velocity so the view coasts with flick momentum instead of stopping instantly.
+Two components wire everything. `GestureHandlerRootView` lets the library intercept touches, and a gesture outside it is never recognized. Put it as close to the app root as you can. `GestureDetector` attaches one gesture (or one composition) to the view it wraps.
 
 ```tsx
-import { useSharedValue, withDecay } from 'react-native-reanimated';
-
-const translateY = useSharedValue(0);
-
-const panGesture = Gesture.Pan()
-  .onUpdate((e) => {
-    translateY.value = e.translationY;
-  })
-  .onEnd((e) => {
-    translateY.value = withDecay({ velocity: e.velocityY });
+export function Screen() {
+  const tap = useTapGesture({
+    onActivate: () => {
+      console.log('tap');
+    },
   });
-```
-
-## Responder system versus native gestures
-
-<Compare>
-  <Side title="Gesture Responder System" kicker="JS negotiation" icon="Workflow">
-  Core React Native touch handling bubbles through JavaScript as views compete for the responder lock. **Heavy React work on the *JS* thread can delay recognition, and scroll views still rely on `simultaneousHandlers`**-style refs when you mix custom responders with native scrollables.
-  </Side>
-  <Side title="Gesture Handler" kicker="Native recognition" icon="Smartphone">
-  *RNGH* recognizes pans, pinches, and taps with native drivers and exposes them through **`GestureDetector` plus `Gesture.*` builders. Pairing with [[reanimated]] keeps updates on the *UI* thread; legacy `NativeViewGestureHandler`** paths remain for wrapping plain native views when the new *API* is not enough.
-  </Side>
-</Compare>
-
-## Relations between multiple detectors
-
-Each logical gesture still needs its own `GestureDetector` and builder instance. When two detectors must cooperate, chain `simultaneousWithExternalGesture`, `requireExternalGestureToFail`, or `blocksExternalGesture` on the builder so one gesture can run alongside another, wait for failure, or block rivals without merging unrelated handlers into one detector. `Gesture.Simultaneous(pan, pinch)` composes builders that share one detector when both should fire on the same view; external relations apply when scroll views, drawers, or sibling detectors must negotiate on separate targets.
-
-## Pinch combined with pan
-
-`Gesture.Simultaneous` runs pan and pinch together, updating offset and scale shared values in parallel.
-
-```tsx
-import { StyleSheet } from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-
-export function PinchPanCard() {
-  const offsetX = useSharedValue(0);
-  const offsetY = useSharedValue(0);
-  const scale = useSharedValue(1);
-
-  const pan = Gesture.Pan()
-    .onUpdate((e) => {
-      offsetX.value = e.translationX;
-      offsetY.value = e.translationY;
-    });
-
-  const pinch = Gesture.Pinch()
-    .onUpdate((e) => {
-      scale.value = e.scale;
-    });
-
-  const composed = Gesture.Simultaneous(pan, pinch);
-
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: offsetX.value },
-      { translateY: offsetY.value },
-      { scale: scale.value },
-    ],
-  }));
 
   return (
-    <GestureHandlerRootView style={styles.root}>
-      <GestureDetector gesture={composed}>
-        <Animated.View style={[styles.card, animatedStyle]} />
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <GestureDetector gesture={tap}>
+        <Animated.View style={styles.box} />
       </GestureDetector>
     </GestureHandlerRootView>
   );
 }
+```
 
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  card: { width: 160, height: 160, backgroundColor: 'cornflowerblue' },
+Do not pass the same gesture object to two detectors. The docs call that undefined behavior.
+
+### The view size, for worklets
+
+Gesture events give `x` and `y` relative to the detector's view. To turn that into "distance from the center", a worklet needs the view size. Store it in a shared value from `onLayout`, so worklets can `get` it without a render.
+
+```tsx
+const viewport = useSharedValue({ width: 0, height: 0 });
+
+function handleLayout(event: LayoutChangeEvent) {
+  const { width, height } = event.nativeEvent.layout;
+  viewport.set({ width, height });
+}
+
+return <View onLayout={handleLayout}>{/* GestureDetector here */}</View>;
+```
+
+## The lifecycle: states and callbacks
+
+A recognizer starts undetermined. When a finger lands it may begin, then become active once its rule is met (moved far enough, held long enough). It ends when the finger lifts, fails when the rule is never met, or is cancelled when the system interrupts it.
+
+Read the diagram top to bottom. Each arrow is a state change, and the label is the callback that runs on it.
+
+```mermaid
+flowchart TD
+  U[UNDETERMINED] -->|onBegin| B[BEGAN]
+  B -->|onActivate| A[ACTIVE]
+  A -->|onUpdate<br/>on every new event| A
+  A -->|onDeactivate, then onFinalize| E[END]
+  A -->|onDeactivate, then onFinalize<br/>canceled true| C[CANCELLED]
+  B -->|onFinalize<br/>canceled true| F[FAILED]
+```
+
+Two guarantees make cleanup easy. If `onBegin` ran, `onFinalize` will run. If `onActivate` ran, `onDeactivate` will run. Both end callbacks get `event.canceled`, which is `false` only for a normal finish.
+
+### Discrete and continuous gestures
+
+A tap is discrete. The moment it is recognized it activates and ends together, so there is no stream of `onUpdate` calls. A pan or a pinch is continuous. It stays active and sends `onUpdate` on each movement until the fingers lift.
+
+| Callback | Pan (continuous) | Tap (discrete) |
+| --- | --- | --- |
+| `onBegin` | Finger down | Finger down |
+| `onActivate` | Finger moved far enough | Tap recognized |
+| `onUpdate` | Every move | Not used |
+| `onDeactivate` | Finger up or interrupted | Right after activation |
+| `onFinalize` | Always, last | Always, last |
+
+## A gesture hook is a config object
+
+Each hook takes one object: options that tune the recognizer and callbacks for the states. Options are plain fields such as `maxPointers` on a pan or `maxDistance` on a tap.
+
+```tsx
+const pan = usePanGesture({
+  maxPointers: 1,
+  onUpdate: (event) => {
+    offsetX.set(event.translationX);
+  },
+  onDeactivate: () => {
+    offsetX.set(withTiming(0));
+  },
 });
 ```
 
-## When must gesture code run on JavaScript?
+### Which callbacks become worklets
 
-<Reveal title="How do you call navigation or setState from a gesture callback?">
-**Default gesture handlers are *UI*-thread worklets, so `navigation.navigate`, `setState`**, and other non-worklet *API*s must not run directly inside `onUpdate` or `onEnd`. Enable `runOnJS(true)` on the builder when you need the classic bridge, or `scheduleOnRN` from Reanimated to queue a function on the JavaScript thread without blocking the gesture recognition loop.
+With Reanimated installed, the Babel plugin turns callbacks written inline in the config into worklets, so no directive is needed. It does not do that for a callback defined elsewhere and passed by name, or for one wrapped in `useCallback` or `useMemo`. Those need `'worklet'` as their first line.
+
+The docs pass the config inline. Wrapping it in `useMemo` is optional and only keeps the object identity stable between renders when the React Compiler is off. The cost is the `'worklet'` line in each callback.
+
+```tsx
+const pinchConfig = useMemo(
+  () => ({
+    onUpdate: (event: { scale: number }) => {
+      'worklet';
+      zoom.set(event.scale);
+    },
+  }),
+  [zoom],
+);
+const pinch = usePinchGesture(pinchConfig);
+```
+
+<Reveal title="Can a callback run on the JavaScript thread instead?">
+Yes. The `runOnJS` option moves the callbacks to the *JS* thread. It defaults to `false` and can even be a shared value, so it can change during the gesture. `disableReanimated` turns the Reanimated integration off for that gesture, and that one cannot change during the gesture.
+</Reveal>
+
+## The start-value pattern
+
+`translationX` is measured from where this drag started, not from where the view is. The same goes for a pinch `scale`, which starts at 1 every time. So a naive drag works once and then jumps back.
+
+```tsx
+// First drag: fine. Second drag: the view snaps back to 0
+// because translationX starts at 0 again.
+onUpdate: (event) => {
+  yaw.set(event.translationX * RADIANS_PER_POINT);
+},
+```
+
+The fix has two halves. In `onActivate`, copy the current value into a start box. In `onUpdate`, compute start plus translation.
+
+```tsx
+const startYaw = useSharedValue(0);
+
+const pan = usePanGesture({
+  maxPointers: 1,
+  onActivate: () => {
+    startYaw.set(yaw.get());
+  },
+  onUpdate: (event) => {
+    yaw.set(startYaw.get() + event.translationX * RADIANS_PER_POINT);
+  },
+});
+```
+
+A pinch uses the same idea with division or multiplication. For a camera distance, fingers apart (scale above 1) should bring the camera closer, so the new distance is the start distance divided by `scale`.
+
+```tsx
+onActivate: () => {
+  startDistance.set(distance.get());
+},
+onUpdate: (event) => {
+  if (event.scale <= 0) return;
+  distance.set(clampDistance(startDistance.get() / event.scale));
+},
+```
+
+### Clamp in its own worklet
+
+Limits (closest zoom, steepest tilt) go in a small function marked `'worklet'`. A worklet can call another worklet and stay on the *UI* thread, and the same function also works from plain *JS* code.
+
+```ts
+export function clampDistance(distance: number): number {
+  'worklet';
+  return Math.min(MAX_DISTANCE, Math.max(MIN_DISTANCE, distance));
+}
+```
+
+<Reveal title="Are there incremental fields instead of the start-value pattern?">
+Yes. A pan event has `changeX` and `changeY`, the distance since the last event. A pinch event has `scaleChange`, the ratio since the last event. `offset.set(offset.get() + event.changeX)` works without a start box. The start-value pattern is easier to clamp and to reason about when two gestures write the same box.
+</Reveal>
+
+## Composition: several gestures on one view
+
+A detector takes one gesture object. To put a pan, a pinch, and a tap on the same view, a composition hook bundles them and sets the rule between them.
+
+| Hook | Rule | Use when |
+| --- | --- | --- |
+| `useSimultaneousGestures` | All may be active at once | Pan and pinch on one canvas |
+| `useCompetingGestures` | The first to activate cancels the rest | Two gestures that must never mix |
+| `useExclusiveGestures` | Priority by argument order; a later one waits for earlier ones to fail | Double tap before single tap |
+
+```tsx
+const gesture = useSimultaneousGestures(pinch, pan, tap);
+
+return <GestureDetector gesture={gesture}>{children}</GestureDetector>;
+```
+
+A composition can itself go into another composition hook.
+
+### Relations across detectors
+
+When the gestures sit on different views, set a relation field in the config instead. `simultaneousWith` lets two gestures run together.
+
+```tsx
+const outerTap = useTapGesture({
+  simultaneousWith: innerTap,
+  onDeactivate: (event) => {
+    if (!event.canceled) console.log('outer');
+  },
+});
+```
+
+<Reveal title="What other relations are there?">
+`requireToFail` makes a gesture wait until another fails. `block` is the same rule in the other direction, useful when a scroll view must wait for gestures inside it.
+</Reveal>
+
+## Back to React: scheduleOnRN
+
+A gesture callback runs on the *UI* thread, so it cannot call `setState`, a router, or most libraries directly. `scheduleOnRN` from `react-native-worklets` queues a call on the *JS* thread. Pass the function and its arguments in one call.
+
+```tsx
+const tap = useTapGesture({
+  maxDistance: 10,
+  onActivate: (event) => {
+    const hit = findItemAt(event.x, event.y, positions.get());
+    scheduleOnRN(onSelect, hit);
+  },
+});
+```
+
+`onSelect` must be defined on the *JS* side (a prop, or a function in the component body). An arrow function created inside the worklet cannot be passed to `scheduleOnRN`. The other direction, `scheduleOnUI`, is in [[react-native-worklets]].
+
+## Gesture Handler 2 and 3
+
+Version 2 built gestures with `Gesture.Pan()` chains, version 3 uses the hooks above. A relation cannot connect a hook gesture and a builder gesture. The callback and composition renames are in [[recognizable-gestures]], and a full worked example is in [[gesture-driven-animation]].
+
+## Check yourself
+
+<Reveal title="Why does a pan jump back on the second drag?">
+`translationX` restarts at 0 for every drag. Storing the current value in `onActivate` and adding the translation to it in `onUpdate` continues from where the last drag ended.
+</Reveal>
+
+<Reveal title="Which callback is the safe place to reset a pressed highlight?">
+`onFinalize`. It runs whenever `onBegin` ran, also when the gesture failed or was cancelled, while `onDeactivate` runs only after activation.
+</Reveal>
+
+<Reveal title="Why does a callback inside useMemo need 'worklet' when an inline one does not?">
+The Babel plugin workletizes callbacks it sees written inline in the gesture config. Inside `useMemo` or `useCallback` it does not recognize them, so the directive marks them by hand.
 </Reveal>

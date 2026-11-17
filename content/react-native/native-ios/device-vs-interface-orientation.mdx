@@ -1,7 +1,7 @@
 ---
 title: Device vs interface orientation
 type: note
-description: "Why UIKit has two orientation enums, how landscape left and right swap between them, and what the pull request's native module reads."
+description: "Why UIKit has two orientation enums, how landscape left and right swap between them, and what a native module that reads device orientation returns."
 tags: [ios, orientation, uikit, react-native]
 created: 2026-11-15
 updated: 2026-11-15
@@ -28,7 +28,7 @@ references:
 
 UIKit answers two different questions with the word orientation. The first asks how the physical device is held, which the accelerometer reports. That is `UIDeviceOrientation`, and the property that returns it is `UIDevice.orientation`. The second asks how the app's interface is drawn. That is `UIInterfaceOrientation`.
 
-The documentation says the two normally match but can differ, and gives rotation lock as the example. The device orientation module of pull request 12 in swm-pokemony (the `apps/03-native-modules` app) and the Expo ScreenOrientation page name their results with the same strings, such as `PORTRAIT_UP` and `LANDSCAPE_LEFT`. The Expo page describes its values as interface orientations and does not say which Apple enum it reads, while the pull request's module reads the device enum, so equal strings can hide different sources. The rest of this note separates the two. The module itself is explained in [[expo-modules-api-swift]].
+The documentation says the two normally match but can differ, and gives rotation lock as the example. A native device orientation module and the Expo ScreenOrientation page name their results with the same strings, such as `PORTRAIT_UP` and `LANDSCAPE_LEFT`. The Expo page describes its values as interface orientations and does not say which Apple enum it reads, while the module here reads the device enum, so equal strings can hide different sources. The rest of this note separates the two. The module itself is explained in [[expo-modules-api-swift]].
 
 ## The two enums case by case
 
@@ -48,18 +48,18 @@ The documentation says the two normally match but can differ, and gives rotation
 The documentation assigns `UIDeviceOrientation.landscapeRight` to `UIInterfaceOrientation.landscapeLeft`, and `UIDeviceOrientation.landscapeLeft` to `UIInterfaceOrientation.landscapeRight`, because rotating the device needs the content rotated the other way. A label copied from one enum to the other without this swap puts left and right on the wrong sides.
 </Callout>
 
-## What the pull request reads
+## What the module reads
 
 ```swift
 import ExpoModulesCore
 import UIKit
 
-// Reduced excerpt of KksiazekDeviceOrientationModule from the pull request.
+// Reduced excerpt of KksiazekDeviceOrientationModule.
 // Omitted: the private orientationChangeEventName constant, the private
 // isObservingDeviceOrientation property, Events, OnDestroy,
 // OnStartObserving, OnStopObserving, the two observer methods, the @objc handler
 // handleDeviceOrientationDidChange (it also calls stringify with
-// UIDevice.current.orientation before sending the event), and a Polish doc comment
+// UIDevice.current.orientation before sending the event), and a doc comment
 // above stringify.
 public class KksiazekDeviceOrientationModule: Module {
   public func definition() -> ModuleDefinition {
@@ -93,7 +93,7 @@ public class KksiazekDeviceOrientationModule: Module {
 }
 ```
 
-The pull request source is a device orientation read. `getOrientationAsync` passes `UIDevice.current.orientation`, a `UIDeviceOrientation`, to `stringify`. `stringify` maps `landscapeLeft` to `"LANDSCAPE_LEFT"` and `landscapeRight` to `"LANDSCAPE_RIGHT"` and applies no swap. `faceUp`, `faceDown` and `unknown` become `"UNKNOWN"`. The `switch` shape is explained in [[swift-for-ts-developers]]. The Polish doc comment above `stringify` says the mapping is 1:1 from `UIDeviceOrientation` to the contract on the JavaScript side, and tells the reader to compare the landscape labels with those of `expo-screen-orientation` on the Task 1 screen.
+The module is a device orientation read. `getOrientationAsync` passes `UIDevice.current.orientation`, a `UIDeviceOrientation`, to `stringify`. `stringify` maps `landscapeLeft` to `"LANDSCAPE_LEFT"` and `landscapeRight` to `"LANDSCAPE_RIGHT"` and applies no swap. `faceUp`, `faceDown` and `unknown` become `"UNKNOWN"`. The `switch` shape is explained in [[swift-for-ts-developers]]. A doc comment above `stringify` says the mapping is 1:1 from `UIDeviceOrientation` to the contract on the JavaScript side, and tells the reader to compare the landscape labels with those of `expo-screen-orientation` on a screen that shows both.
 
 ## Two sources of the same label
 
@@ -101,35 +101,35 @@ The pull request source is a device orientation read. `getOrientationAsync` pass
 flowchart TD
   A["Accelerometer"] --> B["UIDevice.orientation<br/>a UIDeviceOrientation,<br/>updated after<br/>beginGeneratingDeviceOrientationNotifications"]
   B --> C["orientationDidChangeNotification"]
-  B --> M["Pull request module<br/>stringify"]
+  B --> M["Module<br/>stringify"]
   C --> M
   M --> L["Label string for JavaScript"]
   S["Window scene<br/>(for example under rotation lock)"] --> I["Scene interface orientation"]
 ```
 
-Read it top to bottom. The upper chain is the device path: the accelerometer feeds `UIDevice.orientation`, and the pull request's module reads it and produces the label string for JavaScript. The lower chain is the interface path through the window scene, which the documentation says can differ, for example under rotation lock. The pull request has no read on that path.
+Read it top to bottom. The upper chain is the device path: the accelerometer feeds `UIDevice.orientation`, and the module reads it and produces the label string for JavaScript. The lower chain is the interface path through the window scene, which the documentation says can differ, for example under rotation lock. The module has no read on that path.
 
 ## When the two disagree
 
-The documentation of `UIDevice.orientation` says the value represents the physical orientation of the device and may differ from the current orientation of the app's interface. It also says the property returns 0 unless orientation notifications were enabled by calling `beginGeneratingDeviceOrientationNotifications()`. The pull request makes that call in `OnCreate`. Enabling the notifications turns on the accelerometer, which posts `orientationDidChangeNotification` and updates the property.
+The documentation of `UIDevice.orientation` says the value represents the physical orientation of the device and may differ from the current orientation of the app's interface. It also says the property returns 0 unless orientation notifications were enabled by calling `beginGeneratingDeviceOrientationNotifications()`. The module makes that call in `OnCreate`. Enabling the notifications turns on the accelerometer, which posts `orientationDidChangeNotification` and updates the property.
 
 The enums differ in their cases. `UIDeviceOrientation` has `faceUp` and `faceDown`, and `UIInterfaceOrientation` has no such case. The documentation of `UIWindowScene.interfaceOrientation` says the interface orientation normally corresponds to the device orientation but might be different, for example when the user enables rotation lock. That property is deprecated in iOS 26 in favour of `effectiveGeometry.interfaceOrientation`, the documentation says.
 
-The pull request's checklist (`turbo-modules-orientation-todo.md`, written in Polish) lists `UIWindowScene.interfaceOrientation` as a later improvement, closer to what the user sees, and names `UIDevice.current.orientation` as the simpler source for the start. Among its pitfalls it lists the `"orientation": "portrait"` entry in `app.json`, which it says may leave the interface unrotated even when the `UIDevice` reading is correct.
+A reasonable start is `UIDevice.current.orientation`, the simpler source, with `UIWindowScene.interfaceOrientation` as a later step closer to what the user sees. The `"orientation": "portrait"` entry in `app.json` is a likely cause of an unrotated interface even when the `UIDevice` reading is correct. The opened pages do not state this.
 
 ## Which one to read
 
 <Compare>
   <Side title="Device orientation" kicker="Hardware" icon="Smartphone">
-  Reports how the device is held, including `faceUp` and `faceDown`, and updates through `orientationDidChangeNotification` once notifications are generated. The pull request's checklist calls its Task 1 screen an orientation lab that shows this reading. This is the source the pull request reads.
+  Reports how the device is held, including `faceUp` and `faceDown`, and updates through `orientationDidChangeNotification` once notifications are generated. A screen that displays this reading works as an orientation lab. This is the source the module reads.
   </Side>
   <Side title="Interface orientation" kicker="Layout" icon="LayoutGrid">
-  Reports how the app's interface is drawn, with no face cases, and can stay put while the device turns, for example under rotation lock. Its documentation says that since iOS 8 the `UITraitCollection` and `UITraitEnvironment` *API*s and size classes should be used instead of these constants. The Expo page describes its `Orientation` values as interface orientations and does not say which Apple enum Expo reads, so the checklist's comparison on the Task 1 screen is how to see differences.
+  Reports how the app's interface is drawn, with no face cases, and can stay put while the device turns, for example under rotation lock. Its documentation says that since iOS 8 the `UITraitCollection` and `UITraitEnvironment` *API*s and size classes should be used instead of these constants. The Expo page describes its `Orientation` values as interface orientations and does not say which Apple enum Expo reads, so showing both readings side by side on one screen is how to see differences.
   </Side>
 </Compare>
 
 ## Check yourself
 
-<Reveal title="What does the pull request's getOrientationAsync return when the phone lies flat on a table?">
+<Reveal title="What does the module's getOrientationAsync return when the phone lies flat on a table?">
 `UIDeviceOrientation` reports `faceUp` or `faceDown` for a flat phone, and the `stringify` switch maps both to `"UNKNOWN"`, so JavaScript receives `UNKNOWN`. The interface enum has no face cases, so an interface-based reading has no flat case to report. The Expo page also uses `UNKNOWN` for a flat device: its example for that value is a device that is flat, perhaps on a table.
 </Reveal>

@@ -1,7 +1,7 @@
 ---
 title: SwiftUI native views in Expo
 type: note
-description: "How the pull request's numeric text view puts a SwiftUI view on a React Native screen with Expo UI's Host, and how its state, logic and styling are split into files."
+description: "How a numeric text view puts a SwiftUI view on a React Native screen with Expo UI's Host, and how its state, logic and styling are split into files."
 tags: [swiftui, expo-ui, ios, native-views, react-native]
 created: 2026-11-15
 updated: 2026-11-15
@@ -28,14 +28,14 @@ references:
 
 The Expo *UI* page for SwiftUI says that to cross the boundary from React Native (UIKit) to SwiftUI you need the `Host` component. It compares `Host` to `svg` or `Canvas` as the container for SwiftUI views, and says it uses `UIHostingController` under the hood.
 
-The numeric text view of pull request 12 in swm-pokemony (the `apps/03-native-modules` app) is a SwiftUI view reached that way. It is a counter: a card that shows a three digit number and two round buttons that add or subtract a random amount. Three layers carry it. A Swift module registers the view under a name, a SwiftUI view draws it, and a React component renders `Host` around the native view that JavaScript requests by that name. The module definition itself is covered in [[expo-modules-api-swift]], and the Swift constructs in [[swift-for-ts-developers]]. This note goes deeper on the view.
+A numeric text view is a SwiftUI view reached that way. It is a counter: a card that shows a three digit number and two round buttons that add or subtract a random amount. Three layers carry it. A Swift module registers the view under a name, a SwiftUI view draws it, and a React component renders `Host` around the native view that JavaScript requests by that name. The module definition itself is covered in [[expo-modules-api-swift]], and the Swift constructs in [[swift-for-ts-developers]]. This note goes deeper on the view.
 
 The module's `expo-module.config.json` lists `KksiazekNumericTextModule` under `apple.modules` and a Kotlin class under `android.modules`. Its podspec depends on `ExpoModulesCore` and `ExpoUI`, and lists `:ios => '16.4'` and `:tvos => '16.4'` as its platforms.
 
 ## The module and the view
 
 ```swift
-// Two files from the pull request, shown one after another and complete.
+// Two files, shown one after another and complete.
 // Each file starts with its own imports.
 
 // KksiazekNumericTextModule.swift
@@ -101,7 +101,7 @@ The body has a `VStack` with three children: the `NumericValueCard`, an `HStack`
 ## The React wrapper
 
 ```tsx
-// KksiazekNumericTextSwiftUIView.tsx from the pull request.
+// KksiazekNumericTextSwiftUIView.tsx.
 // Omitted: a console.log call at the top of the component.
 import { Host, type CommonViewModifierProps } from "@expo/ui/swift-ui";
 import { createViewModifierEventListener } from "@expo/ui/swift-ui/modifiers";
@@ -138,11 +138,11 @@ export default function KksiazekNumericTextSwiftUIView({
 
 The wrapper renders a React Native `View` that is `"100%"` wide and puts `Host` inside it. The native view sits inside `Host`. `requireNativeView` takes two strings: `"KksiazekNumericText"` is the `Name` from the Swift module, and `"KksiazekNumericTextSwiftUIView"` is the name of the Swift struct. The type argument is the props interface, which extends `CommonViewModifierProps` and adds `title` and `children`.
 
-The Expo *UI* page says modifiers come from `@expo/ui/swift-ui/modifiers` and are passed as an array in the `modifiers` prop. The wrapper passes `modifiers` through, and when it is set, it spreads the result of `createViewModifierEventListener(modifiers)` as well. The page used for this note does not describe that function. It also does not list `matchContents`, so the fact stated here is that the pull request passes `matchContents={{ vertical: true }}` to `Host`. The same holds for `requireNativeView`, `CommonViewModifierProps` and `UIBaseViewProps`, which these Expo pages do not cover.
+The Expo *UI* page says modifiers come from `@expo/ui/swift-ui/modifiers` and are passed as an array in the `modifiers` prop. The wrapper passes `modifiers` through, and when it is set, it spreads the result of `createViewModifierEventListener(modifiers)` as well. The page used for this note does not describe that function. It also does not list `matchContents`, so the fact stated here is that the wrapper passes `matchContents={{ vertical: true }}` to `Host`. The same holds for `requireNativeView`, `CommonViewModifierProps` and `UIBaseViewProps`, which these Expo pages do not cover.
 
 ## SwiftUI pieces the view uses
 
-| Piece | What the Apple documentation says | Where the pull request uses it |
+| Piece | What the Apple documentation says | Where the view uses it |
 | --- | --- | --- |
 | `View` and `body` | `View` is a protocol. You create a custom view by declaring a type that conforms to `View` and implements the required `body` computed property. | `NumericValueCard`, `NumericControlButton` and `PressableButtonStyle` are written as `View` or `ButtonStyle` types. The Swift view has `var body: some View`, and its protocol is `ExpoSwiftUI.View`. |
 | `@State` | A property wrapper for a value that SwiftUI manages. It is the single source of truth for a value type stored in a view hierarchy. SwiftUI updates dependent views when the value changes. The page advises declaring it private with an initial value and using it for view-local storage. | `@State private var count = 0` and `@State private var countsDown = false`. |
@@ -180,7 +180,7 @@ Read it top to bottom: the React component renders `Host`, `Host` contains the n
 ## A prop the Swift view does not read
 
 <Callout tone="warning" title="The wrapper passes title and the Swift view does not read it">
-The TypeScript props include `title: string`, and the wrapper spreads `rest`, which holds `title`, onto the native view element. The Android Compose view declares `@Field val title` and renders it with `Text(props.title)`. The Swift view in the pull request declares `props` as `@ObservedObject var props: UIBaseViewProps`, and `props` has no other use in the file. Nothing in it reads `title`, so a reader who compares the two platforms finds a title on Android and no place where the iOS view draws one. The files do not show what iOS does with the value it receives.
+The TypeScript props include `title: string`, and the wrapper spreads `rest`, which holds `title`, onto the native view element. The Android Compose view declares `@Field val title` and renders it with `Text(props.title)`. The Swift view declares `props` as `@ObservedObject var props: UIBaseViewProps`, and `props` has no other use in the file. Nothing in it reads `title`, so a reader who compares the two platforms finds a title on Android and no place where the iOS view draws one. The files do not show what iOS does with the value it receives.
 </Callout>
 
 ## Check yourself

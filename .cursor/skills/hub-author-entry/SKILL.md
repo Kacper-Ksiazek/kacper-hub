@@ -47,6 +47,7 @@ Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-le
 - The closing fence is alone on its line. The next sentence starts on the following line. `bun run validate` does not catch a fence that stays open.
 - Images sit next to the Markdown file and use a relative path.
 - Put source URLs in `references`. Do not repeat that list in the body.
+- Write the subject, not where the material came from. Do not point the reader at a pull request, an issue, a commit, a branch, a ticket, a chat, or a repository that may change or disappear ("the pull request's `calculate`", "in PR 12", "the module in this repo"). State the code, API, or behavior itself, and use neutral names for example identifiers. A stable source (a spec, official docs, a header, a book) goes in `references` and may be named in the body.
 
 ## Voice
 

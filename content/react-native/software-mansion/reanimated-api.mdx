@@ -4,9 +4,9 @@ type: cheatsheet
 description: The Reanimated 4 hooks, types, components, and functions used to animate on the UI thread.
 tags: [react-native, reanimated, cheatsheet, typescript, animation]
 created: 2026-10-31
-updated: 2026-10-31
+updated: 2026-11-17
 order: 3
-related: [reanimated, react-native-worklets]
+related: [reanimated, react-native-worklets, gesture-driven-animation, react-native-gesture-handler]
 references:
   - title: "Reanimated fundamentals: Getting started"
     url: https://docs.swmansion.com/react-native-reanimated/docs/
@@ -50,6 +50,12 @@ references:
   - title: Advanced APIs
     url: https://docs.swmansion.com/react-native-reanimated/docs/category/advanced-apis/
     kind: docs
+  - title: useFrameCallback
+    url: https://docs.swmansion.com/react-native-reanimated/docs/advanced/useFrameCallback/
+    kind: docs
+  - title: useAnimatedKeyboard (deprecated)
+    url: https://docs.swmansion.com/react-native-reanimated/docs/device/useAnimatedKeyboard/
+    kind: docs
   - title: useAnimatedReaction
     url: https://docs.swmansion.com/react-native-reanimated/docs/advanced/useAnimatedReaction/
     kind: docs
@@ -83,9 +89,9 @@ Reanimated 4 runs on the New Architecture, covered in [[new-architecture]]. The 
 | `useAnimatedRef` | `AnimatedRef` | Ref for `measure`, `scrollTo`, and `useScrollOffset`. |
 | `useScrollOffset` | `SharedValue` of the offset | Tracks a scrollable offset. `useScrollViewOffset` is the deprecated alias. |
 | `useAnimatedScrollHandler` | `ScrollHandler` | An `onScroll` worklet for an Animated scrollable. |
-| `useFrameCallback` | Frame-callback handle | Runs a worklet every frame. |
+| `useFrameCallback` | Frame-callback handle | Runs a worklet every frame with `frameInfo`. The second argument `autostart` defaults to `true`. The handle has `setActive(boolean)` to start or stop it, `isActive`, and `callbackId`. |
 | `useTimestamp` | `SharedValue` | The frame timestamp. |
-| `useAnimatedKeyboard` | `AnimatedKeyboardInfo` | Keyboard height and state. Deprecated in 4.x. |
+| `useAnimatedKeyboard` | `AnimatedKeyboardInfo` | Keyboard height and state. Deprecated in 4.x. The docs point to `react-native-keyboard-controller`, which ships its own hook with the same name as a migration layer. |
 | `useReducedMotion` | `boolean` | The system reduced-motion setting. |
 | `useAnimatedSensor` | Sensor reading | Reads a device sensor. |
 | `useEvent`, `useHandler`, `useComposedEventHandler` | Event-handler pieces | The low-level pieces the scroll hooks are built from. |
@@ -120,6 +126,30 @@ export function Meter() {
   );
 
   return <Animated.View style={style} />;
+}
+```
+
+## Frame callback
+
+`useFrameCallback` takes the worklet and `autostart`. Passing `false` starts it paused, and an effect calls `setActive` when the screen becomes active or inactive.
+
+```tsx
+import { useEffect } from 'react';
+import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
+
+export function useSpin(isActive: boolean) {
+  const angle = useSharedValue(0);
+
+  const frame = useFrameCallback((frameInfo) => {
+    const dt = Math.min((frameInfo.timeSincePreviousFrame ?? 16) / 1000, 0.05);
+    angle.set(angle.get() + dt);
+  }, false);
+
+  useEffect(() => {
+    frame.setActive(isActive);
+  }, [frame, isActive]);
+
+  return angle;
 }
 ```
 

@@ -4,9 +4,9 @@ type: note
 description: What a worklet is, how workletization and the UI runtime work, and how the react-native-worklets package wires them for Reanimated 4 on Fabric.
 tags: [react-native, worklets, worklet, reanimated, babel, ui-thread, new-architecture]
 created: 2026-10-28
-updated: 2026-10-30
+updated: 2026-11-17
 order: 1
-related: [reanimated, new-architecture, react-native-gesture-handler]
+related: [reanimated, new-architecture, react-native-gesture-handler, gesture-driven-animation, reanimated-api]
 references:
   - title: Worklets getting started
     url: https://docs.swmansion.com/react-native-worklets/docs/fundamentals/getting-started/
@@ -16,6 +16,12 @@ references:
     kind: docs
   - title: Reanimated glossary (Worklet)
     url: https://docs.swmansion.com/react-native-reanimated/docs/fundamentals/glossary/
+    kind: docs
+  - title: scheduleOnRN
+    url: https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnRN
+    kind: docs
+  - title: scheduleOnUI
+    url: https://docs.swmansion.com/react-native-worklets/docs/threading/scheduleOnUI
     kind: docs
 ---
 
@@ -85,7 +91,7 @@ export function Box() {
   const opacity = useSharedValue(1);
 
   const style = useAnimatedStyle(() => ({
-    opacity: opacity.value,
+    opacity: opacity.get(),
   }));
 
   return <Animated.View style={[{ width: 100, height: 100 }, style]} />;
@@ -123,16 +129,18 @@ scheduleOnUI(() => {
 ```
   </Side>
   <Side title="RN runtime" kicker="From a worklet" icon="Workflow">
-  `scheduleOnRN` or `runOnJS` hops back to the React Native JavaScript runtime from inside a worklet. Use it for navigation, `setState`, or third-party libraries that must stay on *JS*. The target function must live in JavaScript scope, not only inside another worklet.
+  `scheduleOnRN` or `runOnJS` hops back to the React Native JavaScript runtime from inside a worklet. Use it for navigation, `setState`, or third-party libraries that must stay on *JS*. The target function must be defined in JavaScript scope (the component body or module scope), and its arguments follow it in the same call. An arrow function created inside the worklet does not work.
 
 ```tsx
 import { scheduleOnRN } from 'react-native-worklets';
 
-function onGestureEnd() {
+function openDetails(id: string) {
+  router.push(`/details/${id}`);
+}
+
+function onGestureEnd(id: string) {
   'worklet';
-  scheduleOnRN(() => {
-    router.push('/done');
-  });
+  scheduleOnRN(openDetails, id);
 }
 ```
   </Side>
