@@ -324,6 +324,15 @@ a {
   container: main-content / inline-size;
 }
 
+/* With the sidebar open, centre the column on the window rather than on the space beside the sidebar. */
+@media (min-width: 761px) {
+  :root:not([data-sidebar-collapsed='true']) .main-content {
+    --column: min(1080px, calc(100vw - var(--sidebar-width, 360px) - 6rem));
+    width: var(--column);
+    margin-inline: max(0px, calc(50vw - var(--sidebar-width, 360px) - 3rem - var(--column) / 2)) auto;
+  }
+}
+
 .topbar {
   display: flex;
   align-items: center;
