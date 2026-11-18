@@ -1,0 +1,175 @@
+---
+title: Critical rendering path
+type: note
+description: "How bytes become pixels: parser and render blocking, the preload scanner, fetch priority, and the RenderingNG pipeline from style to compositor frame."
+tags: [critical-rendering-path, browser-rendering, cssom, preload-scanner, compositor, renderingng, web-performance]
+created: 2026-11-18
+updated: 2026-11-18
+related: [event-loop-across-runtimes]
+references:
+  - title: "Critical rendering path (MDN)"
+    url: https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/Critical_rendering_path
+    kind: docs
+  - title: "Render-blocking CSS (web.dev)"
+    url: https://web.dev/articles/critical-rendering-path/render-blocking-css
+    kind: article
+  - title: "Adding interactivity with JavaScript (web.dev)"
+    url: https://web.dev/articles/critical-rendering-path/adding-interactivity-with-javascript
+    kind: article
+  - title: "Don't fight the browser preload scanner (web.dev)"
+    url: https://web.dev/articles/preload-scanner
+    kind: article
+  - title: "HTML Standard: the script element"
+    url: https://html.spec.whatwg.org/multipage/scripting.html#the-script-element
+    kind: docs
+  - title: "Optimizing resource loading with Fetch Priority (web.dev)"
+    url: https://web.dev/articles/fetch-priority
+    kind: article
+  - title: "RenderingNG architecture (Chrome for Developers)"
+    url: https://developer.chrome.com/docs/chromium/renderingng-architecture
+    kind: docs
+  - title: "Key data structures in RenderingNG (Chrome for Developers)"
+    url: https://developer.chrome.com/docs/chromium/renderingng-data-structures
+    kind: docs
+  - title: "Rendering performance (web.dev)"
+    url: https://web.dev/articles/rendering-performance
+    kind: article
+  - title: "content-visibility (web.dev)"
+    url: https://web.dev/articles/content-visibility
+    kind: article
+---
+
+## Two different blockers: parsing and rendering
+
+The *HTML* parser builds the *DOM* incrementally: every element it has parsed is already a node, even while the rest of the document is still downloading. The *CSSOM* cannot be built that way. A rule later in a stylesheet can override an earlier one, so a partially parsed stylesheet does not yet give the final style of any element. The browser therefore holds the first render until every render-blocking stylesheet has been downloaded and parsed. Scripts block something else. A classic script without `async` or `defer` pauses the parser, because it may call `document.write` or change the *DOM* the parser is about to extend. Its execution also waits for pending stylesheets, because the script may read computed style and must see the final values. *CSS* thus blocks rendering directly, and it blocks parsing indirectly: a stylesheet followed by a classic script holds the script, and the script holds the parser. Two separate questions follow for any resource: does it block the parser, and does it block the first paint.
+
+## From bytes to the first frame
+
+<Steps>
+  <Step title="Bytes to tokens to DOM">
+  The browser decodes the response bytes into characters, the tokenizer turns them into start tags, end tags and text, and the tree builder appends nodes to the *DOM* as tokens arrive. Construction pauses at every parser-blocking script and resumes after that script has been fetched and executed.
+  </Step>
+  <Step title="Preload scanner runs ahead">
+  While the main parser is paused, a secondary parser, the preload scanner, reads the raw markup ahead of it and starts fetches for the stylesheets, scripts and images it finds there. It only tokenizes markup, so it does not build the *DOM* and does not run scripts. By the time the blocking script finishes, the resources further down are often already downloading.
+  </Step>
+  <Step title="CSSOM and style">
+  Every render-blocking stylesheet is parsed into the *CSSOM*. Style resolution then matches selectors against the *DOM* and computes the final value of every property for every element.
+  </Step>
+  <Step title="Render tree and layout">
+  Only content that renders takes part. The `head` is generally left out, and a `display: none` element is left out with its whole subtree. Layout computes the size and position of every box. In Chromium, its output is an immutable fragment tree: a fragment is never changed after layout, so a later incremental layout can reuse unchanged fragments instead of recomputing them.
+  </Step>
+  <Step title="Paint, composite, draw">
+  Paint records what to draw as display lists of draw commands. It does not produce pixels yet. In Chromium, the compositor splits the display list into layers, rasterizes them into *GPU* texture tiles, and Viz draws the first frame on the *GPU*. On load the whole viewport is painted. Later frames repaint only the areas that changed.
+  </Step>
+</Steps>
+
+## Script loading modes
+
+| Script | Blocks parser during fetch | Execution moment | Order preserved | Waits for pending *CSS* | Visible to preload scanner |
+| --- | --- | --- | --- | --- | --- |
+| Inline classic `<script>` | No fetch, but it blocks the parser while it runs | Immediately, when the parser reaches it | Yes, document order | Yes, it waits for pending render-blocking stylesheets before it runs | Nothing to fetch |
+| External classic `<script src>` | Yes | Immediately after the fetch, before the parser resumes | Yes, document order | Yes | Yes |
+| `<script async src>` | No | As soon as it is available, which can interrupt parsing | No, first downloaded runs first | No | Yes |
+| `<script defer src>` | No | After parsing finishes, before `DOMContentLoaded` | Yes, document order among deferred scripts | Yes | Yes |
+| `<script type="module">` | No, modules are deferred by default | After parsing finishes, once its import graph is fetched | Yes, document order among deferred scripts | Yes | The entry file yes; its imports are found only after it is fetched and parsed |
+| `<script type="module" async>` | No | As soon as the module and its import graph are available | No | No | The entry file yes |
+| Injected with `document.createElement('script')` | No, the parser is not involved | As soon as it is available, because an injected script is async by default | No; setting `async = false` runs injected scripts in insertion order | No | No |
+
+The `defer` attribute has no effect on module scripts, since they are already deferred. A script inserted through `innerHTML`, `outerHTML` or `insertAdjacentHTML` does not execute at all. A script written with `document.write` usually executes and blocks the parser like a classic script in markup.
+
+## The media attribute decides whether CSS blocks
+
+```html
+<!-- Render-blocking: the first render waits until this file is downloaded and parsed. -->
+<link rel="stylesheet" href="main.css">
+
+<!-- Not render-blocking on screen: still downloaded, at a lower priority. -->
+<link rel="stylesheet" href="print.css" media="print">
+
+<!-- Render-blocking only if the query matches when the page loads. -->
+<link rel="stylesheet" href="wide.css" media="(min-width: 40em)">
+```
+
+## What the preload scanner cannot see
+
+<Callout tone="warning" title="Late discovery costs a full round trip">
+The preload scanner reads markup only. It does not parse *CSS*, so a hero image set as a *CSS* `background-image` is found only after the stylesheet has downloaded and been parsed. An `<img>` whose real *URL* sits in `data-src` for a lazy-loading script has no `src` for the scanner to fetch. Markup rendered on the client by JavaScript does not exist when the scanner runs, and a script injected with `createElement` is invisible to it as well. Each of these resources starts its fetch only after some other resource has finished, which adds a full request round trip to the critical path. The fix is to put the resource in the markup (`<img src>`, `<script async src>`) or to declare it with `<link rel="preload">`.
+</Callout>
+
+## Discovery vs priority
+
+<Compare>
+  <Side title="preload" kicker="Discovery" icon="Link">
+  `<link rel="preload">` is a mandatory fetch that the browser starts as soon as it sees the tag, so it fixes late discovery. It keeps the default priority for its `as` type, so it does not make a resource more important than its type would be. In Chromium, a preload with `as="style"` gets the Highest priority, and a preloaded resource always downloads, so preloading resources that are not needed for the first frame takes bandwidth from the render-blocking *CSS* that is.
+  </Side>
+  <Side title="fetchpriority" kicker="Priority" icon="ArrowUp">
+  `fetchpriority` takes `high`, `low` or `auto`. It is a hint that changes the priority of a fetch, but it does not make a resource discoverable earlier. In Chromium, most images start at Low priority (the first few large `<img>` elements start at Medium) and are boosted to High only after layout shows that they are in the viewport, so `<img src="hero.jpg" fetchpriority="high">` skips that wait for the *LCP* image. `async` scripts start at Low in Chromium, and `fetchpriority="high"` raises them. For a `background-image` *LCP*, combine both levers: `<link rel="preload" as="image" fetchpriority="high">` fixes discovery and priority together.
+  </Side>
+</Compare>
+
+## The RenderingNG pipeline after first paint
+
+Read the diagram left to right. Commit copies the property trees and the display list from the main thread to the compositor thread, so the stages right of Commit can keep producing frames from that copy while the main thread runs JavaScript. That covers compositor scrolling and compositor animations. Any change that needs new style, layout or paint still waits for the main thread.
+
+```mermaid
+flowchart LR
+  subgraph Main[Main thread]
+    A[Animate] --> S[Style] --> L[Layout] --> PP[Pre-paint] --> P[Paint]
+  end
+  subgraph Comp[Compositor thread]
+    Lz[Layerize] --> R[Raster and decode] --> Ac[Activate]
+  end
+  subgraph VizProc[Viz process]
+    Ag[Aggregate] --> D[Draw on the GPU]
+  end
+  P -->|Commit<br/>property trees and display list| Lz
+  Ac --> Ag
+```
+
+## Property trees and why some animations are free
+
+In Chromium, every document has four property trees: transform, clip, effect (opacity, filters, blend modes) and scroll. Paint does not bake those properties into the draw commands. Each paint chunk refers to nodes in the property trees instead. Layerize merges paint chunks into as few layers as it can, but it keeps a chunk in its own layer when its property state is expected to change on the compositor, such as a scroller or an element with a transform animation. Animating `transform` or `opacity`, or scrolling, then only changes a property tree node. The compositor applies the new value to layers that are already rasterized, so the frame skips layout and paint, and a frame driven by a compositor animation or scroll skips style as well. A *CSS* animation or transition of those properties runs on the compositor thread and keeps its frame rate even when JavaScript blocks the main thread. Animating `width` or `top` changes geometry. Every frame then needs style, layout and paint on the main thread, and a busy main thread drops those frames.
+
+## Which pipeline path does a change take?
+
+At 60 Hz a frame lasts about 16.7 ms. The browser needs part of that time for its own work, so the application's work per frame should stay near 10 ms.
+
+| Change | Style | Layout | Paint | Composite | Runs on main thread | Frame-budget risk |
+| --- | --- | --- | --- | --- | --- | --- |
+| Geometry (`width`, `top`, `font-size`) | Yes | Yes | Yes | Yes | Yes, every stage | Highest: layout cost grows with the affected subtree, and paint follows |
+| Paint-only property (`color`, `background`, `box-shadow`) | Yes | No | Yes | Yes | Yes, style and paint | Medium: paint and raster cost grow with the repainted area |
+| `transform` or `opacity` on a composited layer | Yes, when the value changes in style; not per frame for a compositor animation | No | No | Yes | Only the style change; compositor animation frames run on the compositor thread | Lowest |
+| Compositor scroll | No | No | No | Yes | No, the compositor thread handles it when it can | Lowest, and it keeps running while the main thread is busy |
+
+## Forced synchronous layout
+
+```js
+const cards = document.querySelectorAll('.card');
+
+// Layout thrashing: each iteration writes a style, and the next iteration reads geometry.
+for (const card of cards) {
+  const height = card.offsetHeight;          // read: forces a synchronous layout, because the previous write left layout dirty
+  card.style.minHeight = `${height + 8}px`;  // write: marks layout dirty again
+}
+// Result: every read after a write forces a synchronous layout, so roughly one layout per card, all inside this one task.
+
+// Batched: all reads first, then all writes.
+const heights = Array.from(cards, (card) => card.offsetHeight); // at most one forced layout, before any write
+
+requestAnimationFrame(() => {
+  cards.forEach((card, i) => {
+    card.style.minHeight = `${heights[i] + 8}px`; // writes only: nothing reads layout here
+  });
+});
+// Result: the frame's own layout step runs once, after all the writes.
+```
+
+## Skipping work with content-visibility
+
+`content-visibility: auto` gives an element layout, style and paint containment, so nothing inside it can affect layout or style outside it. While the element is off-screen and none of its content is focused or selected, it also gets size containment, and the browser stops rendering and hit-testing its subtree until the element approaches the viewport. A long page of sections then pays style and layout only for the part near the screen. Size containment means a skipped element has no content size of its own, so `contain-intrinsic-size` gives it a placeholder. With `contain-intrinsic-size: auto 300px` the element reserves 300px before its first render and afterwards keeps its last rendered size, so the scrollbar does not jump as sections enter and leave the viewport. `content-visibility: hidden` skips the subtree the same way but keeps its rendering state, so showing it again is cheap. `display: none` destroys that state, and the subtree is rebuilt from scratch. Content that `auto` skips because it is off-screen stays in the accessibility tree, unlike `visibility: hidden`, so assistive technology can still reach it. Content under `content-visibility: hidden` is removed from it, like `display: none`. A *DOM* *API* that reads layout inside a skipped subtree, such as `offsetHeight` or `getBoundingClientRect()`, forces the browser to render it and cancels the gain.
+
+## Why is the LCP image late?
+
+<Reveal title="A hero image set as a CSS background-image on a page with one render-blocking stylesheet shows up late. Name the two delays and the fix.">
+The first delay is discovery. The preload scanner cannot see images referenced from *CSS*, so the image *URL* is known only after the stylesheet has downloaded and been parsed, and style has matched the rule to the element. The second delay is priority. In Chromium, the image fetch starts at Low priority and is boosted only after layout puts the element in the viewport. The fix addresses both: `<link rel="preload" as="image" href="hero.jpg" fetchpriority="high">` in the `head`, or an `<img src="hero.jpg" fetchpriority="high">` element in the markup, which the scanner finds and fetches at high priority from the start.
+</Reveal>

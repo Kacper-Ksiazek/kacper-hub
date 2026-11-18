@@ -1,0 +1,239 @@
+---
+title: React render process
+type: note
+description: "How React turns a state update into DOM changes: trigger, render and commit, Fiber trees, reconciliation, lanes, concurrent rendering and effect timing."
+tags: [react, fiber, reconciliation, concurrent-rendering, lanes, transitions, effects, react-compiler]
+created: 2026-11-18
+updated: 2026-11-18
+related: [critical-rendering-path, event-loop-across-runtimes, new-architecture]
+references:
+  - title: "Render and Commit (react.dev)"
+    url: https://react.dev/learn/render-and-commit
+    kind: docs
+  - title: "Queueing a Series of State Updates (react.dev)"
+    url: https://react.dev/learn/queueing-a-series-of-state-updates
+    kind: docs
+  - title: "Preserving and Resetting State (react.dev)"
+    url: https://react.dev/learn/preserving-and-resetting-state
+    kind: docs
+  - title: "Reconciliation (legacy React docs)"
+    url: https://legacy.reactjs.org/docs/reconciliation.html
+    kind: docs
+  - title: "React Fiber Architecture (acdlite)"
+    url: https://github.com/acdlite/react-fiber-architecture
+    kind: repo
+  - title: "Initial Lanes implementation (facebook/react#18796)"
+    url: https://github.com/facebook/react/pull/18796
+    kind: repo
+  - title: "React v18.0 release post"
+    url: https://react.dev/blog/2022/03/29/react-v18
+    kind: article
+  - title: "useTransition (react.dev)"
+    url: https://react.dev/reference/react/useTransition
+    kind: docs
+  - title: "useDeferredValue (react.dev)"
+    url: https://react.dev/reference/react/useDeferredValue
+    kind: docs
+  - title: "useLayoutEffect (react.dev)"
+    url: https://react.dev/reference/react/useLayoutEffect
+    kind: docs
+  - title: "Keeping Components Pure (react.dev)"
+    url: https://react.dev/learn/keeping-components-pure
+    kind: docs
+  - title: "StrictMode (react.dev)"
+    url: https://react.dev/reference/react/StrictMode
+    kind: docs
+  - title: "React Compiler introduction (react.dev)"
+    url: https://react.dev/learn/react-compiler/introduction
+    kind: docs
+---
+
+## Render is a calculation, commit is the side effect
+
+React splits every update into two phases with different rules. Render means React calls your components and compares the elements they return with the previous output. It reads props, state and context, writes nothing to the *DOM*, and produces a description of the changes. Because nothing outside React observes it, a render can be paused, restarted or thrown away. Commit is the phase that touches the outside world: React applies the minimal set of *DOM* mutations computed during render and runs layout effects. Commit is synchronous and cannot be interrupted, so the *DOM* never shows half of an update. If the render produced the same host output, commit writes nothing to the *DOM*. The browser paints only after commit has returned control to the event loop, which is where React meets the pipeline in [[critical-rendering-path]]. Concurrent rendering, StrictMode double calls and the React Compiler all depend on the first phase being pure: a render that never commits must leave no trace.
+
+## From setState to pixels
+
+<Steps>
+  <Step title="Trigger and enqueue">
+  A setter does not change the variable in the render that is running: `number` keeps its value until the component is called again. In React's reconciler (implementation detail, not public *API*), the setter appends an update object to the hook's queue and requests a lane for it from context: a click gives the sync lane, a call inside `startTransition` gives a transition lane, and an update outside any event gets the default lane. It then sets that lane on the fiber's `lanes`, adds it to `childLanes` on every ancestor up to the root, adds it to the root's `pendingLanes`, and schedules one render task for the root. When the fiber has no pending updates, React may compute the new state on the spot and skip scheduling if `Object.is` finds it equal to the current state. Batching follows from this design: setters only enqueue, and the scheduled render processes every update queued before it runs in its lanes. With `createRoot`, the updates of one event handler, one promise callback or one timeout land in one render. Two separate clicks are separate events and render separately.
+  </Step>
+  <Step title="Render phase: the work loop">
+  React builds a work-in-progress tree by walking it depth-first, one fiber at a time. `beginWork` handles a fiber on the way down: for a function component it calls the component, and each `useState` or `useReducer` replays its queue in order. An update whose lane is not part of this render is skipped and kept, together with every update after it, so that the queue replays in the same order in a later render. `beginWork` then reconciles the returned elements against the current children and creates or reuses child fibers. `completeWork` handles a fiber on the way back up: on mount it creates the host instance and appends its already created children, so the new subtree is assembled off-screen; on update it compares old and new props and records the changes as flags. A fiber with no update in the render lanes, the same props object (or shallowly equal props under `memo`) and no changed context is bailed out without calling it, and when its `childLanes` contain no render lane either, React reuses the whole subtree. `beginWork`, `completeWork` and flags are names from React's reconciler, not public *API*.
+  </Step>
+  <Step title="Commit phase">
+  React walks the finished tree's flagged fibers in one synchronous pass. It runs layout effect cleanups and applies insertions, attribute updates and deletions to the *DOM*. It then points the root's `current` at the finished tree, so the work-in-progress tree becomes the tree on screen. Last, it attaches refs and runs `useLayoutEffect` setups (and `componentDidMount` or `componentDidUpdate` in classes). All of this runs inside one task, so the browser has no chance to paint between the mutations and the layout effects.
+  </Step>
+  <Step title="Paint and passive effects">
+  When the task ends, the browser can paint the new frame. React schedules `useEffect` callbacks as a separate task, so for most updates they run after that paint. There are two exceptions. When the update came from a discrete event such as a click or a keydown, React flushes passive effects synchronously at the end of commit. When a layout effect sets state, React processes that update before paint and first runs every pending effect, `useEffect` included. React also flushes any passive effects that are still pending before it starts the next render.
+  </Step>
+</Steps>
+
+## Updater functions vs values in the queue
+
+The click handlers below queue updates. Each render sees a fixed snapshot of `number`, and the queue is replayed only when React calls `Counter` again.
+
+```jsx
+import { useState } from 'react';
+
+export function Counter() {
+  const [number, setNumber] = useState(0);
+
+  function handleMixed() {
+    // Snapshot of this render: number is 0.
+    setNumber(number + 5); // queue: "replace with 5" (0 + 5 from the snapshot)
+    setNumber((n) => n + 1); // queue: "n => n + 1"
+    setNumber(42); // queue: "replace with 42", ignores what came before
+    console.log(number); // 0: the setters did not change the snapshot
+  }
+  // Next render replays the queue: 0 -> 5 -> 6 -> 42. number is 42.
+
+  function handleThree() {
+    setNumber((n) => n + 1); // queue: "n => n + 1"
+    setNumber((n) => n + 1); // queue: "n => n + 1"
+    setNumber((n) => n + 1); // queue: "n => n + 1"
+  }
+  // Next render: each updater receives the previous result, so number grows by 3.
+  // Three setNumber(number + 1) calls would add only 1: each queues "replace with number + 1"
+  // computed from the same snapshot.
+
+  return (
+    <>
+      <p>{number}</p>
+      <button onClick={handleMixed}>Mixed</button>
+      <button onClick={handleThree}>+3</button>
+    </>
+  );
+}
+```
+
+## Fiber: the data structure behind the loop
+
+A fiber is a mutable JavaScript object for one node of the tree: a component instance, a host element, a text node or a fragment. It is a unit of work and a virtual stack frame. Instead of recursing through components on the JavaScript call stack, React keeps the state of the walk in fibers, so it can stop after any fiber and resume later. In React's reconciler (implementation detail, not public *API*) a fiber holds `type` and `key`, `pendingProps` (the new input) and `memoizedProps` (the input of the last finished render), and `memoizedState`, which for a function component is the linked list of its hooks. It also holds `lanes` and `childLanes`, which mark pending work in the fiber and below it, `flags` for the side effects commit must apply, and `child`, `sibling` and `return` pointers. Those pointers make the tree walkable with a loop: go to `child`, then `sibling`, then back up through `return`. Each fiber has at most two versions, linked by `alternate`: the current fiber, which matches the screen, and the work-in-progress fiber, which the render builds. After the mutations, commit makes the finished tree current by swapping one pointer on the root. An interrupted render never reached commit, so it changed nothing visible, and React can drop its work-in-progress fibers and start again.
+
+## Reconciliation rules
+
+| Case at one position | What React does | State | *DOM* nodes |
+| --- | --- | --- | --- |
+| Different element type (`<div>` to `<span>`, or `<Counter>` to `<Timer>`) | Unmounts the old subtree and mounts the new one | Lost for the whole subtree | Destroyed and recreated |
+| Same host type (`<div>` to `<div>`) | Keeps the node, updates only the changed attributes and styles, then reconciles its children | Children keep theirs if they match by the same rules | Kept |
+| Same component type | Keeps the fiber, passes the new props, calls the component again | Kept | Kept or updated according to its output |
+| List children without keys | Matches children by index | Follows the index, not the item | Reused by index, so prepending updates every item |
+| List children with stable keys | Matches children by key among siblings and moves them | Moves with the item | Moved, not recreated |
+| Key changes on the same element | Treats it as a different child: unmount and mount | Lost | Destroyed and recreated |
+| Component defined inside another component | Sees a new function, so a new type, on every parent render | Lost on every parent render | Recreated on every parent render |
+
+Identity is position plus type plus key. Comparing two arbitrary trees optimally costs O(n³); these assumptions (different types produce different trees, keys mark stable children) let React reconcile in O(n).
+
+## Index keys and state
+
+<Callout tone="warning" title="Index keys move state to the wrong item">
+An index key matches children by position. When a list is reordered or an item is prepended, every item gets the key of the item that used to sit at its index, so React keeps each fiber, its state and its *DOM* node in place and gives it the props of a different item. A typed input value or the focus then appears on the wrong row. A key from `Math.random()` changes on every render, so every child remounts each time, losing state and recreating its *DOM*. Changing a key on purpose is the supported way to reset a subtree: `<Chat key={contact.id} contact={contact} />` mounts a fresh `Chat` with fresh state when the contact changes.
+</Callout>
+
+## Lanes: priority as a bitmask
+
+In React's reconciler (implementation detail, not public *API*), every update carries a lane: one bit in a 31-bit mask. Separate bits exist for the sync lane, continuous input, the default lane, a group of transition lanes, retry lanes, idle work and offscreen work. A fiber stores its pending lanes in `lanes` and the pending lanes of its subtree in `childLanes`, and the root stores `pendingLanes`. Whether an update belongs to the render in progress is then a bitwise `&` between its lane and the render lanes, not a comparison of priority numbers. That separates priority from batching. React picks the highest-priority pending lanes for the next render and leaves the rest in `pendingLanes` for later. A set of lanes can hold several bits at once, so several ongoing transitions render together in one batch. Lanes that wait too long are marked expired and rendered without yielding, so low-priority work cannot starve forever. Lanes replaced the older expiration-time model, which encoded priority and batch membership in one number and could not express a batch that skips a lane in the middle.
+
+## Sync render vs concurrent render
+
+<Compare>
+  <Side title="Sync lanes" kicker="Blocking" icon="Clock">
+  Updates in the blocking lanes, such as discrete input like a click and default updates like a `setState` in a timeout, render to completion without yielding. The work loop runs fiber after fiber until the tree is finished, then commits. A heavy tree holds the main thread for the whole render, so an input event that arrives in the meantime waits until the render and commit are done.
+  </Side>
+  <Side title="Concurrent lanes" kicker="Interruptible" icon="Workflow">
+  Transition updates and the background render of `useDeferredValue` render in time slices: after each fiber the loop checks whether its slice is used up and, if so, yields to the browser so it can handle input and paint. When an urgent update arrives, React abandons the work-in-progress tree, renders and commits the urgent update, then restarts the transition from the new state. *DOM* mutations wait until the whole tree has been evaluated, so the user never sees a partly rendered transition. Only roots created with `createRoot` use this path, and only for updates marked with a concurrent feature; the legacy root renders everything synchronously.
+  </Side>
+</Compare>
+
+## Transitions and deferred values in practice
+
+Both variants keep a controlled input fast while a slow results list catches up. `Results` stands for a component that reads data and may suspend, and `fetchSuggestions` for a request helper.
+
+```jsx
+import { memo, Suspense, useDeferredValue, useState, useTransition } from 'react';
+
+// Variant one: startTransition marks the slow update.
+export function SearchWithTransition() {
+  const [text, setText] = useState('');
+  const [query, setQuery] = useState('');
+  const [isPending, startTransition] = useTransition();
+
+  function handleChange(event) {
+    const next = event.target.value;
+    setText(next); // urgent: the input must not be a Transition, or typed characters lag or get lost
+    startTransition(() => {
+      setQuery(next); // marked: scheduled while startTransition runs its callback synchronously
+    });
+  }
+
+  function handleRefresh() {
+    startTransition(async () => {
+      const fresh = await fetchSuggestions(text);
+      // After the await the synchronous call has returned, so this update is not marked.
+      startTransition(() => {
+        setQuery(fresh.normalizedQuery); // wrapped again, so it is a Transition
+      });
+    });
+  }
+
+  return (
+    <>
+      <input value={text} onChange={handleChange} />
+      <button onClick={handleRefresh}>Refresh</button>
+      {isPending && <p>Updating...</p>}
+      <Suspense fallback={<p>Loading...</p>}>
+        {/* If Results suspends during a Transition, React keeps the revealed list
+            on screen instead of switching back to the fallback. A nested Suspense
+            boundary that was never revealed still shows its own fallback. */}
+        <Results query={query} />
+      </Suspense>
+    </>
+  );
+}
+
+// Variant two: useDeferredValue lags the slow child behind the input.
+const SlowList = memo(function SlowList({ query }) {
+  return <Results query={query} />;
+});
+
+export function SearchWithDeferredValue() {
+  const [text, setText] = useState('');
+  const deferredText = useDeferredValue(text);
+  // On each keystroke React first renders with the old deferredText (memo skips SlowList),
+  // then renders again in the background with the new value. A newer keystroke restarts
+  // that background render. Without memo, SlowList would render on every keystroke anyway.
+  // If the background render suspends, the user keeps seeing the old list, not the fallback.
+
+  return (
+    <>
+      <input value={text} onChange={(event) => setText(event.target.value)} />
+      <Suspense fallback={<p>Loading...</p>}>
+        <SlowList query={deferredText} />
+      </Suspense>
+    </>
+  );
+}
+```
+
+## Effect timing: layout vs passive
+
+| Step | Phase | Can read committed layout | State set here is visible before paint | Runs on the server |
+| --- | --- | --- | --- | --- |
+| Render body | Render | No, this render's output is not in the *DOM* yet | Only a guarded update to the component's own state: React calls the component again before its children, then commits once | Yes |
+| Ref attachment | Commit, after the *DOM* mutations | Yes, the node is in the document | Yes, an update from a ref callback is processed before paint | No |
+| `useLayoutEffect` | Commit, after the *DOM* mutations and refs | Yes | Yes: React renders and commits the update before paint, and first runs every pending effect, `useEffect` included | No |
+| Browser paint | After commit returns | Not applicable | Not applicable | No |
+| `useEffect` | After paint for most updates, at the end of commit for discrete events | Yes, but a read of geometry can force a layout | Not guaranteed: the update is a new render, so the first frame can show the old state | No |
+
+A tooltip that measures its own size and then moves uses `useLayoutEffect`: the first position is never painted, so the reader sees only the corrected one. With `useEffect` the first position can flash on screen. `useEffect` stays the default because it does not hold the paint, while every `useLayoutEffect` extends the task that commit runs in.
+
+## Why purity is load-bearing
+
+Concurrent rendering may call a component, throw away the result and call it again, and React does not guarantee the order in which it calls components. A component that writes to a module variable, mutates a prop or starts a request during render therefore runs that side effect an unknown number of times, in an unknown order. Mutating an object created in the same render is fine, because nothing else can see it yet. Side effects belong in event handlers first, and in `useEffect` only when no event causes them. StrictMode surfaces impure renders in development only: it calls component bodies twice, along with `useState` and `useReducer` initializers, updater functions, `useMemo` callbacks and reducers, and it runs one extra setup and cleanup cycle for every effect and ref callback on mount. A render whose two calls disagree shows up as a visible bug during development instead of a rare one in production. The React Compiler relies on the same rules. At build time it memoizes components, computed values and inline callbacks such as `onClick={() => handleClick(item)}`, which manual `useCallback` cannot keep stable inside a list. It assumes props, state and context are never mutated, so a rule break it cannot detect is not reported as an error: it shows up as a stale value or a render that is skipped when it should have run.
+
+## Does the child re-render?
+
+<Reveal title="A parent calls setCount(count) with the same value, and a memo-less child receives a new inline object prop on every parent render. Which renders happen, and what does commit write to the DOM?">
+`setCount(count)` passes a value that `Object.is` finds equal to the current state, so React bails out. Often it skips the render entirely. In some cases it still calls the parent once to confirm the result, then discards that render without rendering the children or committing anything. When the parent renders for a real change, the child renders too: without `memo`, a child renders whenever its parent renders, and the new inline object would fail a shallow comparison under `memo` anyway. Commit then writes nothing to the *DOM* if the host output is identical to the previous one. Rendering a component is not committing it.
+</Reveal>

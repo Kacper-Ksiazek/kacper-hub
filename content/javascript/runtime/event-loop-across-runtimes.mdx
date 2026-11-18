@@ -1,0 +1,204 @@
+---
+title: Event loop across runtimes
+type: note
+description: How the browser, React Native, Node.js and Bun each schedule tasks, microtasks and rendering, and where their orderings differ.
+tags: [event-loop, microtasks, javascript-runtime, libuv, hermes, bun, nodejs, browser]
+created: 2026-11-18
+updated: 2026-11-18
+related: [ui-thread-and-rn-thread, new-architecture, jsi-threads-and-lifetime]
+references:
+  - title: "HTML Standard: event loop processing model"
+    url: https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model
+    kind: docs
+  - title: "In depth: Microtasks and the JavaScript runtime environment (MDN)"
+    url: https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide/In_depth
+    kind: docs
+  - title: Tasks, microtasks, queues and schedules (Jake Archibald)
+    url: https://jakearchibald.com/2015/tasks-microtasks-queues-and-schedules/
+    kind: article
+  - title: The Node.js Event Loop
+    url: https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick
+    kind: docs
+  - title: "libuv: Design overview"
+    url: https://docs.libuv.org/en/v1.x/design.html
+    kind: docs
+  - title: "React Native: Threading Model"
+    url: https://reactnative.dev/architecture/threading-model
+    kind: docs
+  - title: "RFC0744: Well-defined event loop processing model (React Native)"
+    url: https://github.com/react-native-community/discussions-and-proposals/blob/main/proposals/0744-well-defined-event-loop.md
+    kind: repo
+  - title: "Bun: Node.js Compatibility"
+    url: https://bun.com/docs/runtime/nodejs-compat
+    kind: docs
+---
+
+## The event loop is the host's, not the engine's
+
+ECMAScript itself defines only jobs: a promise reaction is a job the engine queues when a promise settles. It does not define task queues, timers, *I/O*, or rendering. The host that embeds the engine owns the loop. The browser, React Native, Node.js and Bun each decide which task queues exist, when the microtask queue drains, and whether rendering is a step of an iteration. V8, Hermes and JavaScriptCore execute the code, and the embedder decides the order in which callbacks reach them. That is why one snippet with `setTimeout`, `setImmediate` and `Promise.then` can log in different orders across runtimes: the engine treats every promise reaction the same way, and the host places it relative to its own queues.
+
+## One loop model, four hosts
+
+| Host | Engine | Loop implementation | *I/O* backend | Microtask drain points | Rendering in the loop | Node-specific queues |
+| --- | --- | --- | --- | --- | --- | --- |
+| Browser | V8, SpiderMonkey or JavaScriptCore | *HTML* spec processing model | The browser's own network and file layers, outside page JavaScript | After every task, and after every callback once the *JS* stack is empty | Yes, a rendering opportunity between tasks | None |
+| React Native (New Architecture) | Hermes by default | React Native runtime scheduler on the *JS* thread | Native modules and platform threads | After every task, natively in Hermes | Via the *UI* thread: the *JS* thread commits a shadow tree and the *UI* thread mounts it | No `process.nextTick` |
+| Node.js | V8 | libuv | epoll on Linux, kqueue on macOS and *BSD*, *IOCP* on Windows, plus the libuv thread pool | After every single callback: the `nextTick` queue first, then promise microtasks | No | `process.nextTick`, `setImmediate` |
+| Bun | JavaScriptCore | Bun's own loop, not libuv | Bun's runtime on top of the *OS* | Set by Bun's own loop, not by libuv; the Node compatibility docs do not specify the drain points | No | `process.nextTick`, `setImmediate`, implemented for Node compatibility |
+
+## Browser: task, microtask checkpoint, rendering opportunity
+
+<Steps>
+  <Step title="Pick one task">
+  The loop takes one runnable task from one of its task queues. The *HTML* spec leaves the choice of queue to the browser, so a browser can favor the input task source over the timer task source. Exactly one task runs per iteration. A task queued while this iteration runs waits for the next one, even if it is a `setTimeout(fn, 0)` queued by the task itself.
+  </Step>
+  <Step title="Microtask checkpoint">
+  When the task finishes and the *JS* execution context stack is empty, the microtask queue drains until it is empty. The same checkpoint runs during the cleanup after every callback when the *JS* stack is empty, so microtasks run between two event listeners of a real user click. A microtask queued by a microtask joins the same drain and runs before the next task. A promise chain that keeps scheduling another `.then` never lets the checkpoint end, so no further task runs and no frame is painted.
+  </Step>
+  <Step title="Rendering opportunity">
+  If a frame is due, the browser runs the rendering steps: resize and scroll steps, then `requestAnimationFrame` callbacks, then style and layout, then paint. A `requestAnimationFrame` callback therefore runs before layout in the same frame, which makes it the place to write styles for the next frame. `setTimeout(fn, 0)` is a task and has no relation to frames: a timer can fire twice between two frames, or not at all within one.
+  </Step>
+  <Step title="Idle period">
+  If time remains before the next frame deadline, the browser can run `requestIdleCallback` callbacks. A busy page with no spare time per frame never reaches this step, so idle callbacks only suit work that may be postponed.
+  </Step>
+</Steps>
+
+## Browser ordering puzzle
+
+The first snippet mixes synchronous logs, a timer, a promise chain, `queueMicrotask` and `requestAnimationFrame`.
+
+```js
+console.log('script start');
+
+setTimeout(() => console.log('setTimeout'), 0);
+requestAnimationFrame(() => console.log('rAF'));
+
+Promise.resolve()
+  .then(() => console.log('promise1'))
+  .then(() => console.log('promise2'));
+
+queueMicrotask(() => console.log('microtask'));
+
+console.log('script end');
+
+// script start
+// script end
+// promise1   (first microtask, queued by .then on an already resolved promise)
+// microtask  (queued second, same FIFO queue as promise reactions)
+// promise2   (queued only when promise1 ran, so it joins the end of the drain)
+// setTimeout and rAF follow. setTimeout is the next task; rAF runs at the next
+// rendering opportunity, so it can log before or after setTimeout.
+```
+
+The second snippet shows when microtasks drain during event dispatch. A real user click calls each listener as a separate callback, so the checkpoint runs between them. `button.click()` dispatches synchronously, so the calling script stays on the stack and the microtasks wait until both listeners return.
+
+```js
+const button = document.querySelector('button');
+
+button.addEventListener('click', () => {
+  Promise.resolve().then(() => console.log('microtask 1'));
+  console.log('listener 1');
+});
+
+button.addEventListener('click', () => {
+  Promise.resolve().then(() => console.log('microtask 2'));
+  console.log('listener 2');
+});
+
+// Real user click:
+// listener 1
+// microtask 1
+// listener 2
+// microtask 2
+
+button.click();
+// listener 1
+// listener 2
+// microtask 1
+// microtask 2
+```
+
+## Node.js: libuv phases plus two extra queues
+
+Read the ring as the macro order of one libuv iteration, starting at timers. The side node is not a phase: Node drains it after every single callback in any phase, `nextTick` queue first, then promise microtasks.
+
+```mermaid
+flowchart TD
+  T[timers<br/>due setTimeout and setInterval]
+  P[pending callbacks<br/>deferred I/O callbacks]
+  I[idle, prepare<br/>internal]
+  Poll[poll<br/>blocks on epoll, kqueue or IOCP<br/>timeout from the nearest timer]
+  C[check<br/>setImmediate]
+  X[close callbacks<br/>close events]
+  Q[after every callback<br/>first the nextTick queue<br/>then promise microtasks]
+  T --> P --> I --> Poll --> C --> X --> T
+  T -.- Q
+  Poll -.- Q
+  C -.- Q
+```
+
+The poll phase is where the process sleeps. libuv computes the poll timeout before it blocks: zero when idle handles or pending closes exist or the loop was stopped, otherwise the time until the nearest timer, or infinite when there is no timer. From libuv 1.45 (shipped in Node.js 20) the loop runs due timers after the poll phase rather than before it. It still runs timers once before entering the loop, so a timer that is already due at start-up fires first.
+
+## nextTick, promises and setImmediate in Node
+
+Inside an *I/O* callback, the loop is in the poll phase. The check phase comes next, and the timers phase only comes on the following turn of the ring.
+
+```js
+const fs = require('node:fs');
+
+fs.readFile(__filename, () => {
+  setTimeout(() => console.log('timeout'), 0);
+  setImmediate(() => console.log('immediate'));
+  Promise.resolve().then(() => console.log('promise'));
+  process.nextTick(() => console.log('nextTick'));
+});
+
+// nextTick   (nextTick queue drains right after the readFile callback)
+// promise    (promise microtasks drain after the nextTick queue)
+// immediate  (check phase follows poll in the same iteration)
+// timeout    (timers phase comes after check and close callbacks)
+```
+
+At the top level of the main module, the same pair of timer and immediate has no guaranteed order. Whether the 1 ms minimum delay of `setTimeout(fn, 0)` has already passed when the loop first checks timers depends on how long process start-up took.
+
+```js
+setTimeout(() => console.log('timeout'), 0);
+setImmediate(() => console.log('immediate'));
+
+// Either order is possible:
+// timeout, immediate   or   immediate, timeout
+```
+
+## Thread pool is not the event loop
+
+<Callout tone="warning" title="An idle loop can still be saturated">
+Network *I/O* runs on the loop's own thread: libuv registers sockets with the *OS* poller and handles readiness in the poll phase. File system calls, *DNS* lookups through `getaddrinfo`, `crypto` work such as `pbkdf2`, and `zlib` compression run on the libuv thread pool instead, which has 4 threads by default and is sized with `UV_THREADPOOL_SIZE`. Many concurrent `fs` or `crypto` calls queue behind those 4 threads, so latency grows while the loop thread itself looks idle. *CPU*-bound JavaScript is a different failure: it runs on the loop thread and blocks every phase until it returns.
+</Callout>
+
+## React Native: JS thread, UI thread, and a defined loop
+
+React Native runs React's render phase and layout on the *JS* thread, and only the *UI* thread may mutate host views; [[ui-thread-and-rn-thread]] covers that split. Thread safety between them comes from immutable data structures in the C++ renderer, described in [[new-architecture]]. Before *RFC0744*, the loop had no defined processing model. Microtasks were polyfilled with timers, so a promise reaction behaved like a scheduled task rather than a checkpoint after the current one. The React reconciler uses microtasks when they exist, but the Fabric renderer was configured without microtask support and fell back to a scheduler callback with immediate priority. React effects and the renderer's commit and layout ran in parallel, so a `useLayoutEffect` could measure a layout that was already stale. The *RFC* defines a browser-like iteration on the *JS* thread: select one task, execute it, drain all microtasks (native microtasks in Hermes), then update the rendering. Commit and layout finish synchronously on the *JS* thread before layout effects run, so a `useLayoutEffect` that measures a view reads the committed layout. Because the rendering update comes after the task's microtasks, any update that the effect or a microtask makes is mounted in the same frame, with no intermediate state on screen. The contrast with the browser is the rendering step itself: it hands a committed shadow tree to the *UI* thread for mounting, and painting happens there, not on the thread that ran the JavaScript.
+
+## Bun: Node APIs on a different loop
+
+Bun is built on JavaScriptCore, WebKit's engine, and schedules work with its own event loop rather than libuv. It implements `setTimeout`, `setImmediate`, `queueMicrotask` and `process.nextTick` so that Node code runs, but the order between `setImmediate` and timers comes from Bun's own loop, not from libuv phases. The implementation underneath is different, and the differences show up where code inspects or leans on the loop. `process.getActiveResourcesInfo()` always returns an empty array, and `eventLoopUtilization()` always returns zeros, so loop-health monitoring built on them reports nothing. `async_hooks` hooks are not invoked, apart from `init` for `process.nextTick`, so tooling built on those hooks sees almost nothing. Some operations that Node moves to a worker thread run on Bun's loop instead: the SQLite `backup()` call blocks the loop for the whole copy, while Node runs it on a worker thread. Code that depends on exact libuv phase timing, or on thread-pool offloading, is not portable.
+
+## Comparing the starvation and blocking risks
+
+<Compare>
+  <Side title="Browser" kicker="Main thread" icon="LayoutGrid">
+  A long task, or a microtask chain that never ends, blocks input handling and every frame, because both input and rendering wait for the current task and its checkpoint to finish. The fix is to yield back to the loop and split the work: `scheduler.yield()`, `setTimeout`, or a `MessageChannel` message each schedule the next chunk as a new task, so input and rendering can run between chunks.
+  </Side>
+  <Side title="React Native" kicker="JS thread" icon="Smartphone">
+  A busy *JS* thread drops frames of *JS*-driven animations and delays touch responses handled in JavaScript, while the *UI* thread keeps scrolling native scroll views. Worklets and native-driven animations move per-frame work off the *JS* thread, so the motion continues while React is still rendering.
+  </Side>
+  <Side title="Node.js and Bun" kicker="Server loop" icon="Workflow">
+  A recursive `process.nextTick` or a promise chain that keeps queueing itself starves *I/O*: in Node those queues drain completely after every callback, so the loop never reaches the next phase. *CPU*-heavy JavaScript blocks every request on the process. The fix is `worker_threads`, chunking the work across iterations with `setImmediate`, or a separate process.
+  </Side>
+</Compare>
+
+## Which runs first?
+
+<Reveal title="In Node, inside an I/O callback: setTimeout(0), setImmediate, Promise.then, process.nextTick. What is the order?">
+`process.nextTick` first, then the `Promise.then` callback, then `setImmediate`, then `setTimeout`. The *I/O* callback runs in the poll phase. When it returns, Node drains the `nextTick` queue and then the promise microtask queue. The loop then leaves poll for the check phase, which runs `setImmediate`. The timer only runs when the loop reaches the timers phase after check and close callbacks.
+</Reveal>
