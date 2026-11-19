@@ -22,9 +22,9 @@
   --bg: var(--neutral-950);
   --bg-raised: var(--neutral-900);
   --bg-sunken: var(--neutral-900);
-  --ink: var(--neutral-50);
-  --muted: var(--neutral-50);
-  --text-body: var(--neutral-300);
+  --ink: var(--neutral-300);
+  --muted: var(--neutral-500);
+  --text-body: var(--neutral-400);
   --line: var(--neutral-800);
   --control-chip-border: var(--neutral-700);
   --control-chip-bg: var(--neutral-900);
