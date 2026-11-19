@@ -818,12 +818,15 @@ h1 {
   border: 1px solid var(--line);
 }
 
-.prose :where(table):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
-  display: block;
-  width: 100%;
+.table-scroll {
   max-width: 100%;
   margin: 1.5rem 0;
   overflow-x: auto;
+}
+
+.prose :where(table):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+  width: 100%;
+  margin: 0;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--bg-raised);

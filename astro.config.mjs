@@ -7,6 +7,7 @@ import sitemap from '@astrojs/sitemap';
 import { satteri } from '@astrojs/markdown-satteri';
 import tailwindcss from '@tailwindcss/vite';
 import { mermaidBlocks } from './src/lib/markdown/mermaid.ts';
+import { tableScroll } from './src/lib/markdown/table-scroll.ts';
 import { wikiLinks } from './src/lib/markdown/wiki-links.ts';
 import { SITE } from './src/lib/site.ts';
 
@@ -23,7 +24,7 @@ export default defineConfig({
       defaultColor: false,
     },
     processor: satteri({
-      mdastPlugins: [wikiLinks({ contentDir, strict: true }), mermaidBlocks()],
+      mdastPlugins: [wikiLinks({ contentDir, strict: true }), mermaidBlocks(), tableScroll()],
     }),
   },
 });
