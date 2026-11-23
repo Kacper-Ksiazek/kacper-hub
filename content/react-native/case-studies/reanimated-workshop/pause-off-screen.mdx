@@ -1,0 +1,290 @@
+---
+title: Pause animations off screen
+type: case-study
+description: Stop infinite animations and frame callbacks when the screen loses focus, resume them cleanly, and cancel them when a gesture takes over.
+tags: [react-native, reanimated, expo-router, performance, ui-thread]
+order: 2
+created: 2026-11-23
+related: [reanimated, reanimated-api, react-native-worklets]
+source:
+  repo: https://github.com/Kacper-Ksiazek/swm-pokemony
+  pullRequest: https://github.com/Kacper-Ksiazek/swm-pokemony/pull/13
+  commit: 267f798b10c918e2b4a41e2c72fde7e514ec7102
+references:
+  - title: stars-2d-screen.tsx
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/stars-2d/screens/stars-2d/stars-2d-screen.tsx
+    kind: repo
+  - title: planet.tsx
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/stars-2d/screens/stars-2d/components/planet.tsx
+    kind: repo
+  - title: use-line-to-circle-animation.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/svg-circle/screens/svg-circle/components/line-to-circle/hooks/use-line-to-circle-animation.ts
+    kind: repo
+  - title: sensors-screen.tsx
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/sensors-screen/sensors-screen.tsx
+    kind: repo
+  - title: use-racing-frame.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/hooks/use-racing-game/engines/use-racing-frame/use-racing-frame.ts
+    kind: repo
+  - title: use-fps-meter.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/physics-ball/screens/physics-ball/hooks/use-fps-meter.ts
+    kind: repo
+  - title: use-solar-system-simulation.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/stars-3d/screens/stars-3d/components/solar-system-scene/hooks/use-solar-system-simulation.ts
+    kind: repo
+  - title: use-vice-neon-pulse.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/chess/screens/chess/chess-screen/hooks/use-vice-neon-pulse.ts
+    kind: repo
+  - title: use-ball-gesture.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/physics-ball/screens/physics-ball/hooks/use-physics-ball/hooks/use-ball-gesture.ts
+    kind: repo
+  - title: use-physics-ball.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/physics-ball/screens/physics-ball/hooks/use-physics-ball/use-physics-ball.ts
+    kind: repo
+---
+
+## The practice
+
+Any animation that never ends on its own (a `withRepeat(..., -1)` or an active `useFrameCallback`) runs only while its screen is focused. Read focus once in the screen, pass it down as an `isActive` prop, and let each hook or component start and stop its own animation from that prop. Stop it again in the effect cleanup, and cancel it when a gesture takes over the value.
+
+## Why
+
+Expo Router and React Navigation keep the screens of a stack or of tabs mounted when you navigate away. An infinite animation or a frame callback on such a screen keeps running on the *UI* thread for a screen nobody sees. That is work on every frame, battery drain, and frame budget taken from the screen that is visible.
+
+Before the fix, two screens ran a frame callback that never stopped: the flat solar system in `stars-2d` advanced each planet's angle in an always-on `useFrameCallback`, and the racing game's frame loop ran whether or not its screen was visible.
+
+## In the example
+
+### Focus is a prop
+
+The screen reads `useIsFocused()` from `expo-router` and passes it down. Leaf components and hooks receive a plain boolean, so they stay reusable and testable without a navigator.
+
+```tsx
+// stars-2d/screens/stars-2d/stars-2d-screen.tsx (trimmed)
+import { useIsFocused } from "expo-router";
+
+export function Stars2dScreen() {
+  const isFocused = useIsFocused();
+  // ...
+  <Planet /* ... */ isActive={isFocused} />
+}
+```
+
+The condition can combine focus with other state. The racing screen runs the game only while it is focused and in landscape:
+
+```tsx
+// sensors/screens/sensors/sensors-screen/sensors-screen.tsx (trimmed)
+const isFocused = useIsFocused();
+// ...
+const showGame = isLandscape;
+// ...
+} = useRacingGame(isFocused && showGame);
+```
+
+### Pattern A: an infinite animation started and cancelled in an effect
+
+`planet.tsx` starts a `withRepeat(withTiming(...), -1)` in `useEffect`. When `isActive` turns false, it cancels the animation and returns. The cleanup cancels it as well.
+
+```tsx
+useEffect(() => {
+  if (!isActive) {
+    cancelAnimation(orbitAngle);
+    cancelAnimation(spinAngle);
+
+    return;
+  }
+
+  orbitAngle.set(0);
+
+  if (radius > 0 && velocity > 0) {
+    orbitAngle.set(
+      withRepeat(
+        withTiming(FULL_ROTATION, {
+          duration: rotationDurationMs(velocity),
+          easing: Easing.linear,
+        }),
+        -1,
+        false,
+      ),
+    );
+  }
+
+  // spinAngle is the same, with a signed rotation
+
+  return () => {
+    cancelAnimation(orbitAngle);
+    cancelAnimation(spinAngle);
+  };
+}, [angularVelocity, isActive, orbitAngle, radius, spinAngle, velocity]);
+```
+
+The cleanup runs on unmount and before the effect runs again with new inputs, so the animation never outlives its component or the values it was built from. `use-line-to-circle-animation.ts` has the same shape for one shared value:
+
+```ts
+export function useLineToCircleAnimation(isActive = true) {
+  const cycle = useSharedValue(0);
+
+  useEffect(() => {
+    if (!isActive) {
+      cancelAnimation(cycle);
+      return;
+    }
+
+    cycle.set(0);
+    cycle.set(
+      withRepeat(withTiming(1, { duration: TOTAL_CYCLE_MS, easing: Easing.linear }), -1, false),
+    );
+
+    return () => {
+      cancelAnimation(cycle);
+    };
+  }, [cycle, isActive]);
+  // ...
+}
+```
+
+### Pattern B: a frame callback created inactive and toggled
+
+`useFrameCallback(callback, false)` creates the callback inactive, and an effect calls `setActive` with the prop. `use-racing-frame.ts` drives the racing simulation this way:
+
+```ts
+export function useRacingFrame({ state, rotation, rnHandlers, isActive }: UseRacingFrameParams) {
+  // ...
+  const frameCallback = useFrameCallback((frameInfo) => {
+    const dt = Math.min((frameInfo.timeSincePreviousFrame ?? 16.6) / 1000, 0.05);
+    // ... simulation
+  }, false);
+
+  useEffect(() => {
+    frameCallback.setActive(isActive);
+  }, [frameCallback, isActive]);
+}
+```
+
+The physics ball's *FPS* meter in `use-fps-meter.ts` reads `useIsFocused()` itself and toggles its callback the same way:
+
+```ts
+const frameCallback = useFrameCallback(
+  useCallback(
+    (frameInfo) => {
+      "worklet";
+
+      const dt = frameInfo.timeSincePreviousFrame;
+      if (dt === null || dt <= 0) {
+        return;
+      }
+      // ... count frames, every 250 ms scheduleOnRN(pushSample, fps)
+    },
+    [elapsedMs, frameCount, pushSample],
+  ),
+  false,
+);
+
+useEffect(() => {
+  frameCallback.setActive(isFocused);
+}, [frameCallback, isFocused]);
+```
+
+Reading focus inside the hook is the shortcut: it ties the hook to a navigator, so take `isActive` as a parameter when the hook is reused elsewhere.
+
+The three-dimensional solar system in `use-solar-system-simulation.ts` follows the same pattern with `isActive` from `useIsFocused()` in its screen. The handle's fields are listed in [[reanimated-api]].
+
+## Variants and pitfalls
+
+### Pattern A or pattern B
+
+<Compare>
+  <Side title="withRepeat and cancelAnimation" kicker="Pattern A" icon="Workflow">
+  One shared value loops toward a fixed target. Start the recipe in the effect, and call `cancelAnimation` when `isActive` is false and in the cleanup. Used by `planet.tsx` and `use-line-to-circle-animation.ts`.
+  </Side>
+  <Side title="useFrameCallback and setActive" kicker="Pattern B" icon="Clock">
+  Your own math runs every frame from the time step and other shared values. Create the callback with `autostart` set to `false` and call `setActive(isActive)` from an effect. Used by the racing engine, the *FPS* meter, and the three-dimensional solar system.
+  </Side>
+</Compare>
+
+When to reach for each mechanism is covered in [[reanimated]].
+
+### The first frame after resume
+
+After a frame callback was inactive, `frameInfo.timeSincePreviousFrame` can be large on the first frame back, or `null` on the first frame. A simulation step multiplied by a huge `dt` teleports objects. The examples guard against it in three ways:
+
+- The racing engine falls back to 16.6 ms when the value is `null` and clamps the step with `Math.min(..., 0.05)`, so one step never covers more than 50 ms.
+- The three-dimensional solar system clamps its step with `Math.min(rawDt, 0.05)`.
+- The *FPS* meter skips a frame whose `dt` is `null` or not positive.
+
+### Restart from zero on resume
+
+Pattern A calls `orbitAngle.set(0)` and `cycle.set(0)` before starting the repeat again, so a resumed loop starts from its first pose. For a linear loop that is invisible only when the start pose is acceptable. If the jump to the start would show, compute the remaining duration from the current value and finish that lap first.
+
+### Freeze or reset
+
+`cancelAnimation(sv)` stops the running animation and leaves the shared value where it was. `use-vice-neon-pulse.ts` in the chess screen goes one step further for a glow: it cancels, sets both values back to rest, and its animated style returns a neutral style while inactive.
+
+```ts
+useEffect(() => {
+  if (active) {
+    colorPhase.set(
+      withRepeat(withTiming(1, { duration: 3200, easing: Easing.inOut(Easing.ease) }), -1, true),
+    );
+    pulse.set(
+      withRepeat(withTiming(1, { duration: 850, easing: Easing.inOut(Easing.ease) }), -1, true),
+    );
+    return;
+  }
+
+  cancelAnimation(colorPhase);
+  cancelAnimation(pulse);
+  colorPhase.set(0);
+  pulse.set(0);
+}, [active, colorPhase, pulse]);
+
+const neonGlowStyle = useAnimatedStyle(() => {
+  if (!active) {
+    return { shadowOpacity: 0, shadowRadius: 0 };
+  }
+  // ...
+});
+```
+
+<Compare>
+  <Side title="Freeze" kicker="cancelAnimation only" icon="Clock">
+  The value stays at its current number. Fits an animation that should pause and pick up where it was.
+  </Side>
+  <Side title="Reset" kicker="cancel, then set rest" icon="Sparkles">
+  The value goes back to its rest pose and the style turns neutral. Fits a decorative effect that should disappear while inactive.
+  </Side>
+</Compare>
+
+<Callout tone="warning" title="No cleanup in the active branch">
+`use-vice-neon-pulse.ts` returns no cleanup from the `active` branch, so the effect cancels the repeat only when `active` turns false. Add the pattern A cleanup when you copy this hook, so unmount cancels it too.
+</Callout>
+
+### Cancel when a gesture takes over
+
+A gesture is a second reason to stop an animation. In `use-ball-gesture.ts`, the `onBegin` worklet of the physics ball's gesture cancels whatever animation is moving `x` and `y` (such as a decay throw) and stops the frame engine, so the finger owns the value:
+
+```ts
+onBegin: (event: { x: number; y: number }) => {
+  "worklet";
+  // ... hit test, return if outside GRAB_RADIUS
+  canGrab.set(true);
+  cancelAnimation(x);
+  cancelAnimation(y);
+
+  isSimulating.set(false);
+  scheduleOnRN(startFrameEngine, false);
+  isDragging.set(true);
+  // ...
+},
+```
+
+`cancelAnimation` works on the *UI* thread from a worklet as well as from *JS*. The parent hook, `use-physics-ball.ts`, also cancels `x` and `y` and stops the frame engine when the mode switches or the ball resets.
+
+## Checklist
+
+- Read `useIsFocused()` in the screen and pass it down as `isActive`.
+- Give every `withRepeat(..., -1)` a matching `cancelAnimation` in the inactive branch and in the effect cleanup.
+- Create `useFrameCallback` with `autostart` set to `false` and drive it with `setActive` from an effect.
+- Clamp `dt` in frame callbacks and handle `null` on the first frame.
+- Decide whether a paused animation freezes or resets to rest.
+- Cancel the running animation when a gesture takes over the value.

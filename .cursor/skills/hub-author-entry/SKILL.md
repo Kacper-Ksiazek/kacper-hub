@@ -12,7 +12,7 @@ description: Creates or edits a learning-hub entry under content/ (note, cheatsh
 - Put the file inside a topic folder. Never at `content/` root.
 - One learning subject per file. A comparison (A vs B vs C) is one note. A cheatsheet is the command, flag, or function list for one tool or task. Each command gets a fence and one sentence that says what it does.
 - Mermaid that illustrates the subject stays in that note.
-- A case study is a folder under `content/react-native/case-studies/<slug>/`: `overview.mdx` at `order: 0`, then one lesson per file at `order` 1..n. Read `docs/ai-rules/content/case-study.md` first.
+- A case study is a practice guide in a folder under `content/react-native/case-studies/<slug>/`: `overview.mdx` at `order: 0`, then one practice per file at `order` 1..n. Read `docs/ai-rules/content/case-study.md` first.
 
 ## Frontmatter
 
@@ -53,7 +53,7 @@ Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-le
 - Images sit next to the Markdown file and use a relative path.
 - Put source URLs in `references`. Do not repeat that list in the body.
 - Write the subject, not where the material came from. Do not point the reader at a pull request, an issue, a commit, a branch, a ticket, a chat, or a repository that may change or disappear ("the pull request's `calculate`", "in PR 12", "the module in this repo"). State the code, API, or behavior itself, and use neutral names for example identifiers. A stable source (a spec, official docs, a header, a book) goes in `references` and may be named in the body.
-- A case study is the exception: it names its pull request, commits, and files, and quotes trimmed diff excerpts (about 40 lines per fence, never a whole file). A lesson runs problem, before and after, why it works, then the tip, and links the general mechanism to its note instead of retelling it.
+- A case study is the exception: it names its pull request, commits, and files, and quotes trimmed excerpts (about 40 lines per fence, never a whole file). A lesson teaches one practice: the practice, why, in the example, variants and pitfalls, checklist. Example files go in `references` as `kind: repo` at the pinned commit. Link the general mechanism to its note instead of retelling it.
 
 ## Voice
 
