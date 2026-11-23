@@ -1,7 +1,7 @@
 ---
-title: Reanimated workshop guide
+title: "SWM | Pokemon 04 - Reanimated"
 type: case-study
-description: What the Reanimated workshop app is, how to read this series, and which practices each lesson teaches.
+description: What the Pokemon 04 Reanimated workshop app is, how to read this series, and which practices each lesson teaches.
 tags: [react-native, reanimated, worklets, expo]
 order: 0
 created: 2026-11-23
@@ -16,7 +16,7 @@ source:
 
 `apps/04-reanimated` is an Expo Router workshop app with one screen per Reanimated demo: a flat and a three-dimensional solar system, an *SVG* line that morphs into a circle, a physics ball, keyboard handling, a scroll onboarding carousel, a shared element transition, a Skia map, chess, and a tilt-steering racing game driven by the rotation sensor.
 
-It runs Expo ~58, `react-native-reanimated` 4.8.0, `react-native-worklets` 0.14.0, and `react-native-gesture-handler` ~3.3.0. Every example in the series comes from pull request 13, pinned to commit `267f798`.
+It runs Expo ~58, `react-native-reanimated` 4.8.0, `react-native-worklets` 0.14.0, and `react-native-gesture-handler` ~3.3.0. Every example in the series comes from the pull request "SWM | Pokemon 04 - Reanimated" (#13), pinned to commit `267f798`.
 
 ## How to read the series
 
@@ -26,10 +26,10 @@ The lessons assume the mechanism. Shared values, animations, and the frame loop 
 
 ## Practices
 
-1. [[react-native/case-studies/reanimated-workshop/worklet-helpers|Mark UI-thread helpers as worklets]]: a function extracted out of a frame callback fails at runtime on the *UI* thread unless it carries its own `"worklet"` directive.
-2. [[react-native/case-studies/reanimated-workshop/pause-off-screen|Pause animations off screen]]: screens stay mounted after you navigate away, so infinite animations and frame callbacks keep spending frames until you stop them on focus loss.
+1. [[react-native/case-studies/swm-pokemon-04-reanimated/worklet-helpers|Mark UI-thread helpers as worklets]]: a function extracted out of a frame callback fails at runtime on the *UI* thread unless it carries its own `"worklet"` directive.
+2. [[react-native/case-studies/swm-pokemon-04-reanimated/pause-off-screen|Pause animations off screen]]: screens stay mounted after you navigate away, so infinite animations and frame callbacks keep spending frames until you stop them on focus loss.
 3. Run a game loop in one `useFrameCallback` and clamp `dt`: the whole simulation steps once per frame with one time step, and the clamp stops a long gap between frames from teleporting objects.
 4. Cross back to React with `scheduleOnRN` only for events such as score and collisions, and keep side effects out of state updaters: React hears about what happened without a hop on every frame.
 5. Poll shared values into React state at a low rate for a *HUD*: the readout stays current without a React render per frame.
-6. Let a gesture take over an animated value: when the finger grabs a value, cancel the animation moving it and stop the frame engine, so the finger owns the value. [[react-native/case-studies/reanimated-workshop/pause-off-screen|Pause animations off screen]] covers it with the throwable ball.
+6. Let a gesture take over an animated value: when the finger grabs a value, cancel the animation moving it and stop the frame engine, so the finger owns the value. [[react-native/case-studies/swm-pokemon-04-reanimated/pause-off-screen|Pause animations off screen]] covers it with the throwable ball.
 7. Enforce worklet formatting with a lint rule: the app ships a custom ESLint rule, `worklet-blank-line-after`, so the linter checks worklet formatting.

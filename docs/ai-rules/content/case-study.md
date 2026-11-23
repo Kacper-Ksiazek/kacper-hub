@@ -17,7 +17,7 @@ The example files go in `references` as `kind: repo`, linked at the pinned commi
 ## Good
 
 ```yaml
-# content/react-native/case-studies/reanimated-workshop/pause-off-screen.mdx
+# content/react-native/case-studies/swm-pokemon-04-reanimated/pause-off-screen.mdx
 ---
 title: Pause animations off screen
 type: case-study
