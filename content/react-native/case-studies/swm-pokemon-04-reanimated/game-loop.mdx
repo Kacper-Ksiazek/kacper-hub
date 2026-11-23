@@ -1,0 +1,203 @@
+---
+title: Run a game loop in one frame callback
+type: case-study
+description: Drive a simulation from one inactive-by-default useFrameCallback per engine, with a clamped time step, worklet steps, and events sent to React.
+tags: [react-native, reanimated, worklets, game-loop, ui-thread]
+order: 3
+created: 2026-11-23
+related: [reanimated, reanimated-api, react-native-worklets]
+source:
+  repo: https://github.com/Kacper-Ksiazek/swm-pokemony
+  pullRequest: https://github.com/Kacper-Ksiazek/swm-pokemony/pull/13
+  commit: 267f798b10c918e2b4a41e2c72fde7e514ec7102
+references:
+  - title: use-racing-frame.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/hooks/use-racing-game/engines/use-racing-frame/use-racing-frame.ts
+    kind: repo
+  - title: step-player-frame.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/hooks/use-racing-game/engines/use-racing-frame/utils/step-player-frame.ts
+    kind: repo
+  - title: step-traffic-pool.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/hooks/use-racing-game/engines/use-racing-frame/utils/step-traffic-pool/step-traffic-pool.ts
+    kind: repo
+  - title: traffic.constants.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/constants/traffic.constants.ts
+    kind: repo
+  - title: use-frame-physics.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/physics-ball/screens/physics-ball/hooks/use-physics-ball/engines/use-frame-physics.ts
+    kind: repo
+---
+
+## The practice
+
+Drive a simulation with one `useFrameCallback` per engine. Create it inactive and switch it on with `setActive`. Each frame it reads its inputs, computes one clamped time step `dt`, calls small worklet step functions, writes the results to shared values once, and sends only discrete events (an overtake, a collision) to React with `scheduleOnRN`.
+
+It applies whenever the motion is your own math (a car, traffic, a ball with friction) rather than one value moving toward a fixed target. The frame loop itself is described in [[reanimated]].
+
+## Why
+
+When each moving part gets its own callback, nothing ties their order or their time step together. In one callback, every step of the frame sees the same `dt`, and a later step can use what an earlier one returned: the traffic step moves cars at the `forwardRate` the player step computed in the same frame.
+
+Without the clamp, the first frame after a pause or a long hitch has a huge `dt`, and objects jump forward. Without scaling every rate by `dt`, the game runs faster on a 120 Hz screen than on a 60 Hz one. Without a cheap way to pause, the loop keeps spending frames while the game is over or the screen is hidden ([[react-native/case-studies/swm-pokemon-04-reanimated/pause-off-screen|lesson 2]]).
+
+Read the diagram top to bottom: it is one frame of the racing engine.
+
+```mermaid
+flowchart TD
+  A[Read rotation sensor] --> B[Clamped dt]
+  B --> C[stepPlayerFrame<br/>returns null when paused]
+  C --> D[stepTrafficPool<br/>returns updatedCars]
+  D --> E[detectPlayerTrafficHit]
+  E --> F[Write shared values once]
+  F --> G[scheduleOnRN for<br/>overtake and collision]
+```
+
+## In the example
+
+### The racing engine
+
+`use-racing-frame.ts` reads the rotation sensor from `useAnimatedSensor` inside the loop, turns it into a steering zone, and runs the player step and the traffic step with the same `dt`:
+
+```ts
+const frameCallback = useFrameCallback((frameInfo) => {
+  const dt = Math.min((frameInfo.timeSincePreviousFrame ?? 16.6) / 1000, 0.05);
+  const val = rotation.sensor.value;
+
+  const angle = resolveSteeringAngleDeg(val.roll, val.interfaceOrientation);
+  const zone = classifySteeringZone(angle);
+
+  const playerStep = stepPlayerFrame({ dt, zone, state: { /* shared values */ } });
+
+  if (!playerStep) {
+    return;
+  }
+
+  const lcg = createLcgRand(rngSeed.get());
+  const { updatedCars, overtookCount } = stepTrafficPool({
+    cars: traffic.get(),
+    dt,
+    forwardRate: playerStep.forwardRate,
+    playerLane: playerStep.playerLane,
+    nextRand: lcg.next,
+  });
+
+  const collidedThisFrame = detectPlayerTrafficHit(updatedCars, playerStep.px, invulnerableSec);
+
+  rngSeed.set(lcg.getSeed());
+  traffic.set(updatedCars);
+
+  if (overtookCount > 0) {
+    for (let i = 0; i < overtookCount; i += 1) {
+      scheduleOnRN(handleOvertake);
+    }
+  }
+
+  if (collidedThisFrame) {
+    invulnerableSec.set(1.2);
+    hitFlash.set(1);
+    scheduleOnRN(handleCollision);
+  }
+}, false);
+```
+
+An effect calls `frameCallback.setActive(isActive)`, as in [[react-native/case-studies/swm-pokemon-04-reanimated/pause-off-screen|lesson 2]]. `stepTrafficPool` maps the car array to a new array and returns it with the number of cars overtaken, so the loop writes `traffic.set(updatedCars)` once per frame. Traffic is a fixed pool of `TRAFFIC_POOL_SIZE = 8` cars (`constants/traffic.constants.ts`) that are respawned in place instead of being created and destroyed. Why the helpers carry their own `"worklet"` directive and how the seed survives between frames is [[react-native/case-studies/swm-pokemon-04-reanimated/worklet-helpers|lesson 1]]. What `handleCollision` does on the React side is [[react-native/case-studies/swm-pokemon-04-reanimated/pure-state-updaters|lesson 5]].
+
+### A step that pauses the game but not the lean
+
+`stepPlayerFrame` in `utils/step-player-frame.ts` eases the car's lean on every frame, and only then checks the game phase. When the phase is not `playing`, it returns `null` and the loop exits early, so a paused game keeps its lean animation alive while the simulation stops:
+
+```ts
+const currentLean = playerLeanDeg.get();
+playerLeanDeg.set(currentLean + (zone.leanDeg - currentLean) * Math.min(1, dt * 18));
+
+if (phaseValue.get() !== "playing") {
+  return null;
+}
+
+// ... timers decay by dt, lateral move clamped to the road
+const smoothedSpeed = currentSpeed + (targetSpeed - currentSpeed) * Math.min(1, dt * accelRate);
+liveSpeedKmh.set(smoothedSpeed);
+
+const forwardRate = 0.72 * (smoothedSpeed / BASE_SPEED_KMH);
+roadScrollY.set((roadScrollY.get() + forwardRate * dt) % 1);
+```
+
+Every rate in the step is scaled by `dt`. Smoothing uses `x += (target - x) * Math.min(1, dt * rate)`, so the value closes the same share of the gap per second at any frame rate, and the `Math.min(1, ...)` stops it from overshooting the target on a long frame. Timers count down in seconds: `invulnerableSec.set(Math.max(0, currentInvuln - dt))`.
+
+### The physics ball engine
+
+`use-frame-physics.ts` runs the same shape for a thrown ball. The callback returns early unless the frame engine mode is selected, no finger holds the ball, and the ball is moving:
+
+```ts
+const frameCallback = useFrameCallback((frameInfo) => {
+  "worklet";
+
+  if (activeMode.get() !== "frameCallback" || isDragging.get() || !isSimulating.get()) {
+    return;
+  }
+
+  // ... arena bounds guard
+  const rawDt = (frameInfo.timeSincePreviousFrame ?? 16) / 1000;
+  const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+  const friction = Math.pow(FRAME_FRICTION_PER_SEC, dt);
+
+  const nextVx = vx.get() * friction;
+  const nextVy = vy.get() * friction;
+  // ... stepAxisWithBounce for x and y, count bounces
+  if (Math.hypot(stepX.vel, stepY.vel) < STOP_SPEED) {
+    vx.set(0);
+    vy.set(0);
+    isSimulating.set(false);
+  } else {
+    vx.set(stepX.vel);
+    vy.set(stepY.vel);
+  }
+}, false);
+
+const startFrameEngine = (active: boolean) => {
+  frameCallback.setActive(active);
+};
+
+useEffect(() => {
+  if (status === "idle" && mode === "frameCallback") {
+    frameCallback.setActive(false);
+  }
+}, [frameCallback, mode, status]);
+```
+
+Friction is a per-second factor raised to the power `dt`, so the decay per second does not depend on how many frames it was split into. When the ball drops below `STOP_SPEED`, the worklet sets `isSimulating` to false and the callback returns early from then on. React then turns the callback off when the throttled telemetry reports `idle` ([[react-native/case-studies/swm-pokemon-04-reanimated/ui-state-to-react|lesson 4]]). A grab calls `startFrameEngine(false)` through `scheduleOnRN` ([[react-native/case-studies/swm-pokemon-04-reanimated/pause-off-screen|lesson 2]]).
+
+## Variants and pitfalls
+
+### Clamp in one direction or both
+
+The racing engine falls back to 16.6 ms when `timeSincePreviousFrame` is `null` and caps the step at 50 ms. The ball also sets a floor of 1 ms with `Math.max(rawDt, 0.001)`, so the step is never zero or negative. The cap means a long hitch slows the game down for one frame instead of teleporting it.
+
+### Return data or write inside the step
+
+`stepTrafficPool` returns `updatedCars` and the loop writes the shared value. `stepPlayerFrame` writes the player's shared values itself (`playerLeanDeg`, `liveSpeedKmh`, `roadScrollY`) and returns what the next step needs. Returning data keeps the step testable as a plain function and makes the single write visible in the loop. Writing inside the step is shorter when the values belong only to that step.
+
+### Early return or setActive(false)
+
+<Compare>
+  <Side title="Early return" kicker="Callback stays on" icon="Workflow">
+  The callback still runs each frame and exits at a guard. The racing engine does this when the phase is not `playing`, so the lean keeps easing. The ball does it while it is held or stopped, until React switches the callback off.
+  </Side>
+  <Side title="setActive(false)" kicker="Callback off" icon="Clock">
+  The callback no longer runs. Used when the screen loses focus, when a grab starts, and when the ball reports `idle`. A frame that does nothing still costs a call, so stop the loop when it has nothing to animate.
+  </Side>
+</Compare>
+
+### Events, not values, go to React
+
+The loop sends `handleOvertake` once per overtaken car and `handleCollision` once per hit. The speed, the lean, and the car positions stay in shared values and reach the screen through animated styles. How to show a continuous value such as the speed in React is [[react-native/case-studies/swm-pokemon-04-reanimated/ui-state-to-react|lesson 4]].
+
+## Checklist
+
+- Use one `useFrameCallback` per engine, created with `autostart` set to `false` and gated by focus.
+- Compute `dt` once per frame, handle `null`, and clamp it.
+- Scale every rate by `dt`: smoothing with `Math.min(1, dt * rate)`, friction with `Math.pow(factor, dt)`, timers in seconds.
+- Split the frame into small worklet steps, and let a step return data when the loop can write it.
+- Write each shared value once per frame.
+- Send discrete events to React with `scheduleOnRN`, never per-frame values.
+- Return early while paused, and turn the callback off when the simulation is idle.

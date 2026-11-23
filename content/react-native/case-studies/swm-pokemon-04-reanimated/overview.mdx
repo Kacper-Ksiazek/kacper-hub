@@ -16,7 +16,7 @@ source:
 
 `apps/04-reanimated` is an Expo Router workshop app with one screen per Reanimated demo: a flat and a three-dimensional solar system, an *SVG* line that morphs into a circle, a physics ball, keyboard handling, a scroll onboarding carousel, a shared element transition, a Skia map, chess, and a tilt-steering racing game driven by the rotation sensor.
 
-It runs Expo ~58, `react-native-reanimated` 4.8.0, `react-native-worklets` 0.14.0, and `react-native-gesture-handler` ~3.3.0. Every example in the series comes from the pull request "SWM | Pokemon 04 - Reanimated" (#13), pinned to commit `267f798`.
+It runs Expo ~58, `react-native-reanimated` 4.8.0, `react-native-worklets` 0.14.0, and `react-native-gesture-handler` ~3.3.0. Every excerpt in the series comes from the pull request "*SWM* | Pokemon 04 - Reanimated" (#13). Links are pinned to commit `267f798`, and a lesson says when an excerpt shows earlier code or a sketch.
 
 ## How to read the series
 
@@ -27,9 +27,18 @@ The lessons assume the mechanism. Shared values, animations, and the frame loop 
 ## Practices
 
 1. [[react-native/case-studies/swm-pokemon-04-reanimated/worklet-helpers|Mark UI-thread helpers as worklets]]: a function extracted out of a frame callback fails at runtime on the *UI* thread unless it carries its own `"worklet"` directive.
-2. [[react-native/case-studies/swm-pokemon-04-reanimated/pause-off-screen|Pause animations off screen]]: screens stay mounted after you navigate away, so infinite animations and frame callbacks keep spending frames until you stop them on focus loss.
-3. Run a game loop in one `useFrameCallback` and clamp `dt`: the whole simulation steps once per frame with one time step, and the clamp stops a long gap between frames from teleporting objects.
-4. Cross back to React with `scheduleOnRN` only for events such as score and collisions, and keep side effects out of state updaters: React hears about what happened without a hop on every frame.
-5. Poll shared values into React state at a low rate for a *HUD*: the readout stays current without a React render per frame.
-6. Let a gesture take over an animated value: when the finger grabs a value, cancel the animation moving it and stop the frame engine, so the finger owns the value. [[react-native/case-studies/swm-pokemon-04-reanimated/pause-off-screen|Pause animations off screen]] covers it with the throwable ball.
-7. Enforce worklet formatting with a lint rule: the app ships a custom ESLint rule, `worklet-blank-line-after`, so the linter checks worklet formatting.
+2. [[react-native/case-studies/swm-pokemon-04-reanimated/pause-off-screen|Pause animations off screen]]: screens stay mounted after you navigate away, so infinite animations and frame callbacks keep spending frames until you stop them on focus loss, and a gesture that grabs a value cancels the animation moving it.
+3. [[react-native/case-studies/swm-pokemon-04-reanimated/game-loop|Run a game loop in one frame callback]]: one inactive-by-default `useFrameCallback` per engine steps the whole simulation with one clamped `dt`, so objects move the same at any frame rate and never jump after a pause.
+4. [[react-native/case-studies/swm-pokemon-04-reanimated/ui-state-to-react|Send UI-thread state to React sparingly]]: a *HUD* or telemetry readout gets rounded values at a bounded rate, by a throttled reaction or a slow poll, instead of a React render per frame.
+5. [[react-native/case-studies/swm-pokemon-04-reanimated/pure-state-updaters|Keep state updaters pure]]: haptics, phase changes, and shared-value writes inside a `setState` updater can run twice or late, so they belong in the handler after it.
+6. [[react-native/case-studies/swm-pokemon-04-reanimated/swipe-pager|Build a swipe pager with a pan gesture]]: one shared value drives the pager and every slide animation, the release snaps by distance or velocity, and React hears only the final page.
+7. [[react-native/case-studies/swm-pokemon-04-reanimated/start-ui-work-from-react|Start UI-thread work from an effect]]: a worklet that reads layout and simulation state on the *UI* thread starts from React with `scheduleOnUI` and from a gesture by a direct call.
+
+## Planned
+
+- Reuse a fixed object pool instead of mounting and unmounting (the traffic pool).
+- Physics with `withDecay` plus reactions.
+- Pinch and pan from a start snapshot.
+- Gate shared transitions by focus (`SharedTransitionBoundary isActive={isFocused}`).
+- Lock the orientation for one screen and restore it in a `useFocusEffect` cleanup.
+- Follow the keyboard with `useAnimatedKeyboard`.

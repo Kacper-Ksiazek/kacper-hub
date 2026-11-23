@@ -1,0 +1,178 @@
+---
+title: Send UI-thread state to React sparingly
+type: case-study
+description: Keep frame-rate values in shared values, and send React only display values at a bounded rate, by a throttled reaction or a slow poll.
+tags: [react-native, reanimated, worklets, performance, react-state]
+order: 4
+created: 2026-11-23
+related: [reanimated, reanimated-api, react-native-worklets]
+source:
+  repo: https://github.com/Kacper-Ksiazek/swm-pokemony
+  pullRequest: https://github.com/Kacper-Ksiazek/swm-pokemony/pull/13
+  commit: 267f798b10c918e2b4a41e2c72fde7e514ec7102
+references:
+  - title: use-ball-telemetry.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/physics-ball/screens/physics-ball/hooks/use-physics-ball/hooks/use-ball-telemetry.ts
+    kind: repo
+  - title: use-speed-hud-poll.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/hooks/use-racing-game/hooks/use-speed-hud-poll.ts
+    kind: repo
+  - title: traffic-vehicle-sprite.tsx
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/components/road-track/components/traffic-vehicle-sprite.tsx
+    kind: repo
+  - title: use-frame-physics.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/physics-ball/screens/physics-ball/hooks/use-physics-ball/engines/use-frame-physics.ts
+    kind: repo
+---
+
+## The practice
+
+React state holds what React renders as text or layout. Values that change every frame stay in shared values and reach the screen through animated styles. When React does need a *UI*-thread value (a *HUD* readout, telemetry text), send it at a bounded rate, round it to what the screen shows, and skip updates that change nothing.
+
+There are two ways to do it, and the app uses both: push from the *UI* thread with `useAnimatedReaction`, a throttle, and `scheduleOnRN`, or pull from the *JS* thread with a `setInterval` poll.
+
+## Why
+
+A shared value write never renders React ([[reanimated]]). The moment you mirror it into `useState` on every frame, you schedule a React render 60 or 120 times a second, for text the eye cannot read that fast. That render competes with everything else on the *JS* thread, and the screen stutters on the parts React draws.
+
+## In the example
+
+### Push: a throttled reaction
+
+`use-ball-telemetry.ts` turns the physics ball's state into React telemetry. Its doc comment states the goal: throttle the physics state into snapshots "without per-frame re-renders". `TELEMETRY_INTERVAL_MS` is 50.
+
+```ts
+const [telemetry, setTelemetry] = useState<BallTelemetry>(INITIAL_TELEMETRY);
+const lastTelemetryTime = useSharedValue(0);
+
+useAnimatedReaction(
+  () => {
+    const { maxX, maxY } = getArenaBounds(state.arenaWidth.get(), state.arenaHeight.get());
+
+    return {
+      x: state.x.get(),
+      y: state.y.get(),
+      vx: state.vx.get(),
+      vy: state.vy.get(),
+      // ... speed, bounces, lastWall, dragging
+      boundsX: maxX,
+      boundsY: maxY,
+    };
+  },
+  (curr, prev) => {
+    const now = performance.now();
+    const stopped = curr.vx === 0 && curr.vy === 0 && !curr.dragging;
+    const stateChanged =
+      prev === null ||
+      curr.dragging !== prev.dragging ||
+      curr.bounces !== prev.bounces ||
+      curr.boundsX !== prev.boundsX ||
+      curr.boundsY !== prev.boundsY ||
+      (stopped && (prev.vx !== 0 || prev.vy !== 0));
+
+    if (!stateChanged && now - lastTelemetryTime.get() < TELEMETRY_INTERVAL_MS) {
+      return;
+    }
+
+    lastTelemetryTime.set(now);
+    const status: BallStatus = curr.dragging ? "grabbed" : curr.speed > 1 ? "coasting" : "idle";
+
+    scheduleOnRN(setTelemetry, {
+      x: Math.round(curr.x),
+      // ... rounded numbers, bounces, lastWall
+      status,
+    });
+  },
+);
+```
+
+Discrete events (a grab or release, a bounce, a resize of the arena, the moment the ball stops) cross at once. Continuous values cross at most every 50 ms. The numbers are rounded before they cross, so React gets display-ready values. The `status` this hook reports is also what lets React switch the frame engine off when the ball is `idle` ([[react-native/case-studies/swm-pokemon-04-reanimated/game-loop|lesson 3]]).
+
+### Pull: a slow poll
+
+`use-speed-hud-poll.ts` samples the racing game's speed and pedals into React state for the speed *HUD* while the screen is focused. `HUD_POLL_MS` is 80.
+
+```ts
+useEffect(() => {
+  if (!isFocused) {
+    return;
+  }
+
+  const poll = () => {
+    const speed = Math.round(liveSpeedKmh.get());
+    const pedal = resolvePedalState(brakePressed.get(), gasPressed.get(), lastPedal.get());
+
+    setSpeedHud((prev) =>
+      prev.liveSpeedKmh === speed && prev.pedalState === pedal
+        ? prev
+        : { liveSpeedKmh: speed, pedalState: pedal },
+    );
+  };
+
+  poll();
+  const id = setInterval(poll, HUD_POLL_MS);
+
+  return () => clearInterval(id);
+}, [brakePressed, gasPressed, isFocused, lastPedal, liveSpeedKmh, setSpeedHud]);
+```
+
+Returning `prev` from the updater gives React the same object, so it bails out of the render when neither the rounded speed nor the pedal changed. The poll stops off focus, like the animations in [[react-native/case-studies/swm-pokemon-04-reanimated/pause-off-screen|lesson 2]], and the cleanup clears the interval. `resolvePedalState` is the worklet shared by both threads in [[react-native/case-studies/swm-pokemon-04-reanimated/worklet-helpers|lesson 1]].
+
+### Event only: render when the kind changes
+
+`traffic-vehicle-sprite.tsx` draws one car of the traffic pool. The sprite re-renders only when the kind of vehicle in its slot changes. Position, size, and opacity stay in `useAnimatedStyle`:
+
+```tsx
+const [kind, setKind] = useState<VehicleKind>("car");
+
+useAnimatedReaction(
+  () => traffic.get()[index]?.kind ?? "car",
+  (next, prev) => {
+    if (next !== prev) {
+      runOnJS(setKind)(next);
+    }
+  },
+);
+
+const containerStyle = useAnimatedStyle(() => {
+  const car = traffic.get()[index];
+  if (!car || !car.active) {
+    return { opacity: 0 };
+  }
+  // ... width, height, translateX/Y, rotate from car
+});
+```
+
+## Variants and pitfalls
+
+### Push or pull
+
+<Compare>
+  <Side title="Push from the UI thread" kicker="useAnimatedReaction" icon="Smartphone">
+  Runs on the *UI* thread when the prepared value changes. It can let discrete events through at once and throttle the rest. It needs its own throttle state (`lastTelemetryTime` is a shared value) and its own rule for what counts as an event.
+  </Side>
+  <Side title="Pull from the JS thread" kicker="setInterval" icon="Clock">
+  A plain timer on the *JS* thread. Simple to read, with a fixed latency of up to one interval (80 ms here). It runs even when nothing changed, so the updater must bail out with `prev`, and the effect must stop it off focus.
+  </Side>
+</Compare>
+
+A read of a shared value on the *JS* thread waits for the *UI* thread to answer ([[reanimated]]). That is one more reason to keep a poll slow.
+
+### runOnJS in one file
+
+`traffic-vehicle-sprite.tsx` calls `runOnJS(setKind)(next)`, while every other file in the pull request calls `scheduleOnRN(fn, ...args)` from `react-native-worklets`. `runOnJS` is the older Reanimated *API* that `scheduleOnRN` replaces ([[reanimated-api]]). With worklets 0.14, write `scheduleOnRN(setKind, next)` for consistency.
+
+### What to round and what to compare
+
+Round before the value crosses, and compare the rounded value. The poll compares `Math.round(liveSpeedKmh.get())` with the previous state, so a speed that moves by a fraction of a unit renders nothing. Comparing the raw float would render on every poll while the car moves.
+
+## Checklist
+
+- Keep per-frame values in shared values and animated styles.
+- Send React only the values it renders as text or layout.
+- Throttle or poll at about 50 to 100 ms.
+- Round values before they cross to React.
+- Bail out of identical updates by returning `prev`.
+- Let discrete events (grab, bounce, stop) through at once.
+- Stop the bridge when the screen loses focus.
+- Use `scheduleOnRN(fn, ...args)`, not `runOnJS`.
