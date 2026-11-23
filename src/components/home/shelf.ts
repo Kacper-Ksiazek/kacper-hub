@@ -4,6 +4,7 @@ import { relativeDay } from '../../lib/content/dates';
 const PLURALS: Record<EntryType, string> = {
   note: 'notes',
   cheatsheet: 'cheatsheets',
+  'case-study': 'case studies',
 };
 
 export function censusByType(

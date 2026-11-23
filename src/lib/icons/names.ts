@@ -15,6 +15,7 @@ export const HUB_ICON_NAMES = [
   'FileJson',
   'FileText',
   'Folder',
+  'GitPullRequest',
   'Hash',
   'Home',
   'LayoutGrid',

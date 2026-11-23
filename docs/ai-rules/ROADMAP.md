@@ -36,6 +36,7 @@ Runtime, public content, stable URLs, and content-agent roles. Applies to the wh
 - [x] content/blocks-and-wiki-links.md
 - [x] content/prose-standard.md
 - [x] content/prose-voice.md
+- [x] content/case-study.md
 
 ## astro
 

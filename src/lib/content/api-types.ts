@@ -28,6 +28,8 @@ export interface EntryDetail extends EntrySummary {
   created: string;
   references: { title: string; url: string; kind: ReferenceKind }[];
   related: string[];
+  /** Present only on a case study. */
+  source?: { repo: string; pullRequest: string; commit: string };
   outgoingLinks: string[];
   backlinks: string[];
   body: string;

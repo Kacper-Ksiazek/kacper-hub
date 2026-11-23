@@ -1,6 +1,6 @@
 # Keep the shelf public and static
 
-Everything under `content/` is public learning material: notes and cheatsheets. Do not write secrets, credentials, or private work material. Do not add a database, authentication, or a browser editor.
+Everything under `content/` is public learning material: notes, cheatsheets, and case studies. A case study cites only a public pull request. Do not write secrets, credentials, or private work material. Do not add a database, authentication, or a browser editor.
 
 ## Good
 

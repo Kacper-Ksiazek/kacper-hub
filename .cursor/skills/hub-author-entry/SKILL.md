@@ -1,6 +1,6 @@
 ---
 name: hub-author-entry
-description: Creates or edits a learning-hub entry under content/ (note or cheatsheet) with the hub frontmatter, wiki-links, emphasis, and content blocks. Use when adding a note, command cheatsheet, a new topic folder, or a Callout, Compare, Steps, Tabs, Reveal, Figure, or Pair block.
+description: Creates or edits a learning-hub entry under content/ (note, cheatsheet, or case study) with the hub frontmatter, wiki-links, emphasis, and content blocks. Use when adding a note, command cheatsheet, a new topic folder, or a Callout, Compare, Steps, Tabs, Reveal, Figure, or Pair block.
 ---
 
 # Author a hub entry
@@ -12,6 +12,7 @@ description: Creates or edits a learning-hub entry under content/ (note or cheat
 - Put the file inside a topic folder. Never at `content/` root.
 - One learning subject per file. A comparison (A vs B vs C) is one note. A cheatsheet is the command, flag, or function list for one tool or task. Each command gets a fence and one sentence that says what it does.
 - Mermaid that illustrates the subject stays in that note.
+- A case study is a folder under `content/react-native/case-studies/<slug>/`: `overview.mdx` at `order: 0`, then one lesson per file at `order` 1..n. Read `docs/ai-rules/content/case-study.md` first.
 
 ## Frontmatter
 
@@ -20,7 +21,7 @@ description: Creates or edits a learning-hub entry under content/ (note or cheat
 ```yaml
 ---
 title: Short title # the name, at most 40 characters; parts stay in the body
-type: note # note | cheatsheet
+type: note # note | cheatsheet | case-study
 description: One sentence, 10 to 200 characters, no period-stuffed paragraph.
 tags: [web] # kebab-case
 created: 2026-10-16
@@ -30,6 +31,10 @@ references:
   - title: Source name
     url: https://example.com/page
     kind: docs # docs | article | video | repo | paper | course | book | tool
+source: # case-study only, and required there
+  repo: https://github.com/owner/app
+  pullRequest: https://github.com/owner/app/pull/13
+  commit: 267f798b10c918e2b4a41e2c72fde7e514ec7102 # pinned SHA, never a branch
 ---
 ```
 
@@ -48,6 +53,7 @@ Optional `_meta.yml` beside the files: `title`, `description`, `order`. A top-le
 - Images sit next to the Markdown file and use a relative path.
 - Put source URLs in `references`. Do not repeat that list in the body.
 - Write the subject, not where the material came from. Do not point the reader at a pull request, an issue, a commit, a branch, a ticket, a chat, or a repository that may change or disappear ("the pull request's `calculate`", "in PR 12", "the module in this repo"). State the code, API, or behavior itself, and use neutral names for example identifiers. A stable source (a spec, official docs, a header, a book) goes in `references` and may be named in the body.
+- A case study is the exception: it names its pull request, commits, and files, and quotes trimmed diff excerpts (about 40 lines per fence, never a whole file). A lesson runs problem, before and after, why it works, then the tip, and links the general mechanism to its note instead of retelling it.
 
 ## Voice
 

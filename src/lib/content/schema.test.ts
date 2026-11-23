@@ -25,4 +25,20 @@ describe('entrySchema', () => {
     expect(entrySchema.safeParse({ ...valid, title: 'x'.repeat(40) }).success).toBe(true);
     expect(entrySchema.safeParse({ ...valid, title: 'x'.repeat(41) }).success).toBe(false);
   });
+
+  test('requires a pinned source on a case study and rejects it elsewhere', () => {
+    const source = {
+      repo: 'https://github.com/owner/app',
+      pullRequest: 'https://github.com/owner/app/pull/42',
+      commit: 'abc1234',
+    };
+    const caseStudy = { ...valid, type: 'case-study' };
+
+    expect(entrySchema.safeParse(caseStudy).success).toBe(false);
+    expect(entrySchema.safeParse({ ...caseStudy, source }).success).toBe(true);
+    expect(entrySchema.safeParse({ ...caseStudy, source: { ...source, commit: 'main' } }).success).toBe(
+      false,
+    );
+    expect(entrySchema.safeParse({ ...valid, source }).success).toBe(false);
+  });
 });

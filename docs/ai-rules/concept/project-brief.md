@@ -1,6 +1,6 @@
 # Project brief
 
-Kacper Learning Hub is a personal learning shelf and a hobby project. It is not a commercial product. `package.json` sets `"private": true`. The site is static: learning notes and cheatsheets. One file is one subject. Mermaid and examples that teach that subject stay in the note. Folders in `content/` become the sidebar. The site, the JSON API, and `llms.txt` are generated from that tree. A push to `main` publishes the site on Vercel (`https://kacper-learning-hub.vercel.app`, from `src/lib/site.ts`).
+Kacper Learning Hub is a personal learning shelf and a hobby project. It is not a commercial product. `package.json` sets `"private": true`. The site is static: learning notes, cheatsheets, and case studies (lessons from one public pull request). One file is one subject. Mermaid and examples that teach that subject stay in the note. Folders in `content/` become the sidebar. The site, the JSON API, and `llms.txt` are generated from that tree. A push to `main` publishes the site on Vercel (`https://kacper-learning-hub.vercel.app`, from `src/lib/site.ts`).
 
 The owner reads the site. Agents read the repo, the JSON API, and `llms.txt` / `llms-full.txt`. Everything under `content/` is public. The app has no database, no authentication, and no in-browser editor. New work does not add them.
 

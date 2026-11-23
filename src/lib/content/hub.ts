@@ -113,6 +113,7 @@ export async function loadHub(site: URL, contentPath = join(process.cwd(), 'cont
       created: formatDate(entry.data.created),
       references: entry.data.references,
       related: graph.related.get(entry.id) ?? [],
+      ...(entry.data.source ? { source: entry.data.source } : {}),
       outgoingLinks: graph.outgoing.get(entry.id) ?? [],
       backlinks: graph.backlinks.get(entry.id) ?? [],
       body,

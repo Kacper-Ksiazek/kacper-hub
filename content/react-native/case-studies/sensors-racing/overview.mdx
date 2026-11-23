@@ -1,0 +1,52 @@
+---
+title: Sensors racing game
+type: case-study
+description: What the sensors racing pull request builds, how its changes split by feature folder, and which lessons this series takes from it.
+tags: [react-native, reanimated, worklets, sensors, expo]
+order: 0
+created: 2026-11-23
+related: [reanimated, react-native-worklets]
+source:
+  repo: https://github.com/Kacper-Ksiazek/swm-pokemony
+  pullRequest: https://github.com/Kacper-Ksiazek/swm-pokemony/pull/13
+  commit: 267f798b10c918e2b4a41e2c72fde7e514ec7102
+---
+
+## What the pull request builds
+
+Pull request 13, `feat(04-reanimated): sensors racing game and UI-thread frame engine`, adds a landscape racing game to the sensors screen of the `apps/04-reanimated` app. You steer by tilting the phone, hold gas and brake pedals, and score by overtaking cars from a traffic pool. Hitting a car counts as a collision.
+
+The racing code ends up as colocated hooks, one frame engine hook named `useRacingFrame`, and split visualizers. The same pull request fixes the `resolvePedalState` worklet and the persistence of the random seed, so traffic respawns across lanes. Its test plan includes a check for no worklet remote-function errors in the Metro log.
+
+The app runs Expo ~58, `react-native-reanimated` 4.8.0, `react-native-worklets` 0.14.0, and `react-native-gesture-handler` ~3.3.0. The diff is +14,252 / -22 lines across 336 files and 23 commits, pinned here to commit `267f798`.
+
+## Map of the change
+
+Lines added under `apps/04-reanimated/src/features/`, by feature folder:
+
+| Feature | Lines added | Files |
+| --- | --- | --- |
+| sensors (tilt racing game) | 3206 | 72 |
+| stars-3d | 2431 | 40 |
+| chess | 2158 | 66 |
+| physics-ball | 1293 | 18 |
+| keyboard-handler | 1016 | 17 |
+| scroll-onboarding | 777 | 18 |
+| landing | 570 | 7 |
+| shared-element-transition | 545 | 10 |
+| skia | 479 | 12 |
+| stars-2d | 401 | 6 |
+| svg-circle | 352 | 9 |
+
+Outside the feature folders, the app scaffold and config add about 300 lines, a custom ESLint rule `worklet-blank-line-after` adds about 50 lines with a doc, and the `README` gains screenshots. Two of the commits pause infinite animations when a screen loses focus and bump Reanimated to 4.8 and Worklets to 0.14.
+
+## Lessons in this series
+
+The series reads the sensors feature first, because the frame engine is where the threading lessons live. The background for every lesson is in [[reanimated]] and [[react-native-worklets]].
+
+1. Helpers called from a worklet: [[react-native/case-studies/sensors-racing/worklet-helpers|the first lesson]].
+2. One `useFrameCallback` as a game loop: `dt` clamping, `setActive` on focus.
+3. Crossing back to React with `scheduleOnRN` for score and collisions.
+4. Polling shared values into React state for a *HUD*.
+5. Pausing infinite animations when a screen loses focus.
+6. A lint rule for worklet formatting.

@@ -15,6 +15,7 @@ import Icon from '../Icon.astro';
 import Breadcrumbs from '../breadcrumbs/breadcrumbs.astro';
 import { folderCrumbs } from '../breadcrumbs/crumbs';
 import HubLayout from '../../layouts/HubLayout.astro';
+import CaseStudySource from './components/case-study-source.astro';
 import EntryPager from './components/entry-pager.astro';
 import EntryToc from './components/entry-toc.astro';
 import Sources from './components/sources.astro';
@@ -53,6 +54,7 @@ const neighbours = folderNeighbours(hub.folders.get(entry.folder)?.entries ?? []
         </div>
       </header>
       <p class="lede">{entry.data.description}</p>
+      {entry.data.source && <CaseStudySource source={entry.data.source} />}
       {hasToc && <EntryToc items={toc} variant="inline" />}
       <div class="lede-rule"></div>
       <div class="prose">{isMdx ? <Content components={contentBlocks} /> : <Content />}</div>

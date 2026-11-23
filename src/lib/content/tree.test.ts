@@ -9,6 +9,13 @@ const cheatsheet = (id: string, title: string, order?: number) => ({
   order,
 });
 
+const caseStudy = (id: string, title: string, order?: number) => ({
+  id,
+  title,
+  type: 'case-study' as const,
+  order,
+});
+
 describe('buildTree', () => {
   test('nests entries under folders and sorts by order, then title', () => {
     const { root, errors } = buildTree(
@@ -26,6 +33,15 @@ describe('buildTree', () => {
     expect(root.folders[0]?.icon).toBeUndefined();
     expect(root.folders[1]!.entries).toEqual(['web/beta', 'web/zeta', 'web/alpha']);
     expect(countEntries(root)).toBe(4);
+  });
+
+  test('lists case studies after notes', () => {
+    const { root } = buildTree(
+      [caseStudy('mobile/lesson', 'Lesson', 0), note('mobile/gestures', 'Gestures', 5)],
+      [{ path: 'mobile', title: 'Mobile', order: 0 }],
+    );
+
+    expect(root.folders[0]!.entries).toEqual(['mobile/gestures', 'mobile/lesson']);
   });
 
   test('lists cheatsheets before notes, then order, then title', () => {

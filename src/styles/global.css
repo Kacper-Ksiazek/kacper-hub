@@ -286,6 +286,7 @@ a {
 }
 
 .tree a[data-entry-type='cheatsheet'] .icon,
+.tree a[data-entry-type='case-study'] .icon,
 .tree a[data-topic] .icon {
   color: var(--accent);
 }
@@ -1513,7 +1514,8 @@ h1 {
   color: var(--muted);
 }
 
-.recent-list a[data-type='cheatsheet'] .recent-mark {
+.recent-list a[data-type='cheatsheet'] .recent-mark,
+.recent-list a[data-type='case-study'] .recent-mark {
   background: color-mix(in srgb, var(--accent) 14%, var(--bg-sunken));
   color: var(--accent);
 }

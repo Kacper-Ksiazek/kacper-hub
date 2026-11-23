@@ -2,7 +2,7 @@ export const SCHEMA_VERSION = 2 as const;
 
 export const CONTENT_DIR = 'content';
 
-export const ENTRY_TYPES = ['note', 'cheatsheet'] as const;
+export const ENTRY_TYPES = ['note', 'cheatsheet', 'case-study'] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
 
 export const REFERENCE_KINDS = [
@@ -20,11 +20,14 @@ export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 export const ENTRY_TYPE_LABELS: Record<EntryType, string> = {
   note: 'Note',
   cheatsheet: 'Cheatsheet',
+  'case-study': 'Case study',
 };
 
-/** Sidebar and folder trees list cheatsheets before notes. */
+const TYPE_RANK: Record<EntryType, number> = { cheatsheet: 0, note: 1, 'case-study': 2 };
+
+/** Sidebar and folder trees list cheatsheets, then notes, then case studies. */
 export function entryTypeRank(type: EntryType): number {
-  return type === 'cheatsheet' ? 0 : 1;
+  return TYPE_RANK[type];
 }
 
 /** Top-level topic icons. Nested folders stay generic folders. */
