@@ -1,13 +1,14 @@
 export const NAV_MOTION = {
-  fadeMs: 150,
+  fadeMs: 170,
+  outroLeadMs: 80,
   panelMs: 240,
   staggerMs: 45,
-  introLeadMs: 90,
-  introFadeMs: 115,
+  introLeadMs: 110,
+  introFadeMs: 170,
   introStaggerMs: 26,
 } as const;
 
-export const navOutroDurationMs = () => NAV_MOTION.fadeMs + NAV_MOTION.panelMs + 40;
+export const navOutroDurationMs = () => NAV_MOTION.outroLeadMs + NAV_MOTION.panelMs + 40;
 
 /** Panel slide plus staggered chrome fade-in (desktop expand / mobile open). */
 export const navIntroDurationMs = () =>

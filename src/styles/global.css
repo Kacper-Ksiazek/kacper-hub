@@ -387,6 +387,7 @@ h1 {
 .entry {
   --measure: 54rem;
   --rail-width: 17rem;
+  --rail-gap: 4rem;
   width: 100%;
 }
 
@@ -410,17 +411,44 @@ h1 {
   display: none;
 }
 
+/* Wide enough for the contents rail. The text column is always the middle track of a 1fr / measure / 1fr grid and the rail hangs off its right edge; both are then shifted left by --rail-shift. With the sidebar open (and on mid widths) the shift is half the rail block, so text + rail form one centred block; with the sidebar hidden and room for equal gutters the shift is 0, so the text sits in the page centre. The shift is a transition, not a layout switch, so toggling the sidebar glides instead of jumping. */
 @container main-content (min-width: 76rem) {
   .entry.has-toc {
+    --rail-block: calc(var(--rail-width) + var(--rail-gap));
+    --rail-shift: calc(var(--rail-block) / 2);
     display: grid;
-    grid-template-columns: minmax(0, var(--measure)) var(--rail-width);
-    justify-content: center;
-    gap: 4rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--measure)) minmax(0, 1fr);
+  }
+
+  .entry.has-toc .entry-main {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .entry.has-toc .entry-rail {
     display: block;
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: start;
+    width: var(--rail-block);
+    padding-left: var(--rail-gap);
     padding-top: 2.6rem;
+  }
+
+  .entry.has-toc .entry-main,
+  .entry.has-toc .entry-rail {
+    translate: calc(var(--rail-shift) * -1) 0;
+    transition: translate var(--nav-panel-ms) var(--nav-ease);
+  }
+
+  html.sidebar-shell-outro .entry.has-toc .entry-main,
+  html.sidebar-shell-outro .entry.has-toc .entry-rail {
+    transition-delay: var(--nav-outro-lead-ms);
+  }
+
+  html.sidebar-resizing .entry.has-toc .entry-main,
+  html.sidebar-resizing .entry.has-toc .entry-rail {
+    transition: none;
   }
 
   .entry.has-toc .toc-inline {
@@ -433,22 +461,10 @@ h1 {
   max-width: none;
 }
 
-/* Wide enough for equal gutters (measure + 2 x (rail + its offset)): the text column sits in the centre and the rail lives in the right gutter. */
-@container main-content (min-width: 94rem) {
-  .entry.has-toc {
-    grid-template-columns: minmax(0, 1fr) minmax(0, var(--measure)) minmax(0, 1fr);
-    gap: 0;
-  }
-
-  .entry.has-toc .entry-main {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .entry.has-toc .entry-rail {
-    grid-column: 3;
-    grid-row: 1;
-    padding-left: 3rem;
+/* Sidebar hidden and wide enough for equal gutters (measure + 2 x rail block + the 6rem page padding): the text column sits in the page centre. This is a viewport query on purpose: the container width changes while the sidebar slides, which would retarget the shift mid-animation. */
+@media (min-width: 102rem) {
+  :root[data-sidebar-collapsed='true'] .entry.has-toc {
+    --rail-shift: 0px;
   }
 }
 
