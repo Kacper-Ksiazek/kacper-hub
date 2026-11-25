@@ -123,9 +123,3 @@ Each lambda expression has its own unnamed closure type, so the variable that ho
 Only a lambda without captures converts to a plain function pointer. A host function lambda with an empty capture list, such as one that only computes from its arguments, could be passed where a function pointer is expected. A lambda with captures has no such conversion, because a plain function pointer has nowhere to keep the captured members.
 
 `std::function` is a general-purpose wrapper that can store any copyable callable, including a capturing lambda, at the price of the wrapper itself. Calling an empty `std::function` throws `std::bad_function_call`. `jsi::Function::createFromHostFunction` takes a `jsi::HostFunctionType`, which is a `std::function`, and the lambda converts to it at the call, so the code does not write the closure type. That conversion needs a copyable closure. A closure that owns a `unique_ptr` is move-only, so it cannot be wrapped in a `std::function`. To give a host function such an object, hold it in a `shared_ptr` and capture that.
-
-## Check yourself
-
-<Reveal title="Why does the increment host function capture counter by value?">
-The lambda runs when JavaScript calls `increment`, after the installing function has returned and its locals are gone. Capturing the `shared_ptr` by value copies it into the closure, so the `int` stays alive as long as the host function does. A capture by reference would point at a destroyed local variable.
-</Reveal>

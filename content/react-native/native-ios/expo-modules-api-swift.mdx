@@ -192,9 +192,3 @@ Read it top to bottom: the first four arrows are the pull, where JavaScript asks
 <Callout tone="warning" title="A forgotten subscription keeps the native observer alive">
 `OnStartObserving` runs when the first listener for an event is added, and `OnStopObserving` when all listeners for it are removed. The module adds its `NotificationCenter` observer in `OnStartObserving` and removes it in `OnStopObserving`, with an `isObservingDeviceOrientation` flag that guards both, and it removes the observer again in `OnDestroy`. A subscription that JavaScript forgets to remove therefore leaves the native observer registered. The `useEffect` cleanup in the app's `useNativeDeviceOrientation` hook calls `subscription.remove()`.
 </Callout>
-
-## Check yourself
-
-<Reveal title="Why does the module add the notification observer in OnStartObserving instead of OnCreate?">
-`OnCreate` runs right after the module is initialized, while `OnStartObserving` runs when the first JavaScript listener subscribes. Adding the observer in `OnStartObserving` means the native side does the notification work while some JavaScript code listens, and `OnStopObserving` removes the observer when the last listener leaves. The module still has a call in `OnCreate`: `UIDevice.current.beginGeneratingDeviceOrientationNotifications()`, with the matching `endGeneratingDeviceOrientationNotifications()` in `OnDestroy`. The sources show those two calls but do not describe what UIKit does with them, so the method names are the hint that they start and stop the device's orientation notifications.
-</Reveal>

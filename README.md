@@ -60,7 +60,7 @@ Extra Vitest args: `make test ARGS='src/path.test.ts'`.
 
 ## Add an entry
 
-Create `content/<topic>/<folder>/<name>.md`. Use `.mdx` when the note needs a content block (`Callout`, `Compare`, `Steps`, `Tabs`, `Reveal`, `Figure`, `Pair`). The note does not import those components. The writing pass follows `.cursor/skills/hub-author-entry/SKILL.md`. A separate `content-reviewer` pass follows `.cursor/skills/hub-review-content/SKILL.md`. See `content/kacper-hub/content-blocks.md` for which block to use.
+Create `content/<topic>/<folder>/<name>.md`. Use `.mdx` when the note needs a content block (`Callout`, `Compare`, `Steps`, `Tabs`, `Figure`, `Pair`). The note does not import those components. The writing pass follows `.cursor/skills/hub-author-entry/SKILL.md`. A separate `content-reviewer` pass follows `.cursor/skills/hub-review-content/SKILL.md`. See `content/kacper-hub/content-blocks.md` for which block to use.
 
 ```yaml
 ---

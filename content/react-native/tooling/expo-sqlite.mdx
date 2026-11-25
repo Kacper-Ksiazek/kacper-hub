@@ -210,7 +210,8 @@ const row = db.getFirstSync<{ id: number; name: string }>(
 
 The list, the detail screen, and the Favorite tab take the label from one hook. `useLiveFavoritePokemon` keeps the row in React state. The id on the button is that row's `id`, and the label is "Remove favorite" while the id matches the Pokémon on screen. The hook writes that state in two places: the select it runs when the effect mounts, and a later select it schedules only after `addDatabaseChangeListener` reports `favorite_pokemon`.
 
-<Reveal title="The DELETE committed and the hook stayed quiet">
+### The DELETE committed and the hook stayed quiet
+
 `clearFavoritePokemon` runs `db.delete(favoritePokemon).run()`. The *SQL* is `DELETE FROM favorite_pokemon`, with no `WHERE` and no `RETURNING`. The table has no triggers, so SQLite truncates it. The row is gone from the file, and `sqlite3_update_hook` does not run. No `DatabaseChangeEvent` is delivered. The listener's `setTimeout(refresh, 0)` is never scheduled, and `setFavorite` stays on the previous Pokémon. The button still compares equal, so it still says "Remove favorite". A second tap runs the same empty delete, and again no event.
 
 A *JS* reload shows the empty table because the effect's mount select does not need the event. That select returns `[]`, the hook stores `rows[0] ?? null`, and the label leaves "Remove favorite".
@@ -232,4 +233,3 @@ db.transaction((tx) => {
 The select emits nothing. The delete's *SQL* is `DELETE FROM favorite_pokemon WHERE id = ?`. The hook runs during that statement's `sqlite3_step`, still inside the transaction, before `COMMIT`. `setTimeout(refresh, 0)` runs after the callback returns, so the refresh select sees the committed empty table and the button drops "Remove favorite". The transaction is what keeps the read and the delete on one outcome. The `WHERE` is what makes the hook run.
 
 With one favorite, the table ends empty, the same end state as the unbounded delete. With two rows left in the file, only the selected id is removed. The other row is still there, and the refresh select puts it back on the button.
-</Reveal>

@@ -1,6 +1,6 @@
 ---
 name: hub-author-entry
-description: Creates or edits a learning-hub entry under content/ (note, cheatsheet, or case study) with the hub frontmatter, wiki-links, emphasis, and content blocks. Use when adding a note, command cheatsheet, a new topic folder, or a Callout, Compare, Steps, Tabs, Reveal, Figure, or Pair block.
+description: Creates or edits a learning-hub entry under content/ (note, cheatsheet, or case study) with the hub frontmatter, wiki-links, emphasis, and content blocks. Use when adding a note, command cheatsheet, a new topic folder, or a Callout, Compare, Steps, Tabs, Figure, or Pair block.
 ---
 
 # Author a hub entry

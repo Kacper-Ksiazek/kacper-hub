@@ -21,7 +21,6 @@ import Callout from './content/Callout.astro';
 import Compare from './content/Compare.astro';
 import Figure from './content/Figure.astro';
 import Pair from './content/Pair.astro';
-import Reveal from './content/Reveal.astro';
 import Sample from './content/Sample.astro';
 import Side from './content/Side.astro';
 import Step from './content/Step.astro';
@@ -30,7 +29,7 @@ import Tab from './content/Tab.astro';
 import Tabs from './content/Tabs.astro';
 
 const { Content } = await render(entry.entry);
-const contentBlocks = { Callout, Compare, Side, Steps, Step, Tabs, Tab, Reveal, Figure, Pair, Sample };
+const contentBlocks = { Callout, Compare, Side, Steps, Step, Tabs, Tab, Figure, Pair, Sample };
 const isMdx = entry.entry.filePath?.endsWith('.mdx') ?? false;
 ---
 

@@ -127,9 +127,3 @@ A reasonable start is `UIDevice.current.orientation`, the simpler source, with `
   Reports how the app's interface is drawn, with no face cases, and can stay put while the device turns, for example under rotation lock. Its documentation says that since iOS 8 the `UITraitCollection` and `UITraitEnvironment` *API*s and size classes should be used instead of these constants. The Expo page describes its `Orientation` values as interface orientations and does not say which Apple enum Expo reads, so showing both readings side by side on one screen is how to see differences.
   </Side>
 </Compare>
-
-## Check yourself
-
-<Reveal title="What does the module's getOrientationAsync return when the phone lies flat on a table?">
-`UIDeviceOrientation` reports `faceUp` or `faceDown` for a flat phone, and the `stringify` switch maps both to `"UNKNOWN"`, so JavaScript receives `UNKNOWN`. The interface enum has no face cases, so an interface-based reading has no flat case to report. The Expo page also uses `UNKNOWN` for a flat device: its example for that value is a device that is flat, perhaps on a table.
-</Reveal>

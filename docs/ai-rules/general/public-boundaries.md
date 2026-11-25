@@ -8,12 +8,12 @@ Everything under `content/` is public learning material: notes, cheatsheets, and
 ---
 title: Content blocks
 type: note
-description: Which block fits a fact, with a note for Callout, Compare, Steps, Tabs, and Reveal.
+description: Which block fits a fact, with a note for Callout, Compare, Steps, and Tabs.
 tags: [kacper-hub]
 order: 1
 created: 2026-10-24
 updated: 2026-10-25
-related: [callout, compare, steps, tabs, reveal]
+related: [callout, compare, steps, tabs]
 ---
 ```
 

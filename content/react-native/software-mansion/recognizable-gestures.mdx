@@ -319,6 +319,6 @@ A relation cannot be set between a hook gesture and a builder gesture. `Gesture.
 
 ## Why a tap ends as soon as it activates
 
-<Reveal title="Why does a tap end as soon as it activates?">
+### Why does a tap end as soon as it activates?
+
 A tap is discrete. The moment its criteria are met, `onActivate` and `onDeactivate` run together and there is no `onUpdate` stream. A pan stays active and keeps sending `onUpdate` until the finger lifts.
-</Reveal>

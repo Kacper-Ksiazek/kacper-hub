@@ -199,6 +199,6 @@ Bun is built on JavaScriptCore, WebKit's engine, and schedules work with its own
 
 ## Which runs first?
 
-<Reveal title="In Node, inside an I/O callback: setTimeout(0), setImmediate, Promise.then, process.nextTick. What is the order?">
+### In Node, inside an I/O callback: setTimeout(0), setImmediate, Promise.then, process.nextTick. What is the order?
+
 `process.nextTick` first, then the `Promise.then` callback, then `setImmediate`, then `setTimeout`. The *I/O* callback runs in the poll phase. When it returns, Node drains the `nextTick` queue and then the promise microtask queue. The loop then leaves poll for the check phase, which runs `setImmediate`. The timer only runs when the loop reaches the timers phase after check and close callbacks.
-</Reveal>

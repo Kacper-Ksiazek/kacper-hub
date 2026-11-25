@@ -224,9 +224,3 @@ The header documents the defaults. `get` returns undefined, `set` throws a type 
 <Callout tone="warning" title="The installer returns, the function stays">
 The installing function returns long before JavaScript calls the host function, so the lambda has to own what it uses: capture the `shared_ptr` by value and copy any string. The header says the `std::function` of a host function is destroyed when the engine's garbage collector finalizes the function, which may be as late as when the runtime shuts down, and that this may happen on an arbitrary thread. Captured values therefore need destructors that are safe to call on any thread. A `HostObject` has the same rule, and its destructor runs from inside the collector, so it should not do work that needs a runtime and should stay cheap. The `std::shared_ptr` passed to `createFromHostObject` is how the engine holds the object. Beyond that, the header leaves the moment of destruction to the engine, so write the code as if it could be any time later. The header gives no order between a host object and a function it returned, so a lambda that captures `this`, as in [[new-architecture]], is safe while the host object lives, and capturing a shared value avoids that dependency. [[cpp-ownership-and-raii]] explains the owners behind this.
 </Callout>
-
-## Check yourself
-
-<Reveal title="Why does a host function read count before it reads args[1]?">
-`args` points at the values JavaScript passed, and `count` says how many there are. JavaScript can pass fewer arguments than the declared `paramCount`, so reading `args[1]` when `count` is 1 reads past the values the engine provided, which is undefined behavior (*UB*) in C++. A `calculate` host function checks `count < 2` before it touches `args` at all, and throws a `jsi::JSError` when the check fails.
-</Reveal>

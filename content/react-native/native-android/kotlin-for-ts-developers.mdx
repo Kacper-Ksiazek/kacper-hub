@@ -158,9 +158,3 @@ Each parameter has a default value after `=`. The functions page says Kotlin use
 <Callout tone="warning" title="Java interop can still throw a NullPointerException">
 The Kotlin null safety page lists Java interoperation among the causes of a *NPE* in Kotlin: accessing a member of a `null` reference of a platform type.
 </Callout>
-
-## Check yourself
-
-<Reveal title="What does view.load(url) have to handle when the Prop closure declares url: URL??">
-The closure parameter is a `URL?`, so the value can be `null` and the body has to deal with that before it uses the value as an address. `KksiazekWebView.load` does it: `val next = url?.toString() ?: return`. The safe call gives `null` for a `null` url, the Elvis operator turns that into a `return`, and `load` ends before it touches `requestedUrl` or `webView`. A non-null url becomes a string, is compared with `requestedUrl`, and reaches `webView.loadUrl(next)` only when it differs. The Swift side of the same module also receives an optional `URL` in its `Prop`, as described in [[expo-modules-api-swift]].
-</Reveal>

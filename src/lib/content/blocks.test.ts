@@ -53,10 +53,6 @@ The fallback watcher is slower.
   <Tab title="Expo">Extend the Expo config.</Tab>
 </Tabs>
 
-<Reveal title="Which tool installs a pod?">
-CocoaPods.
-</Reveal>
-
 \`\`\`tsx
 import { View } from "react-native";
 export default function Screen() {

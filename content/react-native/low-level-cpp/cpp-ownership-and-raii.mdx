@@ -156,9 +156,3 @@ Two `shared_ptr` objects that own each other keep each other's count above zero 
 <Callout tone="warning" title="A lambda can outlive what it captured">
 A raw pointer, or a reference to an existing object, never extends its lifetime. A lambda that JavaScript calls later and that captured a local by reference reads freed memory. A lambda that captured `this`, as in a host object's function, holds a raw pointer, so the host object must outlive the function it returned. Reading freed memory is *UB*, so the program can crash or appear to work. A referred-to object can die before the reference does, and Core Guidelines F.43 says never to return a pointer or reference to a local object.
 </Callout>
-
-## Check yourself
-
-<Reveal title="Why does installCounter use make_shared<int> and not a local int?">
-A local `int` is destroyed when `installCounter` returns, while the host functions JavaScript holds are called later. Capturing it by reference would dangle, and capturing it by value would give each lambda its own copy, so `increment` and `decrement` would no longer share one counter. A `shared_ptr` copy in each lambda keeps one `int` alive and shared until both functions are released.
-</Reveal>

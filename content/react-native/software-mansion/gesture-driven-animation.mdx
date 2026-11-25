@@ -198,9 +198,9 @@ useEffect(() => {
 }, [frame, isActive]);
 ```
 
-<Reveal title="Why clamp dt to 0.05 seconds?">
+### Why clamp dt to 0.05 seconds?
+
 After the app returns from the background, the first `timeSincePreviousFrame` can be seconds long. One huge step would jump the planets forward. The clamp keeps one step at most 50 ms, as if the simulation had paused too.
-</Reveal>
 
 ## Show a box in a small indicator
 
@@ -218,17 +218,3 @@ function ZoomIndicator({ distance }: { distance: SharedValue<number> }) {
 ```
 
 A reset button in the same component is plain React: `onPress` runs on the *JS* thread and calls `distance.set(withTiming(BASE_DISTANCE))`.
-
-## Check yourself
-
-<Reveal title="Why does the tap read projections instead of asking React where the planets are?">
-React does not know: positions change every frame in a shared value and never pass through state. Reading the box on the *UI* thread gives the positions the user sees right now.
-</Reveal>
-
-<Reveal title="Why does the gesture call focusOnUI directly but the effect uses scheduleOnUI?">
-The gesture callback already runs on the *UI* thread, so a worklet call is an ordinary call. The effect runs on the *JS* thread, and `scheduleOnUI` is how *JS* code runs a worklet on the *UI* thread.
-</Reveal>
-
-<Reveal title="What happens if pinch and pan are not composed?">
-A detector takes one gesture object, so pinch and pan must be composed. With `useCompetingGestures` or `useExclusiveGestures` only one could be active, so zooming while rotating would stop working. `useSimultaneousGestures` lets both run.
-</Reveal>

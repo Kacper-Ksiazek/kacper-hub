@@ -170,6 +170,6 @@ requestAnimationFrame(() => {
 
 ## Why is the LCP image late?
 
-<Reveal title="A hero image set as a CSS background-image on a page with one render-blocking stylesheet shows up late. Name the two delays and the fix.">
+### A hero image set as a CSS background-image on a page with one render-blocking stylesheet shows up late. Name the two delays and the fix.
+
 The first delay is discovery. The preload scanner cannot see images referenced from *CSS*, so the image *URL* is known only after the stylesheet has downloaded and been parsed, and style has matched the rule to the element. The second delay is priority. In Chromium, the image fetch starts at Low priority and is boosted only after layout puts the element in the viewport. The fix addresses both: `<link rel="preload" as="image" href="hero.jpg" fetchpriority="high">` in the `head`, or an `<img src="hero.jpg" fetchpriority="high">` element in the markup, which the scanner finds and fetches at high priority from the start.
-</Reveal>
