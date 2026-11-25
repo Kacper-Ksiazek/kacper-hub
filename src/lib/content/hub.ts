@@ -8,15 +8,10 @@ import { listContentFiles } from './fs-index';
 import { splitFrontmatter } from './frontmatter';
 import { buildLinkGraph } from './links';
 import { absoluteUrl, entryJsonUrl, folderFromMetaFile, markdownUrl, pageUrl, parentPath } from './paths';
+import { readQuizFor, type Quiz } from './quiz';
 import { folderMetaSchema } from './schema';
 import { buildTree, type FolderNode } from './tree';
-import type {
-  EntryDetail,
-  EntrySummary,
-  FolderNodeJson,
-  HubIndex,
-  TagIndex,
-} from './api-types';
+import type { EntryDetail, EntrySummary, FolderNodeJson, HubIndex, TagIndex } from './api-types';
 
 export interface HubEntry {
   id: string;
@@ -25,6 +20,8 @@ export interface HubEntry {
   body: string;
   /** Full file, frontmatter included, served at `/{id}.md`. */
   source: string;
+  /** Questions from the sibling `.quiz.json`, only on a quiz entry. */
+  quiz?: Quiz;
   folder: string;
   updated: Date;
   summary: EntrySummary;
@@ -92,8 +89,20 @@ export async function loadHub(site: URL, contentPath = join(process.cwd(), 'cont
   if (errors.length > 0)
     throw new Error(`Content validation failed:\n${errors.map((error) => `- ${error}`).join('\n')}`);
 
+  const quizzes = new Map<string, Quiz>();
+  const quizErrors: string[] = [];
+  for (const entry of collection) {
+    if (entry.data.type !== 'quiz') continue;
+    const { quiz, errors: issues } = readQuizFor(entry.filePath!);
+    quizErrors.push(...issues);
+    if (quiz) quizzes.set(entry.id, quiz);
+  }
+  if (quizErrors.length > 0)
+    throw new Error(`Quiz validation failed:\n${quizErrors.map((error) => `- ${error}`).join('\n')}`);
+
   const entries = collection.map((entry) => {
     const source = readFileSync(entry.filePath!, 'utf8');
+    const quiz = quizzes.get(entry.id);
     const body = splitFrontmatter(source).body.trim();
     const updated = entry.data.updated ?? entry.data.created;
     const summary: EntrySummary = {
@@ -114,6 +123,7 @@ export async function loadHub(site: URL, contentPath = join(process.cwd(), 'cont
       references: entry.data.references,
       related: graph.related.get(entry.id) ?? [],
       ...(entry.data.source ? { source: entry.data.source } : {}),
+      ...(quiz ? { quiz } : {}),
       outgoingLinks: graph.outgoing.get(entry.id) ?? [],
       backlinks: graph.backlinks.get(entry.id) ?? [],
       body,
@@ -124,6 +134,7 @@ export async function loadHub(site: URL, contentPath = join(process.cwd(), 'cont
       data: entry.data,
       body,
       source,
+      quiz,
       folder: summary.folder,
       updated,
       summary,

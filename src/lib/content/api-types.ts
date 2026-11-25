@@ -30,6 +30,17 @@ export interface EntryDetail extends EntrySummary {
   related: string[];
   /** Present only on a case study. */
   source?: { repo: string; pullRequest: string; commit: string };
+  /** Present only on a quiz: every question with its correct letters. */
+  quiz?: {
+    questions: {
+      id: string;
+      prompt: string;
+      code?: string;
+      options: string[];
+      correct: string[];
+      explanation?: string;
+    }[];
+  };
   outgoingLinks: string[];
   backlinks: string[];
   body: string;

@@ -21,6 +21,7 @@ export const HUB_ICON_NAMES = [
   'LayoutGrid',
   'Lightbulb',
   'Link',
+  'ListChecks',
   'Maximize2',
   'Menu',
   'Moon',

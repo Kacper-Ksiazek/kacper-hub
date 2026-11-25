@@ -5,6 +5,7 @@ const PLURALS: Record<EntryType, string> = {
   note: 'notes',
   cheatsheet: 'cheatsheets',
   'case-study': 'case studies',
+  quiz: 'quizzes',
 };
 
 export function censusByType(

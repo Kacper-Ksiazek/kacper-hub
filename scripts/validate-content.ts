@@ -6,6 +6,7 @@ import { listContentFiles } from '../src/lib/content/fs-index';
 import { splitFrontmatter } from '../src/lib/content/frontmatter';
 import { buildLinkGraph } from '../src/lib/content/links';
 import { folderFromMetaFile, idFromFile } from '../src/lib/content/paths';
+import { readQuizFor } from '../src/lib/content/quiz';
 import { buildTree } from '../src/lib/content/tree';
 import { parse } from 'yaml';
 
@@ -34,6 +35,9 @@ for (const file of entries) {
     for (const issue of parsed.error.issues)
       errors.push(`${file.file}: ${issue.path.join('.') || 'frontmatter'} ${issue.message}`);
     continue;
+  }
+  if (parsed.data.type === 'quiz') {
+    errors.push(...readQuizFor(file.absolutePath, file.file.replace(/\.mdx?$/, '.quiz.json')).errors);
   }
   linkInputs.push({
     id: idFromFile(file.file),

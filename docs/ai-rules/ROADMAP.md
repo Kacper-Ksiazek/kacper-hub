@@ -10,7 +10,7 @@ Living snapshot of the ruleset for kacper-learning-hub. Category agents do not e
 - Vitest (`bun test`)
 - Prettier (`prettier`, `prettier-plugin-astro`)
 - Tailwind 4 via `@tailwindcss/vite`
-- One React island: `src/components/SearchDialog.tsx`, mounted with `client:load` in `src/components/sidebar/sidebar.astro`
+- React islands: `src/components/SearchDialog.tsx` (`client:load` in `src/components/sidebar/sidebar.astro`) and `src/components/quiz-runner/quiz-runner.tsx` (`client:only` in `entry-view.astro`)
 - No ESLint
 
 ## Concept
@@ -37,6 +37,7 @@ Runtime, public content, stable URLs, and content-agent roles. Applies to the wh
 - [x] content/prose-standard.md
 - [x] content/prose-voice.md
 - [x] content/case-study.md
+- [x] content/quiz.md
 
 ## astro
 

@@ -1,5 +1,6 @@
 import type { Hub, HubEntry } from './hub';
 import { ancestorPaths } from './paths';
+import { quizToText } from './quiz';
 
 function sectionFor(entry: HubEntry, hub: Hub): string {
   const top = ancestorPaths(entry.id)[0] ?? entry.folder;
@@ -33,7 +34,8 @@ export function renderLlmsFull(hub: Hub): string {
   return hub.entries
     .map((entry) => {
       const pullRequest = entry.data.source ? `\nPull request: ${entry.data.source.pullRequest}` : '';
-      return `# ${entry.data.title}\n\nSource: ${entry.summary.markdown}${pullRequest}\n\n${entry.body}`;
+      const quiz = entry.quiz ? `\n\n${quizToText(entry.quiz)}` : '';
+      return `# ${entry.data.title}\n\nSource: ${entry.summary.markdown}${pullRequest}\n\n${entry.body}${quiz}`;
     })
     .join('\n\n---\n\n');
 }
