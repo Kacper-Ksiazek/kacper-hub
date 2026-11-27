@@ -1,0 +1,102 @@
+---
+title: trait jako port, impl jako adapter
+type: note
+description: Jak trait oddziela serwis od bazy, kiedy wybrać generyk, a kiedy Arc<dyn Trait>, i po co async_trait oraz Send i Sync.
+tags: [rust, traits, ports-and-adapters, dyn, async-trait]
+created: 2026-11-27
+updated: 2026-11-27
+order: 8
+related: [rust-80-20-map, arc-clone-shared-state, async-await, testing-with-port-mocks, sqlx-queries-and-transactions, rust-backend-quiz]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+---
+
+## Port i adapter
+
+Trait `ReservationStore` jest portem: zapis, odczyt po identyfikatorze i lista. `SqlStore` jest adapterem, czyli jedyną strukturą, która trzyma pulę połączeń i zna zapytania. Metoda `find` zwraca `Option`, bo brak wiersza nie jest awarią bazy. Dopiero serwis zamienia `None` na błąd domenowy `NotFound`.
+
+```rust
+use async_trait::async_trait;
+use std::sync::Arc;
+
+#[async_trait]
+pub trait ReservationStore: Send + Sync {
+    async fn save(&self, r: &Reservation) -> Result<(), StoreError>;
+    async fn find(&self, id: u64) -> Result<Option<Reservation>, StoreError>;
+    async fn list(&self) -> Result<Vec<Reservation>, StoreError>;
+}
+
+pub struct SqlStore {
+    pool: DbPool,
+}
+
+#[async_trait]
+impl ReservationStore for SqlStore {
+    async fn find(&self, id: u64) -> Result<Option<Reservation>, StoreError> {
+        // zapytanie SQL, tylko tutaj
+        todo!()
+    }
+    async fn save(&self, r: &Reservation) -> Result<(), StoreError> {
+        // zapis, też tylko tutaj
+        todo!()
+    }
+    async fn list(&self) -> Result<Vec<Reservation>, StoreError> {
+        todo!()
+    }
+}
+
+pub struct ReservationService {
+    store: Arc<dyn ReservationStore>,
+}
+
+impl ReservationService {
+    pub async fn get(&self, id: u64) -> Result<Reservation, ServiceError> {
+        self.store.find(id).await?.ok_or(ServiceError::NotFound)
+    }
+}
+```
+
+Serwis zna tylko trait. Zmiana bazy to nowy `impl` w adapterze, a logika serwisu zostaje nietknięta. Ta sama własność pozwala wstawić w teście pamięciową atrapę, o czym jest [[testing-with-port-mocks]].
+
+## Generyk kontra dyn
+
+<Compare>
+  <Side title="Generyk T: Trait" kicker="Czas kompilacji" icon="Workflow">
+  Typ jest znany w kompilacji, więc nie ma wywołania wirtualnego i kompilator może wszystko zainlinować. Cena: parametr rozlewa się po grafie typów. Skoro serwis to `ReservationService<S>`, to stan aplikacji, router i każdy handler też muszą nosić `S`.
+  </Side>
+  <Side title="Arc<dyn Trait>" kicker="Za wskaźnikiem" icon="Shield">
+  Typ serwisu jest prosty, bo konkretna implementacja ukrywa się za wskaźnikiem, a podmiana atrapy w teście to jedna linia. Koszt to wywołanie wirtualne, pomijalne przy _I/O_: zapytanie do bazy trwa miliony razy dłużej niż skok przez tablicę metod. `Arc` pozwala wielu taskom dzielić ten sam obiekt, zob. [[arc-clone-shared-state]].
+  </Side>
+</Compare>
+
+W backendzie z bazą zwykle wygrywa `Arc<dyn Trait>`. Generyk ma sens, gdy wywołanie jest na gorącej ścieżce _CPU_ albo gdy parametr i tak zostaje wewnątrz jednego modułu.
+
+## async_trait, Send i Sync
+
+<Callout tone="fact">
+Metoda `async` w trait objectcie (`dyn Trait`) nie jest obsługiwana wprost, bo każda taka metoda zwraca `Future` o innym, nieznanym typie. Makro `async_trait` zamienia ją na metodę zwracającą `Future` w `Box`, i dopiero wtedy `dyn` działa. Implementacja musi być `Send` i `Sync`, bo serwis trafia między taski, które runtime może przenosić między wątkami. Dlatego trait deklaruje `Send + Sync` jako supertrait, a kompilator odrzuci adapter, który trzyma np. `Rc` lub niezsynchronizowaną komórkę.
+</Callout>
+
+## Składanie zależności raz
+
+`main` jest jedynym miejscem, które zna konkretne typy. Tworzy adapter, owija go w `Arc<dyn ReservationStore>`, buduje serwis i oddaje go routerowi. Każde żądanie dostaje tani klon `Arc`, więc wszystkie dzielą ten sam serwis i jedną pulę połączeń.
+
+```rust
+#[tokio::main]
+async fn main() {
+    let pool = DbPool::connect("db://localhost/app").await.unwrap();
+
+    let store: Arc<dyn ReservationStore> = Arc::new(SqlStore::new(pool));
+    let service = Arc::new(ReservationService::new(store));
+
+    let app = build_router(service);
+    serve(app).await;
+}
+```
+
+Podmiana bazy albo atrapy dotyczy tylko linii z `Arc::new(SqlStore::new(pool))`. Reszta programu widzi trait.

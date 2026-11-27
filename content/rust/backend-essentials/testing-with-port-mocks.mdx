@@ -1,0 +1,110 @@
+---
+title: Testy z atrapą portu
+type: note
+description: Gdzie leżą testy jednostkowe i integracyjne w Ruście oraz jak pamięciowa implementacja traita pozwala testować serwis bez bazy.
+tags: [rust, testing, mocks, integration-tests]
+created: 2026-11-27
+updated: 2026-11-27
+order: 15
+related: [rust-80-20-map, traits-as-ports, http-request-path, sqlx-queries-and-transactions, rust-backend-quiz]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+---
+## Dwa miejsca testów
+
+<Compare>
+  <Side title="Moduł cfg(test) obok kodu" kicker="Jednostkowe" icon="ListChecks">
+  Moduł `#[cfg(test)] mod tests` leży w tym samym pliku co testowany kod i jest kompilowany tylko przy `cargo test`. Jako potomek modułu widzi też elementy prywatne. Dlatego to tu testujesz logikę serwisu: szybko, bez bazy, na atrapie portu.
+  </Side>
+  <Side title="Katalog tests/" kicker="Integracyjne" icon="Workflow">
+  Każdy plik w `tests/` jest osobnym crate'em, który widzi tylko publiczne _API_ pakietu, tak jak widziałby je zewnętrzny użytkownik. Tu uruchamiasz router, wysyłasz żądanie i sprawdzasz status oraz _JSON_. Elementy `pub(crate)` są tu niewidoczne, więc typy potrzebne w tych testach muszą być `pub`.
+  </Side>
+</Compare>
+
+## Pamięciowa atrapa portu
+
+Port to trait repozytorium rezerwacji. Atrapa implementuje go na `Mutex<Vec<_>>`: wektor trzyma zapisane rezerwacje, a `Mutex` pozwala zapisywać przez `&self`, bo metody traita nie biorą `&mut self`.
+
+```rust
+use async_trait::async_trait;
+use std::sync::Mutex;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reservation {
+    pub id: u64,
+    pub event: String,
+    pub seats: u32,
+}
+
+#[async_trait]
+pub trait ReservationRepo: Send + Sync {
+    async fn save(&self, r: Reservation) -> Result<(), RepoError>;
+    async fn find(&self, id: u64) -> Result<Option<Reservation>, RepoError>;
+}
+
+#[derive(Default)]
+struct InMemoryRepo {
+    rows: Mutex<Vec<Reservation>>,
+}
+
+#[async_trait]
+impl ReservationRepo for InMemoryRepo {
+    async fn save(&self, r: Reservation) -> Result<(), RepoError> {
+        self.rows.lock().unwrap().push(r);
+        Ok(())
+    }
+
+    async fn find(&self, id: u64) -> Result<Option<Reservation>, RepoError> {
+        let rows = self.rows.lock().unwrap();
+        Ok(rows.iter().find(|r| r.id == id).cloned())
+    }
+}
+```
+
+Blokada `Mutex` żyje tylko do końca wyrażenia lub bloku i nigdy nie przechodzi przez `.await`, więc future zostaje `Send`. `unwrap` na `lock()` jest tu na miejscu, bo to kod testowy. Atrapa jest zwykłą implementacją traita, więc kompilator pilnuje, żeby miała te same metody co adapter z bazą.
+
+## Test serwisu
+
+Serwis dostaje atrapę przez `Arc<dyn ReservationRepo>`, tak jak w produkcji dostaje adapter. Test jest `async`, więc potrzebuje atrybutu runtime'u, a zwraca `Result`, żeby wewnątrz dało się użyć `?`.
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn service() -> ReservationService {
+        ReservationService::new(Arc::new(InMemoryRepo::default()))
+    }
+
+    #[tokio::test]
+    async fn reserves_and_reads_back() -> Result<(), ServiceError> {
+        let svc = service();
+
+        let created = svc.reserve("concert", 2).await?;
+        let found = svc.get(created.id).await?;
+
+        assert_eq!(found, created);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn rejects_zero_seats() {
+        let svc = service();
+
+        let err = svc.reserve("concert", 0).await.unwrap_err();
+
+        assert!(matches!(err, ServiceError::InvalidSeats));
+    }
+}
+```
+
+Pierwszy test sprawdza ścieżkę sukcesu, drugi błąd domenowy: `matches!` porównuje wariant bez wymagania `PartialEq` na całym enumie błędu. `unwrap_err` w drugim teście jest dopuszczalny z tego samego powodu co wyżej: panika w teście to po prostu czerwony wynik.
+
+## Co testować gdzie
+
+<Callout tone="advice" title="Co testować gdzie">
+Reguły biznesowe (limity miejsc, walidacja, kolejność operacji) sprawdzaj w testach serwisu z atrapą, bo są szybkie i deterministyczne. Mapowanie _SQL_ (czy zapytanie zwraca właściwe kolumny, czy transakcja się wycofuje) sprawdzaj w teście adaptera z prawdziwą bazą testową, bo atrapa tego nie udowodni. Kontrakt _HTTP_ (statusy, kształt _JSON_, kolejność extractorów) sprawdzaj w `tests/`, przez router. Atrapa nie zastępuje testu z bazą, tylko zdejmuje z niego ciężar sprawdzania logiki.
+</Callout>

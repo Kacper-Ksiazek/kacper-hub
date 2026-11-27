@@ -1,0 +1,78 @@
+---
+title: Closure i iteratory
+type: note
+description: Jak działają closure, rodzina iter, iter_mut i into_iter oraz pipeline map, filter, collect, także do Result.
+tags: [rust, closures, iterators, collect]
+created: 2026-11-27
+updated: 2026-11-27
+order: 11
+related: [rust-80-20-map, ownership-and-borrowing, result-and-question-mark, rust-backend-quiz]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+---
+## Closure i przechwytywanie
+
+Closure to funkcja anonimowa zapisana jako `|argumenty| wyrażenie`. Różni się od zwykłej funkcji tym, że widzi zmienne z otoczenia, w którym powstała. Domyślnie przechwytuje je przez pożyczkę: czyta przez `&`, a gdy zmienia, przez `&mut`. Kompilator sam wybiera najlżejszy sposób, więc closure `|t| t.price_cents > limit` tylko pożycza `limit` i zmienna wciąż należy do funkcji, w której leży.
+
+Słowo `move` przed closure zmienia to zachowanie: każda użyta zmienna zostaje przeniesiona do środka, a closure staje się jej właścicielem. Jest to potrzebne wtedy, gdy closure ma przeżyć funkcję, która je tworzy. Typowy przypadek to zadanie oddane do `tokio::spawn`: pożyczka na zmienną lokalną nie przetrwałaby końca funkcji, więc zadanie dostaje własną wartość, na przykład `async move { ... }`. W zwykłym pipeline na liście `move` nie jest potrzebne.
+
+## Pipeline: iter, map, filter, collect
+
+```rust
+struct Ticket {
+    id: u64,
+    price_cents: u64,
+    sold: bool,
+}
+
+struct TicketView {
+    id: u64,
+    price: String,
+}
+
+fn available_views(tickets: &[Ticket]) -> Vec<TicketView> {
+    tickets
+        .iter()
+        .filter(|t| !t.sold)
+        .map(|t| TicketView {
+            id: t.id,
+            price: format!("{:.2}", t.price_cents as f64 / 100.0),
+        })
+        .collect()
+}
+```
+
+Funkcja bierze pożyczony slice modeli i zwraca nowy `Vec<TicketView>`. `iter()` daje referencje do biletów, `filter` zostawia te niesprzedane, `map` buduje z każdego widok, a `collect` zbiera wynik do wektora. Typ kolekcji wynika z typu zwracanego, więc nie trzeba go pisać. Modele zostają nietknięte u właściciela.
+
+## iter, iter_mut, into_iter
+
+| Metoda | Co dostajesz | Co dzieje się z kolekcją | Kiedy wybrać |
+| --- | --- | --- | --- |
+| `iter()` | `&T` | Zostaje cała, tylko pożyczona. | Czytasz i budujesz coś nowego. Domyślny wybór. |
+| `iter_mut()` | `&mut T` | Zostaje, ale elementy możesz zmieniać w miejscu. | Poprawiasz pola istniejących elementów. |
+| `into_iter()` | `T` | Zostaje zużyta, po pętli nie ma już kolekcji. | Przenosisz elementy dalej, na przykład do innej struktury lub zadania. |
+
+Przy pętli `for t in &tickets` Rust woła `iter()`, przy `for t in &mut tickets` woła `iter_mut()`, a przy `for t in tickets` woła `into_iter()`. Wybór jest więc w tym, czy po pętli jeszcze potrzebujesz kolekcji.
+
+## collect do Result
+
+```rust
+use std::num::ParseIntError;
+
+fn parse_ticket_ids(inputs: &[&str]) -> Result<Vec<u64>, ParseIntError> {
+    inputs.iter().map(|s| s.parse::<u64>()).collect()
+}
+```
+
+Każde `parse` zwraca `Result`, więc `map` produkuje iterator wyników. `collect` do `Result<Vec<_>, _>` zamienia to w jeden wynik: `Ok` z całym wektorem, gdy wszystkie elementy się udały, albo pierwszy napotkany `Err`. Iteracja kończy się na tym błędzie i reszta wejścia nie jest już parsowana. Tę samą sztuczkę da się zrobić dla `Option`, a wynik łączy się dalej z operatorem `?` opisanym w [[result-and-question-mark]].
+
+## Iteratory są leniwe
+
+<Callout tone="fact">
+`map` i `filter` nic nie robią, dopóki consumer (`collect`, `for`, `sum`) ich nie popchnie. Sam łańcuch bez zakończenia tworzy tylko opis pracy, więc brak `collect` oznacza brak efektu, a kompilator ostrzeże, że wynik iteratora nie został użyty.
+</Callout>
