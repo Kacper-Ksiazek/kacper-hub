@@ -1,0 +1,121 @@
+{
+  "questions": [
+    {
+      "id": "write-no-render",
+      "prompt": "You call `offset.set(offset.get() + 10)`. What happens on the React side?",
+      "options": [
+        "React re-renders the component with the new value",
+        "Nothing: the box changes and the UI thread draws it without a React render",
+        "React batches the write and renders on the next tick",
+        "The write throws unless it runs inside a worklet"
+      ],
+      "correct": ["B"],
+      "explanation": "A shared value is a plain box, not React state. A `set` changes what the UI thread draws and React never hears about it: no render, no diff, no commit."
+    },
+    {
+      "id": "get-set-over-value",
+      "prompt": "Why does the note use `get()` and `set()` instead of `.value`?",
+      "options": [
+        "`.value` was removed in Reanimated 4",
+        "`get()` is faster because it skips the UI thread",
+        "The React Compiler treats a property write on a hook result as a bug",
+        "`.value` works only inside worklets"
+      ],
+      "correct": ["C"],
+      "explanation": "`.value` still does the same thing. The React Compiler flags property writes on hook results, so the docs recommend `get()` and `set()` when the compiler is on."
+    },
+    {
+      "id": "array-update",
+      "prompt": "A box holds an array of points. Which writes will readers notice?",
+      "code": "const points = useSharedValue<Point[]>([]);",
+      "options": [
+        "`points.set([...points.get(), p])`",
+        "`points.get().push(p)`",
+        "`points.modify((list) => { 'worklet'; list.push(p); return list; })` inside a worklet",
+        "`const { value } = points; value.push(p)`"
+      ],
+      "correct": ["A", "C"],
+      "explanation": "Reanimated notices a new value only when a new object goes into the box. `modify` is the exception that changes a large array in place and still notifies readers. Mutating the old array or a destructured copy is invisible."
+    },
+    {
+      "id": "recipe-not-value",
+      "prompt": "What does `withTiming(100)` return?",
+      "options": [
+        "The number 100",
+        "A Promise that resolves when the animation ends",
+        "A description of how to move toward 100, which the UI thread runs frame by frame",
+        "A new shared value that animates to 100"
+      ],
+      "correct": ["C"],
+      "explanation": "An animation is a recipe, not a value. Put it into a box and the UI thread writes the next number every frame. After it ends, the box holds the plain number."
+    },
+    {
+      "id": "new-write-takes-over",
+      "prompt": "A `withTiming(1)` is halfway through when you call `opacity.set(withSpring(0))`. What happens?",
+      "options": [
+        "The spring waits until the timing finishes",
+        "The spring replaces the timing and starts from the number the box holds right now",
+        "Both run and their outputs are added together",
+        "The box jumps back to the start value of the timing, then springs to 0"
+      ],
+      "correct": ["B"],
+      "explanation": "A box runs one recipe at a time. A new `set` replaces the running one, starting from the current number. That is why a drag can grab a view mid-animation."
+    },
+    {
+      "id": "readers",
+      "prompt": "Which hooks are readers that rerun when a box they read changes?",
+      "options": ["`useAnimatedStyle`", "`useDerivedValue`", "`useSharedValue`", "`useAnimatedProps`"],
+      "correct": ["A", "B", "D"],
+      "explanation": "The three readers return a style, a readonly derived box, and non-style props. `useSharedValue` creates the box; it does not read anything."
+    },
+    {
+      "id": "reader-writes",
+      "prompt": "What is wrong with this reader?",
+      "code": "const style = useAnimatedStyle(() => {\n  progress.set(progress.get() + 1);\n  return { opacity: progress.get() };\n});",
+      "options": [
+        "Nothing, readers may write boxes",
+        "It writes a box it reads, which can retrigger itself; the docs call it undefined behavior",
+        "It should use `.value` instead of `get()`",
+        "It needs a `'worklet'` directive"
+      ],
+      "correct": ["B"],
+      "explanation": "Keep readers read-only. Write boxes in handlers, effects, gestures, or `useFrameCallback`."
+    },
+    {
+      "id": "frame-callback-dt",
+      "prompt": "In `useFrameCallback`, why multiply speed by `timeSincePreviousFrame` and clamp it?",
+      "options": [
+        "So motion is the same on 60 Hz and 120 Hz screens",
+        "Because the first frame passes `null`, and a fallback is needed",
+        "So a long gap after returning from the background does not jump the simulation",
+        "To keep the callback on the JS thread"
+      ],
+      "correct": ["A", "C"],
+      "explanation": "A time step makes speed independent of the refresh rate, and `Math.min` caps the step after a pause. The `null` first frame is handled by the `?? 16` fallback, not by the multiplication or the clamp."
+    },
+    {
+      "id": "cancel-animation",
+      "prompt": "Where does the box end up after `cancelAnimation(spin)`?",
+      "options": [
+        "Back at its initial value",
+        "At the target of the cancelled recipe",
+        "At the number it held when the animation was cancelled",
+        "At `undefined` until the next `set`"
+      ],
+      "correct": ["C"],
+      "explanation": "`cancelAnimation` leaves the box where it is. A new recipe starts from there."
+    },
+    {
+      "id": "tell-react",
+      "prompt": "A worklet must tell React that a value changed. What do you do?",
+      "options": [
+        "Call `setState` directly inside the worklet",
+        "Read the shared value in the component body on every render",
+        "Call a JS function with `scheduleOnRN` from react-native-worklets",
+        "Nothing, React state follows shared values automatically"
+      ],
+      "correct": ["C"],
+      "explanation": "A `set` never schedules a React render. Hop back to the JS thread with `scheduleOnRN` and update state there."
+    }
+  ]
+}

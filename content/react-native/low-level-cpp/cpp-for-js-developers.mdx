@@ -131,9 +131,3 @@ jsi::Array numbers = args[0].asObject(runtime).asArray(runtime);
 <Callout tone="warning" title="A mistake does not throw">
 A JavaScript mistake throws an error you can read. A C++ mistake such as returning a reference to a local variable, reading `args[count]` past the end of the array, or breaking the *ODR* is undefined behavior (*UB*). The program can crash, give a wrong answer, or work by accident. The compiler does not always warn. That is why the later notes on ownership and lifetimes matter, and why a host function checks `count` before it reads `args[0]`, as in the guard above.
 </Callout>
-
-## Check yourself
-
-<Reveal title="Why does a missing function body fail at link time and not at runtime?">
-Each translation unit only needs a declaration to compile, so the compiler accepts the call and leaves a reference to a symbol. The linker later looks for a definition of that symbol across all the object files and the libraries. It finds none, so it fails before the library exists. The app is never built, so there is no runtime to fail in.
-</Reveal>

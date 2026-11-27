@@ -142,6 +142,6 @@ The `useAnimatedStyle` updater runs on the JavaScript thread and immediately aft
 
 ## Why does the log after a JS write show the old number?
 
-<Reveal title="Why does the log after a JS write show the old number?">
+### Why does the log after a JS write show the old number?
+
 An *RN*-runtime write is scheduled onto the *UI* thread, so the following read on the *JS* thread has not waited for it and prints the value from before the assignment.
-</Reveal>

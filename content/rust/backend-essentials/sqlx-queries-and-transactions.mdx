@@ -1,0 +1,125 @@
+---
+title: "sqlx: zapytania i transakcje"
+type: note
+description: "Jak wygląda jedno zapytanie w adapterze: bind, wybór fetch, mapowanie wiersza na strukturę i transakcja, oraz czym różni się makro od funkcji."
+tags: [rust, sqlx, sql, transactions, adapters]
+created: 2026-11-27
+updated: 2026-11-27
+order: 14
+related: [rust-80-20-map, traits-as-ports, option, error-layers-with-thiserror, async-await, rust-backend-quiz]
+references:
+  - title: sqlx documentation
+    url: https://docs.rs/sqlx/latest/sqlx/
+    kind: docs
+---
+## Cykl zapytania
+
+Jedno zapytanie przechodzi trzy kroki: tekst z parametrami, wybór sposobu pobrania wyniku i zamiana wiersza na strukturę.
+
+<Steps>
+  <Step title="Zapytanie i bind">
+  Parametry są pozycyjne (`$1`, `$2`), a wartości dopinasz przez `bind`. Nigdy nie sklejasz _SQL_ z `format!`, bo wtedy dane użytkownika trafiają do tekstu zapytania i otwierasz drogę iniekcji. Przy `bind` baza dostaje tekst i wartości osobno.
+  </Step>
+  <Step title="Wybór fetch">
+  `fetch_one` gdy wiersz musi istnieć (brak to błąd `RowNotFound`). `fetch_optional` gdy może go nie być: wynik to `Option`, więc brak wiersza nie jest awarią, a decyzję o `NotFound` podejmie serwis (zobacz [[option]]). `fetch_all` dla listy w `Vec`.
+  </Step>
+  <Step title="Mapowanie wiersza">
+  `FromRow` (derive) albo makro zamienia wiersz w strukturę po nazwach kolumn. Błąd sterownika (zerwane połączenie, zły typ kolumny) wraca jako `Result`, a `?` zamienia go na błąd portu przez `From`, jak w [[error-layers-with-thiserror]].
+  </Step>
+</Steps>
+
+## Makro kontra funkcja
+
+`sqlx` oferuje dwa style tego samego zapytania. Różnica to moment, w którym wychodzi literówka w _SQL_.
+
+<Compare>
+  <Side title="Makro sprawdzane w kompilacji" kicker="Build" icon="Shield">
+  `sqlx::query!` i `query_as!` łączą się z bazą podczas kompilacji i sprawdzają tekst _SQL_ oraz typy kolumn. Literówka w nazwie kolumny to błąd kompilacji. Cena: build potrzebuje dostępu do schematu (żywa baza w `DATABASE_URL` albo zapisane dane offline).
+  </Side>
+  <Side title="Funkcja sprawdzana w runtime" kicker="Run" icon="Workflow">
+  `sqlx::query` i `query_as` przyjmują zwykły tekst. Budują się bez bazy i pozwalają składać zapytanie dynamicznie. Cena: błąd w _SQL_ lub niezgodny typ wychodzi dopiero przy uruchomieniu, więc potrzebujesz testu z prawdziwą bazą.
+  </Side>
+</Compare>
+
+## Zapytanie w adapterze
+
+Adapter `SqlStore` trzyma pulę połączeń i implementuje port. Metoda `find` zwraca `Option`, bo brak biletu o danym identyfikatorze to normalny wynik, a nie awaria.
+
+```rust
+#[derive(sqlx::FromRow)]
+struct TicketRow {
+    id: i64,
+    event: String,
+    seat: Option<String>, // kolumna może być NULL
+}
+
+impl From<TicketRow> for Ticket {
+    fn from(r: TicketRow) -> Self {
+        Ticket { id: TicketId(r.id), event: r.event, seat: r.seat }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("database failure")]
+    Db(#[from] sqlx::Error),
+}
+
+pub struct SqlStore {
+    pool: sqlx::PgPool,
+}
+
+#[async_trait::async_trait]
+impl TicketStore for SqlStore {
+    async fn find(&self, id: TicketId) -> Result<Option<Ticket>, StoreError> {
+        let row = sqlx::query_as::<_, TicketRow>(
+            "SELECT id, event, seat FROM tickets WHERE id = $1",
+        )
+        .bind(id.0)
+        .fetch_optional(&self.pool)
+        .await?; // sqlx::Error -> StoreError przez From
+
+        Ok(row.map(Ticket::from))
+    }
+}
+```
+
+`bind(id.0)` dopina wartość do `$1`. `fetch_optional` daje `Option<TicketRow>`, a `?` po `.await` zamienia `sqlx::Error` na `StoreError`, bo `#[from]` wygenerował `impl From`. Na końcu `map` przepuszcza wiersz przez konwersję na model domenowy. Serwis dostaje `Option<Ticket>` i sam zdecyduje, czy `None` to `NotFound`. Kolumna `seat` jest `Option<String>`, bo w bazie może być pusta.
+
+## Transakcja
+
+Gdy dwa zapisy muszą się udać razem albo wcale, adapter otwiera transakcję i wykonuje oba zapytania na tym samym uchwycie.
+
+```rust
+async fn transfer_ticket(
+    &self,
+    id: TicketId,
+    from: UserId,
+    to: UserId,
+) -> Result<(), StoreError> {
+    let mut tx = self.pool.begin().await?;
+
+    sqlx::query("DELETE FROM holdings WHERE ticket_id = $1 AND user_id = $2")
+        .bind(id.0)
+        .bind(from.0)
+        .execute(&mut *tx)
+        .await?;
+
+    sqlx::query("INSERT INTO holdings (ticket_id, user_id) VALUES ($1, $2)")
+        .bind(id.0)
+        .bind(to.0)
+        .execute(&mut *tx)
+        .await?;
+
+    tx.commit().await?;
+    Ok(())
+}
+```
+
+Oba zapytania idą przez `&mut *tx`, nie przez `&self.pool`: pula mogłaby dać każdemu zapytaniu inne połączenie i wtedy transakcja niczego by nie obejmowała. Jeśli drugie zapytanie zawiedzie, `?` kończy funkcję, `tx` wychodzi ze scope bez `commit` i `sqlx` robi rollback, więc bilet nie znika właścicielowi. Dopiero `commit` utrwala obie zmiany.
+
+## SQL tylko w adapterze
+
+<Callout tone="advice">
+Handler i serwis nie widzą _SQL_, `sqlx` ani puli. Transakcję otwiera i zamyka adapter, bo tylko on zna uchwyt bazy. Gdy operacja biznesowa wymaga kilku zapisów naraz, port dostaje jedną metodę (jak `transfer_ticket`), a nie "otwórz transakcję" i "zatwierdź". Dzięki temu serwis da się testować z atrapą, a zmiana bazy dotyka jednego miejsca.
+</Callout>

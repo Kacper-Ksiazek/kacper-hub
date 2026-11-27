@@ -1,6 +1,6 @@
 # Keep the shelf public and static
 
-Everything under `content/` is public learning material: notes and cheatsheets. Do not write secrets, credentials, or private work material. Do not add a database, authentication, or a browser editor.
+Everything under `content/` is public learning material: notes, cheatsheets, and case studies. A case study cites only a public pull request. Do not write secrets, credentials, or private work material. Do not add a database, authentication, or a browser editor.
 
 ## Good
 
@@ -8,12 +8,12 @@ Everything under `content/` is public learning material: notes and cheatsheets. 
 ---
 title: Content blocks
 type: note
-description: Which block fits a fact, with a note for Callout, Compare, Steps, Tabs, and Reveal.
+description: Which block fits a fact, with a note for Callout, Compare, Steps, and Tabs.
 tags: [kacper-hub]
 order: 1
 created: 2026-10-24
 updated: 2026-10-25
-related: [callout, compare, steps, tabs, reveal]
+related: [callout, compare, steps, tabs]
 ---
 ```
 

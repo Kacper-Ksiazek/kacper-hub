@@ -98,9 +98,9 @@ points.set([...points.get(), { x: 10, y: 20 }]);
 // points.get().push({ x: 10, y: 20 });
 ```
 
-<Reveal title="Are there other rules for what goes into the box?">
+### Are there other rules for what goes into the box?
+
 Do not store functions (worklets included) in a shared value. Do not destructure it (`let { value } = sv`), because the copy loses the link to the box. For a very large array, `modify` lets you change it in place inside a worklet and still notify readers. A read of the box on the *JS* thread waits for the *UI* thread to answer, so reading it in a hot loop on *JS* has a cost.
-</Reveal>
 
 ## An animation is a recipe, not a value
 
@@ -189,9 +189,9 @@ flowchart LR
 
 `easeInOut` and `lineToCirclePath` are helpers marked with `'worklet'`, because a reader can only call other worklets.
 
-<Reveal title="Why does useAnimatedStyle run twice at first?">
+### Why does useAnimatedStyle run twice at first?
+
 The style reader runs once on the *JS* thread and right after on the *UI* thread. Code that assumes it is only on the *UI* thread can fail on that first run. `global._WORKLET` is true only on the *UI* thread if you need to branch.
-</Reveal>
 
 ## The frame loop
 
@@ -262,28 +262,14 @@ useEffect(() => {
 
 ## Common mistakes
 
-<Reveal title="Why does nothing move when I write width = 100?">
+### Why does nothing move when I write width = 100?
+
 `width = 100` reassigns the local variable and leaves the box alone. Only `width.set(100)` changes the box.
-</Reveal>
 
-<Reveal title="Why should I not read a shared value in the component body?">
+### Why should I not read a shared value in the component body?
+
 A `get` or `set` while the component renders is a side effect, and the render would only see a snapshot that never updates. Read boxes in a reader, an effect, an event handler, or a gesture callback.
-</Reveal>
 
-<Reveal title="Why must useAnimatedStyle not write a shared value?">
+### Why must useAnimatedStyle not write a shared value?
+
 A reader that writes a box can trigger itself again. The docs call this undefined behavior that may loop forever. Write boxes in handlers, effects, gestures, or `useFrameCallback`, and keep readers read-only.
-</Reveal>
-
-## Check yourself
-
-<Reveal title="What does the box hold while withTiming(1) runs, and after it ends?">
-While it runs, the *UI* thread writes a new in-between number every frame. After it ends, the box holds the plain number `1`.
-</Reveal>
-
-<Reveal title="When would you pick useFrameCallback over withRepeat(withTiming(...))?">
-`withRepeat` fits one box looping toward a fixed target. `useFrameCallback` fits math that depends on the time step and on other boxes every frame, such as a simulation that a gesture can change mid-flight.
-</Reveal>
-
-<Reveal title="Why does a shared value change not show up in React state?">
-A `set` updates the box and the *UI* thread, and never schedules a React render. To tell React, call a *JS* function with `scheduleOnRN` from [[react-native-worklets]].
-</Reveal>

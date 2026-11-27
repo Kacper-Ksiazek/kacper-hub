@@ -1,0 +1,48 @@
+---
+title: "Czytanie błędów kompilatora Rusta"
+type: cheatsheet
+description: "Najczęstsze komunikaty kompilatora w backendzie, ich typowa przyczyna i pierwsza naprawa, oraz sposób czytania całego komunikatu."
+tags: [rust, compiler-errors, borrow-checker, cheatsheet]
+created: 2026-11-27
+updated: 2026-11-27
+order: 15
+related: [ownership-and-borrowing, result-and-question-mark, async-await, traits-as-ports, rust-backend-quiz]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+---
+## Najczęstsze komunikaty
+
+Kolumna "Pierwsza naprawa" to ruch do wypróbowania jako pierwszy, nie jedyne możliwe rozwiązanie. Mechanizm stojący za każdym wierszem opisują wpisy [[ownership-and-borrowing]], [[result-and-question-mark]], [[async-await]] i [[traits-as-ports]].
+
+| Komunikat | Co znaczy | Typowa przyczyna w backendzie | Pierwsza naprawa |
+| --- | --- | --- | --- |
+| `borrowed value does not live long enough` | Pożyczka żyje dłużej niż jej właściciel. | Funkcja zwraca `&str` wskazujące na `String` zbudowany lokalnie, np. etykietę rezerwacji. | Zwróć `String` (własną wartość) albo pożycz z argumentu, który przeżywa funkcję. |
+| `use of moved value` | Wartość została przeniesiona i zmienna nie jest już ważna. | `order` trafia do `service.place(order)`, a dwie linie niżej logujesz `order.id`. | Zapisz potrzebne pole przed wywołaniem, przekaż `&order` albo sklonuj, gdy dane są małe. |
+| `cannot borrow as mutable` | Brak `mut` albo pożyczka tylko do odczytu. | Zmieniasz `Vec` biletów przez `&self` zamiast `&mut self`, albo trzymasz `&` na element podczas `push`. | Dodaj `mut` lub zmień sygnaturę na `&mut self`, a istniejącą pożyczkę zamknij węższym blokiem. |
+| `the trait bound ... is not satisfied` | Typ nie implementuje traita, którego wymaga wywołanie. | Zwracasz własny typ błędu z handlera bez `IntoResponse`, albo brakuje `Serialize` w typie odpowiedzi. | Dodaj `derive` lub `impl` brakującego traita. Przeczytaj, który typ i który trait wymienia komunikat. |
+| `future cannot be sent between threads safely` | Future trzyma wartość, która nie jest `Send`, przez `.await`. | `Rc` albo pożyczka na zamek trzymana w `async fn` przez wywołanie `repo.save(...).await`. | Skróć zakres zmiennej przed `.await` albo zamień typ na `Arc`. |
+| `mismatched types: expected Result, found Option` | Funkcja zwraca `Result`, a wyrażenie daje `Option` (lub odwrotnie). | `repo.find(id)` zwraca `Option` rezerwacji, a funkcja serwisu kończy się `Result`. | Zamień `Option` na błąd przez `ok_or(...)`, potem użyj `?`. |
+
+## Jak czytać komunikat
+
+Długi błąd składa się z trzech części. Czytaj je po kolei, nie od końca.
+
+<Steps>
+  <Step title="Pierwsza linia">
+  Mówi, co jest nie tak, np. `use of moved value: reservation`. Zacznij od niej i od kodu błędu. Komunikat po kodzie (np. `E0382`) da się wyszukać w dokumentacji.
+  </Step>
+  <Step title="Etykiety w kodzie">
+  Strzałki i podkreślenia wskazują, gdzie wartość powstała, gdzie została przeniesiona (`value moved here`) i gdzie użyta ponownie (`value used here after move`). To tutaj ustalasz, kto jest właścicielem i kiedy go traci.
+  </Step>
+  <Step title="Podpowiedź help">
+  Linie `help:` i `note:` często zawierają gotową poprawkę, np. "consider borrowing here" albo "consider cloning". Sprawdź ją, zanim zmienisz projekt kodu.
+  </Step>
+</Steps>
+
+## Nie zgaduj poprawek
+
+<Callout tone="advice" title="Nie zgaduj poprawek">
+Dodawanie `clone` albo lifetime na ślepo maskuje problem i zwykle przenosi go w inne miejsce. Najpierw nazwij, kto jest właścicielem wartości i jak długo żyje pożyczka. Dopiero wtedy wybierz poprawkę: węższy blok, `clone` małej wartości albo zmianę właściciela.
+</Callout>

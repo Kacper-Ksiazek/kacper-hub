@@ -88,6 +88,6 @@ Shared element transitions need the same visual identity on two routes: a shared
 
 ## Which screen owns progress during a push?
 
-<Reveal title="For screens A then B, whose progress animates 0 to 1?">
+### For screens A then B, whose progress animates 0 to 1?
+
 Screen B's `current.progress` animates from 0 to 1 while it enters. Screen A keeps `current.progress` at 1 and uses `next.progress` (0→1) to style the card that sits underneath or slides away.
-</Reveal>

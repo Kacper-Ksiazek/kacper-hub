@@ -132,13 +132,3 @@ Read the notes in this order. Each step names the question it answers.
   [[jsi-runtime-and-values]] answers how C++ holds the runtime and puts values on the global object. [[jsi-host-functions-and-objects]] then answers how a C++ lambda becomes a JavaScript function.
   </Step>
 </Steps>
-
-## Check yourself
-
-<Reveal title="Why does the example app keep its JSI module in C++ but its orientation module in Swift?">
-These are facts about the example app. The *JSI* app installs values and host functions on the JavaScript runtime from C++ (`JsiInstaller.cpp`), reached through a module's *JSI* bindings hook. The orientation module wraps UIKit calls in Swift through the Expo Modules *API*.
-
-This is the Expo overview's advice. The Expo overview recommends Turbo Modules if you need C++ and lower-level mechanisms, and the Expo Modules *API* for a better developer experience when depending on the `expo` package is acceptable.
-
-An Expo module needs no hand-written codegen spec, which is the Expo Modules *API* route. The opened pages do not say so directly, and they give no reason that makes C++ the choice for the example *JSI* app.
-</Reveal>

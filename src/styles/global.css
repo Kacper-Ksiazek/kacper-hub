@@ -286,6 +286,7 @@ a {
 }
 
 .tree a[data-entry-type='cheatsheet'] .icon,
+.tree a[data-entry-type='case-study'] .icon,
 .tree a[data-topic] .icon {
   color: var(--accent);
 }
@@ -386,6 +387,7 @@ h1 {
 .entry {
   --measure: 54rem;
   --rail-width: 17rem;
+  --rail-gap: 4rem;
   width: 100%;
 }
 
@@ -409,17 +411,44 @@ h1 {
   display: none;
 }
 
+/* Wide enough for the contents rail. The text column is always the middle track of a 1fr / measure / 1fr grid and the rail hangs off its right edge; both are then shifted left by --rail-shift. With the sidebar open (and on mid widths) the shift is half the rail block, so text + rail form one centred block; with the sidebar hidden and room for equal gutters the shift is 0, so the text sits in the page centre. The shift is a transition, not a layout switch, so toggling the sidebar glides instead of jumping. */
 @container main-content (min-width: 76rem) {
   .entry.has-toc {
+    --rail-block: calc(var(--rail-width) + var(--rail-gap));
+    --rail-shift: calc(var(--rail-block) / 2);
     display: grid;
-    grid-template-columns: minmax(0, var(--measure)) var(--rail-width);
-    justify-content: center;
-    gap: 4rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, var(--measure)) minmax(0, 1fr);
+  }
+
+  .entry.has-toc .entry-main {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .entry.has-toc .entry-rail {
     display: block;
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: start;
+    width: var(--rail-block);
+    padding-left: var(--rail-gap);
     padding-top: 2.6rem;
+  }
+
+  .entry.has-toc .entry-main,
+  .entry.has-toc .entry-rail {
+    translate: calc(var(--rail-shift) * -1) 0;
+    transition: translate var(--nav-panel-ms) var(--nav-ease);
+  }
+
+  html.sidebar-shell-outro .entry.has-toc .entry-main,
+  html.sidebar-shell-outro .entry.has-toc .entry-rail {
+    transition-delay: var(--nav-outro-lead-ms);
+  }
+
+  html.sidebar-resizing .entry.has-toc .entry-main,
+  html.sidebar-resizing .entry.has-toc .entry-rail {
+    transition: none;
   }
 
   .entry.has-toc .toc-inline {
@@ -432,22 +461,10 @@ h1 {
   max-width: none;
 }
 
-/* Wide enough for equal gutters (measure + 2 x (rail + its offset)): the text column sits in the centre and the rail lives in the right gutter. */
-@container main-content (min-width: 94rem) {
-  .entry.has-toc {
-    grid-template-columns: minmax(0, 1fr) minmax(0, var(--measure)) minmax(0, 1fr);
-    gap: 0;
-  }
-
-  .entry.has-toc .entry-main {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .entry.has-toc .entry-rail {
-    grid-column: 3;
-    grid-row: 1;
-    padding-left: 3rem;
+/* Sidebar hidden and wide enough for equal gutters (measure + 2 x rail block + the 6rem page padding): the text column sits in the page centre. This is a viewport query on purpose: the container width changes while the sidebar slides, which would retarget the shift mid-animation. */
+@media (min-width: 102rem) {
+  :root[data-sidebar-collapsed='true'] .entry.has-toc {
+    --rail-shift: 0px;
   }
 }
 
@@ -1513,7 +1530,8 @@ h1 {
   color: var(--muted);
 }
 
-.recent-list a[data-type='cheatsheet'] .recent-mark {
+.recent-list a[data-type='cheatsheet'] .recent-mark,
+.recent-list a[data-type='case-study'] .recent-mark {
   background: color-mix(in srgb, var(--accent) 14%, var(--bg-sunken));
   color: var(--accent);
 }
@@ -2147,7 +2165,6 @@ html[data-nav-drawer-open] .scroll-to-top {
 .compare,
 .steps,
 .tabs,
-.reveal,
 .figure {
   margin: 1.25rem 0;
 }
@@ -2210,16 +2227,6 @@ html[data-nav-drawer-open] .scroll-to-top {
   background: color-mix(in srgb, var(--muted) 14%, var(--bg-raised));
 }
 
-.prose .reveal-kicker,
-.reveal-kicker {
-  margin: 0;
-  color: var(--accent);
-  font-size: 0.75rem;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .prose .callout-kicker,
 .callout-kicker {
   margin: 0;
@@ -2233,11 +2240,9 @@ html[data-nav-drawer-open] .scroll-to-top {
 .prose .callout-title,
 .prose .side-title,
 .prose .step-title,
-.prose .reveal-question,
 .callout-title,
 .side-title,
-.step-title,
-.reveal-question {
+.step-title {
   margin: 0.2rem 0 0;
   color: var(--ink);
   font-size: 0.98rem;
@@ -2266,8 +2271,7 @@ html[data-nav-drawer-open] .scroll-to-top {
 .callout-body,
 .side-body,
 .step-body,
-.tab-panel,
-.reveal-body {
+.tab-panel {
   margin-top: 0.55rem;
   line-height: var(--text-leading);
   letter-spacing: var(--text-tracking);
@@ -2276,16 +2280,14 @@ html[data-nav-drawer-open] .scroll-to-top {
 .prose .callout-body > :first-child,
 .prose .side-body > :first-child,
 .prose .step-body > :first-child,
-.prose .tab-panel > :first-child,
-.prose .reveal-body > :first-child {
+.prose .tab-panel > :first-child {
   margin-top: 0;
 }
 
 .prose .callout-body > :last-child,
 .prose .side-body > :last-child,
 .prose .step-body > :last-child,
-.prose .tab-panel > :last-child,
-.prose .reveal-body > :last-child {
+.prose .tab-panel > :last-child {
   margin-bottom: 0;
 }
 
@@ -2420,68 +2422,6 @@ html[data-nav-drawer-open] .scroll-to-top {
 
 .tabs.is-ready .tab.is-selected .tab-panel {
   display: block;
-}
-
-.reveal {
-  border: 1px solid var(--line);
-  border-radius: 0.9rem;
-  background: var(--bg-raised);
-  padding: 0.15rem 1rem 0.15rem;
-}
-
-.reveal summary {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.7rem 0;
-  cursor: pointer;
-  list-style: none;
-}
-
-.reveal summary::-webkit-details-marker {
-  display: none;
-}
-
-.reveal summary::after {
-  content: '';
-  width: 0.45rem;
-  height: 0.45rem;
-  margin-left: auto;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: translateY(-0.1rem) rotate(45deg);
-}
-
-.reveal[open] summary::after {
-  transform: translateY(0.1rem) rotate(225deg);
-}
-
-.reveal[open] {
-  padding-bottom: 0.9rem;
-}
-
-.reveal-question {
-  font-size: 0.95rem;
-}
-
-.reveal-action {
-  flex: none;
-  margin-left: auto;
-  color: var(--accent);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.reveal-action::before {
-  content: 'Show answer';
-}
-
-.reveal[open] .reveal-action::before {
-  content: 'Hide answer';
-}
-
-.reveal:has(.reveal-action) summary::after {
-  margin-left: 0;
 }
 
 @container (max-width: 740px) {

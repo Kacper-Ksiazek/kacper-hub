@@ -196,9 +196,3 @@ flowchart TD
 <Callout tone="warning" title="Keep rules for native-only code">
 The *JNI* tips page says the code shrinker might remove classes, methods or fields used only from *JNI*, and advises configuring keep rules. The example marks `KksiazekJsiModule` and `getBindingsInstaller` with `@DoNotStrip`, and `jsi-build.gradle` lists `proguard-rules.pro` under `consumerProguardFiles`. That file holds two lines, `-keep class expo.modules.kksiazekjsi.KksiazekJsiModule { *; }` and the same rule for `KksiazekJsiPackage`. The opened R8 page does not mention `@DoNotStrip`, so what the annotation does is not stated here.
 </Callout>
-
-## Check yourself
-
-<Reveal title="What connects the C++ getBindingsInstaller to the Kotlin external fun of the same name?">
-The `kJavaDescriptor` of `JsiModuleBindings` names the Kotlin class `Lexpo/modules/kksiazekjsi/KksiazekJsiModule;`, and `makeNativeMethod("getBindingsInstaller", ...)` names the method. `JNI_OnLoad` calls `registerNatives` through `jni::initialize` when the library loads. The *JNI* tips page says explicit registration reports a signature mismatch at load time instead of at the first call. In the example the companion object `init` block loads the library with `SoLoader.loadLibrary("kksiazekjsi")`.
-</Reveal>

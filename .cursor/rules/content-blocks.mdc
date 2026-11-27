@@ -18,14 +18,12 @@ Start from the structure. One fact gets one block. A fact that matches none of t
 | Two or three tracks, no order | `Compare` with `Side` |
 | An order of at least two steps | `Steps` with `Step` |
 | Two or more shapes of one fact | `Tabs` with `Tab` |
-| A question whose answer stays on the page | `Reveal` |
 | One inline picture | `Figure` |
 | A picture beside the snippet that draws it | `Pair` with `Figure` and `Sample` |
 
 - A fourth track is a table.
 - An order is `Steps`. Tracks with no order are `Compare`.
 - One consequence is `Callout`.
-- A fact the reader must see without opening it is `Callout`. `Reveal` hides the answer behind the question.
 - Two configs or two wordings of one fact are `Tabs`. A sequence the reader follows is `Steps`.
 - A picture beside the snippet that draws it is `Pair`. The picture alone is `Figure`.
 
@@ -52,10 +50,6 @@ A numbered sequence. At least two steps, no maximum. `Steps` takes no attributes
 ### `Tabs` and `Tab`
 
 One fact, switched by shape. At least two tabs, no maximum. `Tabs` takes no attributes. Each `Tab` needs `title` (the shape the reader picks). Arrow keys move across the bar.
-
-### `Reveal`
-
-`title` is the question and is required. The body is the answer. The kicker reads **Check**. The answer stays in the page while the question is closed, so search can still find it.
 
 ### `Figure`
 
@@ -104,10 +98,6 @@ One consequence the reader should not miss.
   The same fact in another shape.
   </Tab>
 </Tabs>
-
-<Reveal title="What is the question?">
-The answer.
-</Reveal>
 
 <Figure caption="A rose block settles on the track.">
   <svg viewBox="0 0 320 140" role="img" aria-label="Rose block springs into place">

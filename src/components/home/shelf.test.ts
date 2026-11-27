@@ -13,6 +13,11 @@ describe('home', () => {
     ]);
   });
 
+  test('names case studies in the plural', () => {
+    expect(censusHeading('case-study', 1)).toBe('Case study');
+    expect(censusHeading('case-study', 3)).toBe('Case studies');
+  });
+
   test('takes the six newest entries and breaks ties by title', () => {
     const day = (iso: string, title: string) => ({ updated: new Date(`${iso}T00:00:00Z`), data: { title } });
     const recent = recentEntries(

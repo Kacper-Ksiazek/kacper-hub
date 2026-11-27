@@ -194,9 +194,3 @@ Turning the New Architecture on may not improve performance or *UX* by itself. S
   It is on by default since 0.76. Opt out with `RCT_NEW_ARCH_ENABLED=0` in `Podfile`, by adding `ENV['RCT_NEW_ARCH_ENABLED'] = '0'` in the main scope of `ios/Podfile`, then run `bundle exec pod install`.
   </Tab>
 </Tabs>
-
-## Check yourself
-
-<Reveal title="Why can JSI call a native function synchronously when the bridge could not?">
-Because JavaScript holds a direct reference to a C++ object and invokes its method in the same call stack. The bridge instead enqueued a serialized *JSON* message that another thread handled later.
-</Reveal>

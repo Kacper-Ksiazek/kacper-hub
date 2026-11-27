@@ -8,7 +8,6 @@ const CATALOG = [
   'Step',
   'Tabs',
   'Tab',
-  'Reveal',
   'Figure',
   'Pair',
   'Sample',
@@ -32,7 +31,6 @@ const ALLOWED_ATTRS: Record<BlockName, readonly string[]> = {
   Step: ['title'],
   Tabs: [],
   Tab: ['title'],
-  Reveal: ['title'],
   Figure: ['caption'],
   Pair: [],
   Sample: [],
@@ -42,7 +40,6 @@ const REQUIRED_ATTRS: Partial<Record<BlockName, readonly string[]>> = {
   Side: ['title'],
   Step: ['title'],
   Tab: ['title'],
-  Reveal: ['title'],
 };
 
 const CHILD: Partial<Record<BlockName, BlockName>> = {

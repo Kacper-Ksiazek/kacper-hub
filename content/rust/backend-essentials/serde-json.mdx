@@ -1,0 +1,107 @@
+---
+title: "serde: JSON w obie strony"
+type: note
+description: "Jak derive(Serialize, Deserialize) i atrybuty serde opisują kształt JSON, w tym tagowane enumy i pola opcjonalne."
+tags: [rust, serde, json, derive]
+created: 2026-11-27
+updated: 2026-11-27
+order: 12
+related: [rust-80-20-map, structs-enums-and-matching, http-request-path, rust-backend-quiz]
+references:
+  - title: Serde
+    url: https://serde.rs/
+    kind: docs
+---
+
+## derive zamiast ręcznego kodu
+
+`serde` nie zna formatu _JSON_. Opisuje tylko, jak typ Rusta rozkłada się na pola i wartości, a format (tu `serde_json`) zamienia ten opis na tekst. Dlatego wystarczy `#[derive(Serialize, Deserialize)]` na typie: makro czyta nazwy i typy pól i generuje kod w obie strony. Wymyślona odpowiedź z rezerwacji:
+
+```rust
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct BookingResponse {
+    pub booking_id: u64,
+    pub guest_name: String,
+    pub seats: u32,
+}
+
+fn main() -> Result<(), serde_json::Error> {
+    let booking = BookingResponse {
+        booking_id: 7,
+        guest_name: "Ada".to_string(),
+        seats: 2,
+    };
+
+    // Serialize: struct -> tekst
+    let text = serde_json::to_string(&booking)?;
+    // {"booking_id":7,"guest_name":"Ada","seats":2}
+
+    // Deserialize: tekst -> struct
+    let back: BookingResponse = serde_json::from_str(&text)?;
+    println!("{:?}", back);
+    Ok(())
+}
+```
+
+Obie funkcje zwracają `Result`, bo tekst może nie pasować do typu: brakuje pola, liczba ma zły rodzaj, składnia jest zepsuta. Błąd `serde_json::Error` trafia dalej przez `?`, tak jak opisuje [[result-and-question-mark]]. Każde pole musi samo implementować `Serialize` i `Deserialize`. `String`, liczby, `Vec<T>` i `Option<T>` już to robią, a własne typy dostają to przez kolejny `derive`.
+
+## Atrybuty, które wracają
+
+Domyślny kształt _JSON_ pochodzi wprost z nazw w Ruscie. Atrybuty `#[serde(...)]` zmieniają go bez ręcznego kodu. Poniższe sześć pokrywa większość przypadków w backendzie.
+
+| Atrybut | Co robi | Przykład | Kiedy użyć |
+| --- | --- | --- | --- |
+| `rename_all` | Zmienia konwencję nazw wszystkich pól lub wariantów | `#[serde(rename_all = "camelCase")]` zamienia `guest_name` na `guestName` | Klient oczekuje innej konwencji niż `snake_case` w Ruście |
+| `rename` | Zmienia nazwę jednego pola | `#[serde(rename = "type")]` na polu `kind`, bo `type` to słowo kluczowe | Nazwa w _JSON_ koliduje ze słowem kluczowym lub wyjątkiem od reguły |
+| `default` | Przy wczytywaniu brak pola daje wartość domyślną typu | `#[serde(default)] notes: Vec<String>` | Pole jest opcjonalne w żądaniu, a nie chcesz `Option` |
+| `skip_serializing_if` | Pomija pole przy zapisie, gdy warunek jest prawdziwy | `#[serde(skip_serializing_if = "Option::is_none")]` | Odpowiedź ma nie zawierać pustych pól zamiast `null` |
+| `flatten` | Wkleja pola zagnieżdżonej struktury na ten sam poziom | `#[serde(flatten)] meta: Meta` | Wspólny zestaw pól (stronicowanie, audyt) w wielu odpowiedziach |
+| `deny_unknown_fields` | Odrzuca _JSON_ z polem, którego typ nie zna | `#[serde(deny_unknown_fields)]` na strukturze | Żądanie ma być ścisłe, a literówka w nazwie pola ma być błędem |
+
+Przykład z dwoma atrybutami naraz. Pole `coupon_code` jest `Option`, więc przy braku kuponu znika z odpowiedzi, a `notes` można pominąć w żądaniu:
+
+```rust
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookingView {
+    booking_id: u64,
+    #[serde(default)]
+    notes: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    coupon_code: Option<String>,
+}
+```
+
+Przy `Option<T>` wczytywanie samo traktuje brak pola jak `None`, bez dodatkowego `default`. Więcej o samym `Option` w [[option]].
+
+## Enum z tagiem
+
+Enum w _JSON_ nie ma oczywistej postaci, więc `serde` pozwala ją wybrać. `#[serde(tag = "...")]` dodaje do obiektu pole z nazwą wariantu, a reszta pól wariantu leży obok. Wymyślony enum zdarzeń biletowych:
+
+```rust
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TicketEvent {
+    Issued { ticket_id: u64, seat: String },
+    Cancelled { ticket_id: u64, reason: String },
+    Scanned { ticket_id: u64 },
+}
+```
+
+```json
+{ "type": "issued", "ticket_id": 42, "seat": "B12" }
+{ "type": "cancelled", "ticket_id": 42, "reason": "refund" }
+{ "type": "scanned", "ticket_id": 42 }
+```
+
+Przy deserializacji `serde` czyta najpierw pole `type`, wybiera wariant i dopiero potem szuka jego pól. Nieznana wartość `type` kończy się błędem, więc nowy wariant w Ruście trzeba najpierw dodać do enuma. Samo rozbieranie wariantów po stronie kodu opisuje [[structs-enums-and-matching]].
+
+## Osobne typy na wejście i wyjście
+
+Typ żądania i typ odpowiedzi to dwa różne kontrakty z klientem. Łatwo je pomylić, gdy jeden model z bazy ma `derive(Serialize)` i trafia prosto do odpowiedzi.
+
+<Callout tone="advice">
+Nie serializuj modelu bazy wprost do klienta. Trzymaj osobne struktury: `CreateBookingRequest` z `Deserialize` dla ciała żądania i `BookingResponse` z `Serialize` dla odpowiedzi. Jeśli model z tabeli trafi prosto do klienta, każda zmiana kolumny (nowe pole, zmiana nazwy, wewnętrzny identyfikator) zmieni publiczne _API_ bez żadnej decyzji. Osobny typ odpowiedzi to jedno miejsce, gdzie świadomie wybierasz, co klient widzi. Skąd te typy biorą się w handlerze, pokazuje [[http-request-path]].
+</Callout>

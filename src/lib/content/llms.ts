@@ -1,5 +1,6 @@
 import type { Hub, HubEntry } from './hub';
 import { ancestorPaths } from './paths';
+import { quizToText } from './quiz';
 
 function sectionFor(entry: HubEntry, hub: Hub): string {
   const top = ancestorPaths(entry.id)[0] ?? entry.folder;
@@ -16,7 +17,7 @@ export function renderLlmsTxt(hub: Hub): string {
   const lines = [
     `# ${'kacper-learning-hub'}`,
     '',
-    '> Static learning notes and cheatsheets. One Markdown file per entry.',
+    '> Static learning notes, cheatsheets, and case studies. One Markdown file per entry.',
     '',
   ];
   for (const [section, entries] of groups) {
@@ -31,6 +32,10 @@ export function renderLlmsTxt(hub: Hub): string {
 
 export function renderLlmsFull(hub: Hub): string {
   return hub.entries
-    .map((entry) => `# ${entry.data.title}\n\nSource: ${entry.summary.markdown}\n\n${entry.body}`)
+    .map((entry) => {
+      const pullRequest = entry.data.source ? `\nPull request: ${entry.data.source.pullRequest}` : '';
+      const quiz = entry.quiz ? `\n\n${quizToText(entry.quiz)}` : '';
+      return `# ${entry.data.title}\n\nSource: ${entry.summary.markdown}${pullRequest}\n\n${entry.body}${quiz}`;
+    })
     .join('\n\n---\n\n');
 }

@@ -1,0 +1,336 @@
+/* Rules used only by the quiz runner island. Colors come from theme.css tokens. */
+.quiz {
+  --quiz-right: var(--advice);
+  --quiz-wrong: var(--accent);
+  margin: 1.5rem 0;
+  scroll-margin-top: 5rem;
+}
+
+.quiz-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-bottom: 1rem;
+}
+
+.quiz-progress-label {
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.quiz-progress-track {
+  height: 0.4rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+}
+
+.quiz-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 220ms ease;
+}
+
+.quiz-card,
+.quiz-review-item {
+  padding: 1.1rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--bg-raised);
+}
+
+.quiz .quiz-prompt {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.02rem;
+  font-weight: 620;
+  line-height: 1.45;
+}
+
+.quiz .quiz-hint {
+  margin: 0.4rem 0 0.9rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* Code arrives highlighted by Shiki with --shiki-light / --shiki-dark variables, like the note code blocks. */
+.quiz-code pre {
+  margin: 0.8rem 0 0;
+  padding: 0.8rem 0.95rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background-color: var(--shiki-light-bg);
+  font-size: var(--code-font, 0.8125rem);
+  line-height: 1.55;
+}
+
+.quiz-code code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.quiz-inline {
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--code-inline-border);
+  border-radius: 0.3rem;
+  background: var(--code-inline-bg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+
+/* A long snippet takes its own line so it never wraps into the words around it; short spans stay inline. */
+.quiz .quiz-inline.is-snippet {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.15rem 0;
+}
+
+.quiz-code span,
+.quiz-inline span {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+}
+
+:root[data-theme='dark'] .quiz-code pre {
+  background-color: var(--shiki-dark-bg);
+}
+
+:root[data-theme='dark'] .quiz-code span,
+:root[data-theme='dark'] .quiz-inline span {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
+  font-weight: var(--shiki-dark-font-weight);
+}
+
+.quiz-options,
+.quiz-review-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quiz-option {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  color: var(--text-body);
+  line-height: 1.45;
+}
+
+label.quiz-option {
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+label.quiz-option:hover {
+  border-color: var(--muted);
+}
+
+.quiz-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.quiz-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.quiz-option.is-selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--ink);
+}
+
+.quiz-letter {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.quiz-option.is-selected .quiz-letter {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.quiz-option-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.quiz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.quiz-button {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quiz-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.quiz-button.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.quiz-summary .quiz-actions {
+  justify-content: flex-start;
+  margin: 0 0 1.2rem;
+}
+
+.quiz-score {
+  display: flex;
+  gap: 0.7rem;
+  align-items: baseline;
+  margin-bottom: 0.9rem;
+}
+
+.quiz-score strong {
+  color: var(--ink);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.quiz-score span {
+  color: var(--muted);
+}
+
+.quiz-review {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quiz-actions:empty {
+  display: none;
+}
+
+.quiz-review-item,
+.quiz-card.is-right,
+.quiz-card.is-wrong {
+  border-left-width: 4px;
+}
+
+.quiz-review-item.is-right,
+.quiz-card.is-right {
+  border-left-color: var(--quiz-right);
+}
+
+.quiz-review-item.is-wrong,
+.quiz-card.is-wrong {
+  border-left-color: var(--quiz-wrong);
+  background: color-mix(in srgb, var(--quiz-wrong) 5%, var(--bg-raised));
+}
+
+.quiz .quiz-review-status {
+  margin: 0 0 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.is-right > .quiz-review-status {
+  color: var(--quiz-right);
+}
+
+.is-wrong > .quiz-review-status {
+  color: var(--quiz-wrong);
+}
+
+.quiz-review-options {
+  margin-top: 0.8rem;
+}
+
+.quiz-option.is-right,
+.quiz-option.is-missed {
+  border-color: var(--quiz-right);
+}
+
+.quiz-option.is-missed {
+  border-style: dashed;
+}
+
+.quiz-option.is-wrong {
+  border-color: var(--quiz-wrong);
+  background: color-mix(in srgb, var(--quiz-wrong) 8%, transparent);
+}
+
+.quiz-option.is-right .quiz-letter,
+.quiz-option.is-missed .quiz-letter {
+  border-color: var(--quiz-right);
+  color: var(--quiz-right);
+}
+
+.quiz-option.is-wrong .quiz-letter {
+  border-color: var(--quiz-wrong);
+  color: var(--quiz-wrong);
+}
+
+.quiz-mark {
+  flex: none;
+  align-self: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.is-right > .quiz-mark,
+.is-missed > .quiz-mark {
+  color: var(--quiz-right);
+}
+
+.is-wrong > .quiz-mark {
+  color: var(--quiz-wrong);
+}
+
+.quiz .quiz-explanation {
+  margin: 0.8rem 0 0;
+  color: var(--text-body);
+  font-size: 0.92rem;
+  line-height: var(--text-leading);
+}

@@ -1,0 +1,83 @@
+---
+title: Moduły i widoczność w Ruście
+type: note
+description: Jak drzewo plików staje się drzewem modułów, jak czytać ścieżki crate, super i std oraz co robią pub, pub(crate) i brak pub.
+tags: [rust, modules, visibility, paths]
+created: 2026-11-27
+updated: 2026-11-27
+order: 2
+related: [rust-80-20-map, ownership-and-borrowing, rust-backend-quiz]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+---
+
+## Drzewo plików to drzewo modułów
+
+Plik na dysku nie jest jeszcze modułem. Modułem staje się dopiero wtedy, gdy rodzic go zadeklaruje przez `mod`. Korzeniem drzewa jest `main.rs` (albo `lib.rs` w bibliotece), a każde `mod` w nim włącza kolejny plik lub katalog z `mod.rs`.
+
+```text
+src/
+  main.rs            // mod api; mod service; mod ports; mod adapters; mod model;
+  api/
+    mod.rs           // pub mod handlers;
+    handlers.rs
+  service/
+    mod.rs           // pub mod booking;
+    booking.rs
+  ports/
+    mod.rs           // pub mod booking_store;
+    booking_store.rs
+  adapters/
+    mod.rs           // pub mod memory_booking_store;
+    memory_booking_store.rs
+  model/
+    mod.rs           // pub mod booking;
+    booking.rs
+```
+
+Plik `src/service/booking.rs` ma w drzewie ścieżkę `crate::service::booking`. Gdyby w `service/mod.rs` zabrakło linii `pub mod booking;`, plik leżałby na dysku, ale kompilator w ogóle by go nie zobaczył: ani błędu, ani ostrzeżenia o jego treści.
+
+## Ścieżki: crate, super, self, std
+
+Ścieżka z `::` czyta się od lewej. Pierwszy człon mówi, od czego liczyć, reszta schodzi w dół drzewa.
+
+| Początek | Od czego liczy | Przykład użycia | Kiedy wybrać |
+| --- | --- | --- | --- |
+| `crate` | Korzeń własnego pakietu | `use crate::model::booking::Booking;` | Domyślnie w `use`, bo ścieżka nie zależy od miejsca pliku. |
+| `super` | Moduł nadrzędny | `use super::BookingError;` | Plik pomocniczy lub moduł testowy sięga do rodzica. |
+| `self` | Bieżący moduł | `use self::rules::check;` | Rzadko. Przydatne w `use` z klamrami, np. `use rules::{self, check};`. |
+| `std` | Biblioteka standardowa | `use std::sync::Arc;` | Typy z biblioteki, które nie są w prelude. |
+| ścieżka względna | Bieżący moduł, bez prefiksu | `rules::check(&booking)` | Wywołanie czegoś zadeklarowanego obok, bez `use`. |
+
+Zewnętrzne zależności z `Cargo.toml` też zaczynają się od nazwy pakietu, np. `use tokio::sync::Mutex;`. Dzięki prefiksowi `crate` od razu widać, czy nazwa jest własna, czy z cudzego pakietu.
+
+## Trzy poziomy widoczności
+
+Domyślnie wszystko jest prywatne. Modyfikator rozszerza krąg tych, którzy widzą element.
+
+<Compare>
+  <Side title="Brak pub" kicker="Najwęziej" icon="Shield">
+  Element widzi moduł, w którym leży, oraz jego potomkowie. Pole struktury bez `pub` jest więc niewidoczne dla innych modułów, nawet gdy sama struktura jest publiczna.
+  </Side>
+  <Side title="pub(crate)" kicker="Cały pakiet" icon="FileText">
+  Widzi cały pakiet, ale nie świat. To domyślny wybór dla wnętrzności serwisu: funkcje pomocnicze, adapter, typy łączące warstwy.
+  </Side>
+  <Side title="pub" kicker="Każdy" icon="Workflow">
+  Widzi każdy, kto zależy od pakietu. Zarezerwowane dla _API_ biblioteki i typów używanych w testach integracyjnych z katalogu `tests/`, które są osobnym crate i widzą tylko to, co publiczne.
+  </Side>
+</Compare>
+
+W binarnym serwisie nikt poza nim samym nie zależy od pakietu, więc `pub` na typie wewnętrznym niczego nie zyskuje. Zaczynaj od braku `pub`, podnoś do `pub(crate)`, gdy sąsiedni moduł tego potrzebuje, i do `pub` tylko wtedy, gdy wymaga tego test integracyjny.
+
+## use skraca, mod włącza
+
+<Callout tone="warning">
+`use` nie dodaje pliku do kompilacji. Skraca tylko ścieżkę do czegoś, co `mod` już włączył. Plik bez `mod` w rodzicu jest niewidoczny, a `use crate::service::booking::Reserve;` skończy się błędem `unresolved import`, choć plik leży dokładnie tam.
+</Callout>
+
+Dwa pytania pomagają zdiagnozować brak nazwy. Czy `mod` włączył plik w rodzicu? Czy każdy element na ścieżce jest widoczny z miejsca użycia? Brak `mod` kończy się błędem `unresolved import`, brak widoczności błędem `is private`.

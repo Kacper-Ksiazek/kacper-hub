@@ -1,0 +1,163 @@
+---
+title: Mark UI-thread helpers as worklets
+type: case-study
+description: Give every helper called from a frame callback its own worklet directive, and keep state that outlives a frame in a shared value.
+tags: [react-native, reanimated, worklets, ui-thread]
+order: 1
+created: 2026-11-23
+related: [react-native-worklets, reanimated]
+source:
+  repo: https://github.com/Kacper-Ksiazek/swm-pokemony
+  pullRequest: https://github.com/Kacper-Ksiazek/swm-pokemony/pull/13
+  commit: 267f798b10c918e2b4a41e2c72fde7e514ec7102
+references:
+  - title: resolve-pedal-state.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/hooks/use-racing-game/utils/resolve-pedal-state.ts
+    kind: repo
+  - title: lcg-rand.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/hooks/use-racing-game/engines/use-racing-frame/utils/lcg-rand.ts
+    kind: repo
+  - title: use-racing-frame.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/hooks/use-racing-game/engines/use-racing-frame/use-racing-frame.ts
+    kind: repo
+  - title: use-speed-hud-poll.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/hooks/use-racing-game/hooks/use-speed-hud-poll.ts
+    kind: repo
+---
+
+## The practice
+
+When you move code out of a `useFrameCallback` callback (or any other Reanimated hook callback) into its own function, put `"worklet";` as the first statement of that function and of every helper it calls. State that must survive from one frame to the next goes back into a shared value before the callback returns.
+
+## Why
+
+Code that runs on the *UI* thread must be a worklet. The Babel plugin workletizes the callback you pass to `useFrameCallback` on its own, so logic written inline needs no directive. A plain function imported from another module and called inside that callback is not workletized. Without its own directive, the call fails at runtime on the *UI* thread with a remote-function error. The racing game's test plan checks for exactly that: no worklet remote-function errors in the Metro log. The directive and the plugin are described in [[react-native-worklets]].
+
+In the racing game, extracting the frame logic into helpers in their own modules is the change that needed the directive: the same fix made `resolvePedalState` a worklet and kept the random seed between frames, so traffic respawns across lanes.
+
+## In the example
+
+### A helper that serves both threads
+
+`resolvePedalState` in `utils/resolve-pedal-state.ts` decides which pedal is active. The frame engine calls it through `stepPlayerFrame` on the *UI* thread, and `useSpeedHudPoll` calls it from a `setInterval` on the *JS* thread.
+
+```ts
+/** When both pedals are held, the last pressed pedal wins; otherwise brake, gas, or coast. */
+export function resolvePedalState(
+  isBrake: boolean,
+  isGas: boolean,
+  lastPedal: "brake" | "gas",
+): PedalState {
+  "worklet";
+
+  if (isBrake && isGas) {
+    return lastPedal;
+  }
+  if (isBrake) {
+    return "brake";
+  }
+  if (isGas) {
+    return "gas";
+  }
+
+  return "coast";
+}
+```
+
+A worklet still runs on the *JS* thread like any function, so one helper replaces two copies of the same rule.
+
+### A seed owned by the worklet
+
+`createLcgRand` in `engines/use-racing-frame/utils/lcg-rand.ts` builds a linear congruential generator (*LCG*) that places traffic. It is a worklet too, keeps the seed in a mutable object it creates itself, and exposes that seed through `getSeed()`:
+
+```ts
+export function createLcgRand(initialSeed: number): LcgRand {
+  "worklet";
+
+  const state = { seed: initialSeed };
+
+  const next = () => {
+    state.seed = (state.seed * LCG_MULT + LCG_INC) % LCG_MOD;
+    return state.seed / LCG_MOD;
+  };
+
+  const getSeed = () => state.seed;
+
+  return { next, getSeed };
+}
+```
+
+### The frame engine writes state back
+
+`use-racing-frame.ts` builds a generator from the shared seed at the start of the frame, hands `lcg.next` to the traffic step, and stores `lcg.getSeed()` before the frame ends:
+
+```ts
+const frameCallback = useFrameCallback((frameInfo) => {
+  const dt = Math.min((frameInfo.timeSincePreviousFrame ?? 16.6) / 1000, 0.05);
+  // ... steering from rotation sensor, playerStep = stepPlayerFrame({...})
+  if (!playerStep) {
+    return;
+  }
+
+  const lcg = createLcgRand(rngSeed.get());
+  const { updatedCars, overtookCount } = stepTrafficPool({
+    cars: traffic.get(),
+    dt,
+    forwardRate: playerStep.forwardRate,
+    playerLane: playerStep.playerLane,
+    nextRand: lcg.next,
+  });
+
+  const collidedThisFrame = detectPlayerTrafficHit(updatedCars, playerStep.px, invulnerableSec);
+
+  rngSeed.set(lcg.getSeed());
+  traffic.set(updatedCars);
+
+  if (collidedThisFrame) {
+    invulnerableSec.set(1.2);
+    hitFlash.set(1);
+    scheduleOnRN(handleCollision);
+  }
+}, false);
+```
+
+Each frame starts from `rngSeed.get()`, advances the `state` object that `createLcgRand` owns, and saves the result with `rngSeed.set(lcg.getSeed())`. The next frame reads that stored seed and continues the sequence. Shared values and the frame loop are covered in [[reanimated]].
+
+## Variants and pitfalls
+
+### Inline logic versus an extracted helper
+
+Inline code in the callback is workletized for free, but it gets copied. Before the refactor, the pedal rule was written twice: once in the frame callback and once in the *HUD* poll on the *JS* thread.
+
+```ts
+// inside useFrameCallback (UI thread)
+const pedal: PedalState =
+  isBrake && isGas ? lastPedal.get() : isBrake ? "brake" : isGas ? "gas" : "coast";
+```
+
+Extracting the rule removes the copy, and the directive is the price: the moment the function lives in its own module, it needs `"worklet"` to keep working on the *UI* thread.
+
+### Where per-frame state lives
+
+The first generator was a closure over a local `let`, written back at the end of the frame:
+
+```ts
+let seed = rngSeed.get();
+const nextRand = () => {
+  seed = (seed * 1664525 + 1013904223) % 4294967296;
+  return seed / 4294967296;
+};
+// ... traffic uses nextRand()
+rngSeed.set(seed);
+traffic.set(updatedCars);
+```
+
+Both versions write the seed back to `rngSeed` before the frame ends. The extracted version keeps the mutable seed in an object that `createLcgRand` owns, so a helper in another module can advance it, and the value that must outlive the frame still goes into a shared value. Values a worklet captures from its closure are copied into the *UI* runtime, so never rely on a captured plain variable to carry state across frames.
+
+## Checklist
+
+- Put `"worklet";` first in every function called from a frame callback, a style reader, or a gesture callback, and in every helper those functions call.
+- Write a rule needed on both threads once, as a worklet, and call it from both.
+- Keep per-frame mutable state in an object owned by the worklet.
+- Write state that must outlive the frame back into a shared value before the callback returns.
+- Watch the Metro log for worklet remote-function errors after you extract a helper.

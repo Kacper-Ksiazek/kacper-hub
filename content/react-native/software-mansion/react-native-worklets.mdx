@@ -156,9 +156,9 @@ Reanimated 4 requires `react-native-reanimated`, `react-native-worklets`, and Fa
 
 ## Why can a large theme object hurt worklet performance?
 
-<Reveal title="Why capture only the color field?">
+### Why capture only the color field?
+
 Worklets capture every closure variable their body references, and large objects inflate serialized worklet size and *UI*-thread setup. Assign `const color = theme.colors.primary` before the worklet and read `color` inside the worklet so only the string crosses the boundary, not the whole theme tree.
-</Reveal>
 
 ## Web and other worklet runtimes
 

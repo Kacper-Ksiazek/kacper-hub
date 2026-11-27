@@ -1,0 +1,81 @@
+---
+title: "async fn i .await"
+type: note
+description: "Czym jest Future, co robi .await, jak runtime tokio popycha taski i jakie pułapki psują wydajność serwera."
+tags: [rust, async, await, tokio, future]
+created: 2026-11-27
+updated: 2026-11-27
+order: 9
+related: [rust-80-20-map, ownership-and-borrowing, arc-clone-shared-state, traits-as-ports, rust-backend-quiz]
+references:
+  - title: Tokio tutorial
+    url: https://tokio.rs/tokio/tutorial
+    kind: docs
+  - title: Asynchronous Programming in Rust
+    url: https://rust-lang.github.io/async-book/
+    kind: book
+---
+
+## Future jest leniwy
+
+`async fn` nie wykonuje swojego ciała przy wywołaniu. Zwraca wartość typu `Future`, czyli opis pracy, która dopiero ma się odbyć. Dopóki nikt jej nie popchnie, nic się nie dzieje. Pcha ją runtime (tu tokio), a w kodzie robi to `.await`.
+
+Cały _I/O_ serwera to jeden łańcuch takich oczekiwań: handler czeka na serwis, serwis na port ([[traits-as-ports]]), port na bazę. Wymyślony przykład z biletami:
+
+```rust
+struct Ticket {
+    id: u64,
+    title: String,
+}
+
+trait TicketRepo {
+    async fn find(&self, id: u64) -> Option<Ticket>;
+}
+
+async fn ticket_title(repo: &impl TicketRepo, id: u64) -> String {
+    let found = repo.find(id).await;
+    match found {
+        Some(t) => t.title,
+        None => String::from("brak biletu"),
+    }
+}
+```
+
+Wywołanie `ticket_title(&repo, 7)` bez `.await` tworzy `Future` i go porzuca. Zapytanie do bazy się nie wykona, a kompilator tylko ostrzeże. Samo `.await` można postawić tylko wewnątrz innej funkcji `async`, więc łańcuch zaczyna się w handlerze lub w `main` uruchomionym przez runtime. Pożyczki w takiej funkcji działają jak zwykle, a ich zasady opisuje [[ownership-and-borrowing]].
+
+## Co dzieje się przy .await
+
+<Steps>
+  <Step title="Task zgłasza gotowość">
+  Runtime odpytuje `Future`. Jeśli odpowiedź z bazy jeszcze nie przyszła, `Future` nie jest gotowy i oddaje kontrolę, zamiast blokować wątek.
+  </Step>
+  <Step title="Wątek robi coś innego">
+  Wątek runtime nie czeka bezczynnie. Uruchamia w tym czasie inne taski, na przykład obsługę kolejnego żądania _HTTP_.
+  </Step>
+  <Step title="Wybudzenie">
+  Gdy _I/O_ jest gotowe, task wraca do kolejki runtime i wznawia pracę dokładnie od miejsca `.await`, z zachowanymi zmiennymi lokalnymi.
+  </Step>
+</Steps>
+
+## Pułapki async
+
+<Callout tone="warning">
+Zapomniane `.await` daje ostrzeżenie kompilatora i brak efektu, bo `Future` jest leniwy. Blokujące wywołanie jest gorsze: ciężkie obliczenia na _CPU_, `std::thread::sleep` albo synchroniczne _I/O_ zatrzymują cały wątek runtime. Przez ten czas inne taski na tym wątku stoją, a serwer wolniej odpowiada wszystkim.
+</Callout>
+
+## Async kontra spawn_blocking
+
+<Compare>
+  <Side title="Operacja async" kicker="Na wątku runtime" icon="Workflow">
+  Zapytanie do bazy, wywołanie sieciowe, odczyt przez klienta z wersją async. Task oddaje wątek na czas oczekiwania, więc kilka wątków obsługuje tysiące żądań.
+  </Side>
+  <Side title="spawn_blocking" kicker="Osobna pula" icon="Terminal">
+  Ciężkie obliczenia, na przykład hashowanie hasła, i biblioteki tylko synchroniczne. Praca idzie przez `tokio::task::spawn_blocking` na osobną pulę wątków, a task czeka na wynik przez `.await`, nie blokując runtime.
+  </Side>
+</Compare>
+
+## Future nie jest Send
+
+<Callout tone="fact">
+Task może wznowić się po `.await` na innym wątku, więc wszystko, co trzyma przez `.await`, musi być `Send`. `Rc`, `std::sync::MutexGuard` albo `&` do typu bez `Sync` (na przykład `RefCell`) trzymane w poprzek `.await` sprawiają, że `Future` nie jest `Send`, a `tokio::spawn` go odrzuci. Pożyczka do zmiennej spoza taska (na przykład lokalnej funkcji, która woła `tokio::spawn`) łamie dodatkowo wymóg `'static`. Skróć zakres zmiennej do bloku przed `.await` albo zmień typ, na przykład `Rc` na `Arc` ([[arc-clone-shared-state]]).
+</Callout>

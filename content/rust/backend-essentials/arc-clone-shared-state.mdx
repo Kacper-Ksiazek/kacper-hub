@@ -1,0 +1,78 @@
+---
+title: Arc, clone i stan współdzielony
+type: note
+description: "Co naprawdę kopiuje clone na Arc, a co na String, kiedy wystarczy Arc, a kiedy trzeba Mutex, oraz co znaczą Send i Sync."
+tags: [rust, arc, clone, mutex, send-sync]
+created: 2026-11-27
+updated: 2026-11-27
+order: 10
+related: [rust-80-20-map, ownership-and-borrowing, traits-as-ports, async-await, rust-backend-quiz]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: Tokio tutorial
+    url: https://tokio.rs/tokio/tutorial
+    kind: docs
+---
+## Po co Arc
+
+`Arc<T>` (atomic reference counted) to wskaźnik z licznikiem referencji, bezpieczny między wątkami. Wartość `T` leży w jednym miejscu na stercie, a każdy klon `Arc` jest kolejnym uchwytem do niej. Gdy znika ostatni uchwyt, licznik spada do zera i dane są zwalniane.
+
+W backendzie wygląda to tak: `main` składa serwis raz, owija go w `Arc` i oddaje routerowi. Każde żądanie, czyli osobny task, dostaje swój klon tego `Arc`. Taski mogą działać na różnych wątkach, dlatego potrzebny jest `Arc`, a nie jego jednowątkowy odpowiednik `Rc`, którego kompilator w tasku nie przepuści. Powiązanie z portami opisuje [[traits-as-ports]], a z samym `.await` [[async-await]].
+
+## Co kopiuje clone
+
+<Tabs>
+  <Tab title="clone na Arc<T>">
+  Kopiuje wskaźnik i zwiększa licznik referencji o jeden. Dane zostają jedne, więc koszt jest stały i nie zależy od rozmiaru serwisu. Tak `main` rozdaje serwis żądaniom: `let svc = Arc::new(service);` i potem `let for_router = Arc::clone(&svc);`. Zapis `Arc::clone(&svc)` mówi wprost, że to tani klon uchwytu, a nie kopia danych.
+  </Tab>
+  <Tab title="clone na String lub Vec">
+  Kopiuje całą zawartość na stercie, a koszt rośnie z jej rozmiarem. Po klonie są dwie niezależne wartości z dwoma właścicielami. Gdy funkcja tylko czyta, pożycz (`&str`, `&[T]`) zamiast klonować, zgodnie z [[ownership-and-borrowing]].
+  </Tab>
+</Tabs>
+
+## Arc, Mutex, RwLock
+
+<Compare>
+  <Side title="Sam Arc" kicker="Tylko odczyt" icon="Shield">
+  Dane niezmienne: konfiguracja, pula połączeń, serwisy. `Arc` daje współdzielenie, ale nie daje mutacji, więc nie ma czego synchronizować. W backendzie z bazą większość stanu jest właśnie taka, a zmiany żyją w bazie.
+  </Side>
+  <Side title="Arc<Mutex<T>>" kicker="Jeden piszący" icon="Workflow">
+  Zmienny stan z prostym, wyłącznym dostępem: w danej chwili ma go jeden task. Przykład to licznik zajętych miejsc trzymany w pamięci. Blokadę bierzesz na krótko, a przez `.await` nie trzymaj jej wcale, bo guard ze standardowego `Mutex` nie jest `Send`.
+  </Side>
+  <Side title="Arc<RwLock<T>>" kicker="Wielu czytelników" icon="BookOpen">
+  Wielu czytelników naraz i rzadki zapis. Pasuje do podręcznej tabeli cen czytanej przy każdym żądaniu, a odświeżanej raz na kilka minut. Gdy zapisów jest dużo, zwykły `Mutex` bywa prostszy i nie wolniejszy.
+  </Side>
+</Compare>
+
+## Send i Sync
+
+<Callout tone="fact">
+`Send` to znacznik "wartość można przenieść do innego wątku". `Sync` to znacznik "referencję `&T` można współdzielić między wątkami". Kompilator sprawdza oba dla każdego typu, który trafia do taska, i wyprowadza je automatycznie z pól struktury. `Arc<T>` jest `Send` i `Sync` tylko wtedy, gdy `T` jest jednym i drugim, więc jedno pole z `Rc` w serwisie wystarczy, żeby kompilacja się zatrzymała.
+</Callout>
+
+## Stan aplikacji w jednym miejscu
+
+Zwykle wszystkie zależności wchodzą do jednej struktury stanu. Każde pole jest `Arc`, więc `derive(Clone)` na całej strukturze kopiuje tylko kilka wskaźników. Router klonuje taki stan dla każdego handlera i nikt nie płaci za kopię danych.
+
+```rust
+use std::sync::{Arc, RwLock};
+
+#[derive(Clone)]
+pub struct AppState {
+    pub reservations: Arc<ReservationService>,
+    pub config: Arc<AppConfig>,
+    pub price_cache: Arc<RwLock<PriceTable>>,
+}
+
+fn build_state(store: Arc<dyn ReservationStore>, config: AppConfig) -> AppState {
+    AppState {
+        reservations: Arc::new(ReservationService::new(store)),
+        config: Arc::new(config),
+        price_cache: Arc::new(RwLock::new(PriceTable::default())),
+    }
+}
+```
+
+Pole `reservations` i `config` są niezmienne, więc wystarczy im sam `Arc`. Tylko `price_cache` zmienia się w czasie życia procesu, dlatego dostaje `RwLock`. Handler wyciąga taki stan extractorem `State`.

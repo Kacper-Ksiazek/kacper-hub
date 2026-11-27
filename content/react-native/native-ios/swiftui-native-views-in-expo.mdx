@@ -182,9 +182,3 @@ Read it top to bottom: the React component renders `Host`, `Host` contains the n
 <Callout tone="warning" title="The wrapper passes title and the Swift view does not read it">
 The TypeScript props include `title: string`, and the wrapper spreads `rest`, which holds `title`, onto the native view element. The Android Compose view declares `@Field val title` and renders it with `Text(props.title)`. The Swift view declares `props` as `@ObservedObject var props: UIBaseViewProps`, and `props` has no other use in the file. Nothing in it reads `title`, so a reader who compares the two platforms finds a title on Android and no place where the iOS view draws one. The files do not show what iOS does with the value it receives.
 </Callout>
-
-## Check yourself
-
-<Reveal title="Why does change(by:) update count inside withAnimation?">
-`count` is `@State`, a value that SwiftUI manages and uses to update the views that depend on it. The documentation says `withAnimation` returns the result of recomputing the view's body with the provided animation, so assigning the new `count` inside the closure lets the body recompute with the default animation. `NumericCounter.applying` first adds the delta to the current value and clamps the sum to the range 0 to 999, so the value assigned to `count` stays within that range. `countsDown` is assigned on the line before `withAnimation`, outside the closure, and the page used here does not say how an assignment outside the closure is animated. The card receives both values: `countsDown` feeds `.numericText(countsDown:)`, which the file shows as the content transition on the text.
-</Reveal>

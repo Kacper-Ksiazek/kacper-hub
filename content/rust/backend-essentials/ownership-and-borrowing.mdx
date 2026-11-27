@@ -1,0 +1,112 @@
+---
+title: Własność, move i pożyczki
+type: note
+description: Kto jest właścicielem wartości, kiedy funkcja ją przejmuje, a kiedy pożycza przez &T i &mut T, oraz jak czytać błędy borrow checkera.
+tags: [rust, ownership, borrowing, borrow-checker]
+created: 2026-11-27
+updated: 2026-11-27
+order: 3
+related: [rust-80-20-map, structs-enums-and-matching, async-await, reading-compiler-errors, rust-backend-quiz]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+---
+
+## Jeden właściciel
+
+Każda wartość w Ruście ma dokładnie jednego właściciela. Gdy właściciel wychodzi ze scope, wartość jest zwalniana, więc nie ma garbage collectora ani ręcznego `free`. Przypisanie albo przekazanie przez wartość przenosi własność (move), a stara zmienna przestaje być ważna.
+
+Wymyślony przykład z magazynu zamówień:
+
+```rust
+fn main() {
+    let order = String::from("order-1042");
+    let archived = order; // własność przechodzi na `archived`
+    println!("{}", order); // błąd: borrow of moved value: `order`
+}
+```
+
+Kompilator odrzuca ostatnią linię. `order` oddało tekst, więc nie ma już czego czytać. Ten sam mechanizm działa przy wywołaniu funkcji: `archive(order)` przenosi wartość do środka, a po wywołaniu zmiennej nie da się użyć.
+
+## Trzy sposoby przekazania
+
+Różnica sprowadza się do tego, co zostaje u właściciela po wywołaniu.
+
+<Compare>
+  <Side title="Przez wartość (move)" kicker="Przejmuje" icon="ArrowUpRight">
+  Funkcja dostaje własność, a wołający traci wartość. Tak przekazuje się dane, gdy funkcja je buduje, składuje w strukturze albo oddaje do taska.
+
+```rust
+fn archive(order: Order) -> ArchivedOrder {
+    ArchivedOrder { id: order.id }
+}
+```
+
+  </Side>
+  <Side title="Pożyczka &T" kicker="Czyta" icon="BookOpen">
+  Wielu czytelników naraz, właściciel zostaje ten sam i po wywołaniu dalej używa wartości. To domyślny wybór: `&self`, `&str`, `&[T]`.
+
+```rust
+fn total(items: &[Item]) -> u32 {
+    items.iter().map(|i| i.qty).sum()
+}
+```
+
+  </Side>
+  <Side title="Pożyczka &mut T" kicker="Pisze" icon="Shield">
+  Jeden piszący, a w tym czasie nikt inny nie czyta ani nie pisze. Właściciel zostaje, ale na czas pożyczki nie ma dostępu do wartości.
+
+```rust
+fn add_item(order: &mut Order, item: Item) {
+    order.items.push(item);
+}
+```
+
+  </Side>
+</Compare>
+
+Reguła jest jedna: w danej chwili albo wiele pożyczek `&T`, albo jedna `&mut T`. Dzięki temu kompilator wyklucza wyścigi danych bez kosztu w czasie działania.
+
+## String, &str, Vec i slice
+
+Większość typów ma parę: właściciel i widok pożyczony. Pole struktury zwykle trzyma wersję własną, a argument funkcji przyjmuje wersję pożyczoną.
+
+| Własny | Pożyczony | W polu struktury | W argumencie funkcji | Konwersje |
+| --- | --- | --- | --- | --- |
+| `String` | `&str` | `String`, bo struktura ma przeżyć wywołanie | `&str`, żeby przyjąć też literał | `"abc".to_string()`, `"abc".into()`, `s.as_str()` |
+| `Vec<T>` | `&[T]` | `Vec<T>` | `&[T]`, żeby przyjąć też tablicę i fragment | `v.as_slice()`, `&v[1..]` |
+| `PathBuf` | `&Path` | `PathBuf` | `&Path` | `p.as_path()`, `PathBuf::from("a/b")` |
+
+Funkcja z argumentem `&str` przyjmie zarówno `&String`, jak i literał, więc nie wymusza alokacji u wołającego. Dlatego `&str` i `&[T]` pojawiają się w sygnaturach częściej niż `String` i `Vec<T>`.
+
+## Kiedy kompilator się sprzeciwia
+
+<Callout tone="warning" title="Użycie po move i pożyczka w złym momencie">
+Dwa błędy pojawiają się najczęściej. Pierwszy to użycie po move: zmienna oddała wartość, a kod sięga po nią dalej. Drugi to pożyczka trzymana w trakcie mutacji albo przez `.await`: `&T` żyje, a ktoś w tym czasie chce pisać do tej samej wartości. Nie walcz z lifetimes na siłę. Zwykle błąd mówi, że właściciel albo czas życia pożyczki jest źle zaprojektowany, a nie że brakuje adnotacji.
+</Callout>
+
+## Trzy ruchy, gdy borrow checker protestuje
+
+Próbuj naprawy w tej kolejności, od najtańszej.
+
+<Steps>
+  <Step title="Skróć pożyczkę">
+  Zamknij ją przed mutacją albo przed `.await` przez węższy blok. Pożyczka żyje do ostatniego użycia, więc często wystarczy wyciągnąć potrzebną wartość do zmiennej i skończyć blok.
+
+```rust
+let name = {
+    let first = &order.items[0];
+    first.name.clone()
+};
+order.items.clear(); // pożyczka `first` już nie żyje
+```
+
+  </Step>
+  <Step title="Sklonuj">
+  Gdy dane są małe albo to `Arc`, kopia jest tańsza niż komplikacja kodu. Klon `Arc` kopiuje tylko wskaźnik. Klon dużego `String` albo `Vec<T>` kopiuje całą zawartość, więc nie rób tego w pętli bez powodu.
+  </Step>
+  <Step title="Zmień właściciela">
+  Oddaj wartość funkcji albo zwróć ją, zamiast pożyczać. Funkcja, która buduje wynik, przejmuje wejście i zwraca nową wartość, a wołający nie musi pilnować czasu życia pożyczki.
+  </Step>
+</Steps>

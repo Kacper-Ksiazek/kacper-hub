@@ -1,0 +1,88 @@
+---
+title: "Option<T>: brak wartości bez null"
+type: note
+description: "Jak Rust wyraża brak wartości (pusta kolumna, brak wiersza, brak nagłówka) i które kombinatory Option wracają codziennie."
+tags: [rust, option, null-safety]
+created: 2026-11-27
+updated: 2026-11-27
+order: 5
+related: [rust-80-20-map, structs-enums-and-matching, result-and-question-mark, rust-backend-quiz]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+---
+
+## Some albo None
+
+`Option<T>` to zwykły enum z dwoma wariantami: `Some(T)` niesie wartość, `None` oznacza jej brak. Rust nie ma `null`, więc nie da się przypadkiem użyć pustej wartości jak prawdziwej. Kompilator wymusza obsłużenie obu wariantów, zanim dostaniesz się do `T`, a samo rozbieranie wariantów opisuje [[structs-enums-and-matching]].
+
+W backendzie `Option` pojawia się tam, gdzie brak jest normalnym stanem, a nie awarią:
+
+- pusta (nullable) kolumna w bazie, na przykład opcjonalny numer telefonu,
+- zapytanie po identyfikatorze, które nie znalazło wiersza,
+- nagłówek _HTTP_, którego klient nie wysłał.
+
+Różnica wobec [[result-and-question-mark]] jest prosta. `Option` mówi "może nie być", `Result` mówi "próba mogła się nie udać i wiem dlaczego". Brak zamówienia o danym id to `None`. Dopiero serwis decyduje, że dla klienta to błąd "nie znaleziono".
+
+## Kombinatory
+
+Zamiast pisać `match` przy każdym `Option`, korzysta się z kilku metod. Poniższa tabela to komplet, który wraca codziennie.
+
+| Metoda | Wejście | Wynik | Typowa sytuacja |
+| --- | --- | --- | --- |
+| `map` | `Option<T>` i funkcja `T -> U` | `Option<U>` | Zamień wartość, jeśli jest, na przykład wyciągnij pole z wiersza. |
+| `and_then` | `Option<T>` i funkcja `T -> Option<U>` | `Option<U>` | Kolejny krok, który sam może nic nie znaleźć (kolejny lookup). |
+| `ok_or` | `Option<T>` i gotowy błąd `E` | `Result<T, E>` | Brak wartości ma być błędem domenowym. |
+| `ok_or_else` | `Option<T>` i funkcja budująca `E` | `Result<T, E>` | To samo, gdy budowa błędu jest kosztowna (alokacja, `format!`). |
+| `unwrap_or` | `Option<T>` i wartość `T` | `T` | Sensowna wartość domyślna, na przykład `0` albo `"n/a"`. |
+| `unwrap_or_default` | `Option<T>` | `T` | Domyślna wartość typu (`0`, pusty `String`, pusty `Vec`). |
+| `is_some` | `&Option<T>` | `bool` | Tylko sprawdzasz obecność, wartość nie jest potrzebna. |
+| `as_ref` | `&Option<T>` | `Option<&T>` | Zaglądasz do środka bez zabierania własności. |
+
+Reguła wyboru: jeśli brak ma przerwać operację, przejdź na `Result` przez `ok_or` lub `ok_or_else`. Jeśli brak ma się zamienić w wartość domyślną, użyj `unwrap_or` lub `unwrap_or_default`. Jeśli chcesz tylko przekształcić to, co jest, użyj `map` albo `and_then`.
+
+## Option w Result
+
+Najczęstszy wzorzec w serwisie: port zwraca `Option`, a serwis zamienia go na błąd domenowy i przekazuje dalej przez `?`. Przykład jest wymyślony i pokazuje kształt rozwiązania, nie gotowy kod.
+
+```rust
+#[derive(Debug)]
+enum TicketError {
+    NotFound(u64),
+    Storage(String),
+}
+
+struct Ticket {
+    id: u64,
+    title: String,
+}
+
+trait TicketRepo {
+    async fn find(&self, id: u64) -> Result<Option<Ticket>, String>;
+}
+
+struct TicketService<R: TicketRepo> {
+    repo: R,
+}
+
+impl<R: TicketRepo> TicketService<R> {
+    async fn get(&self, id: u64) -> Result<Ticket, TicketError> {
+        let found = self
+            .repo
+            .find(id)
+            .await
+            .map_err(TicketError::Storage)?;
+
+        found.ok_or(TicketError::NotFound(id))
+    }
+}
+```
+
+Repozytorium zwraca `Result<Option<Ticket>, _>`: zewnętrzny `Result` mówi, czy zapytanie się udało, a wewnętrzny `Option`, czy wiersz istnieje. `?` wyciąga `Option` z udanego wyniku, a `ok_or` zamienia `None` na `NotFound`. Ostatnia linia nie ma `?`, bo `ok_or` już zwraca `Result` o typie błędu funkcji.
+
+## as_ref i własność
+
+<Callout tone="warning" title="map przenosi zawartość">
+`map` na `Option<String>` zabiera `String` ze środka, więc po wywołaniu oryginał jest nieważny (move). Gdy potrzebujesz tylko spojrzeć na wartość, użyj `as_ref`, który daje `Option<&String>`, albo `as_deref`, który daje od razu `Option<&str>`. Wtedy `Option` zostaje u właściciela i można go użyć ponownie, na przykład `c.nickname.as_deref().unwrap_or("anonim")` za pożyczką `&Customer`.
+</Callout>

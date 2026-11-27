@@ -1,0 +1,91 @@
+---
+title: struct, enum, impl i match
+type: note
+description: "Jak modelować dane i stany: struct jako wszystkie pola naraz, enum jako jeden z wariantów, impl dla metod i match do rozbioru."
+tags: [rust, struct, enum, pattern-matching, newtype]
+order: 4
+created: 2026-11-27
+related: [rust-80-20-map, ownership-and-borrowing, option, error-layers-with-thiserror, rust-backend-quiz]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+---
+## struct, impl i derive
+
+```rust
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reservation {
+    id: u64,
+    resource: String,
+    seats: u32,
+    confirmed: bool,
+}
+
+impl Reservation {
+    pub fn new(id: u64, resource: impl Into<String>, seats: u32) -> Self {
+        Self { id, resource: resource.into(), seats, confirmed: false }
+    }
+
+    pub fn summary(&self) -> String {
+        format!("#{} {} x{}", self.id, self.resource, self.seats)
+    }
+
+    pub fn confirm(&mut self) {
+        self.confirmed = true;
+    }
+}
+```
+
+`new` to zwykła funkcja asocjowana, bez `self`, i tylko konwencja każe nazywać ją konstruktorem. `summary(&self)` pożycza rezerwację do odczytu, więc właściciel zostaje ten sam. `confirm(&mut self)` zmienia stan, dlatego wołający musi mieć zmienną zadeklarowaną jako `let mut`. Pola nie mają `pub`, więc spoza modułu nie da się zbudować `Reservation` literałem struktury: wejście prowadzi przez `new`.
+
+Atrybut `derive` generuje implementacje pole po polu. `Debug` pozwala wypisać wartość przez `{:?}`, `Clone` robi głęboką kopię każdego pola, a `PartialEq` porównuje dwie rezerwacje pole po polu. Wszystkie pola muszą same implementować dany trait, inaczej `derive` się nie skompiluje. Większość typów domenowych dostaje ten zestaw, bo testy i logowanie go potrzebują.
+
+## enum jako stan i błąd
+
+```rust
+pub enum OrderState {
+    Draft,
+    Paid { amount_cents: u64 },
+    Shipped { tracking: String },
+    Cancelled { reason: String },
+}
+
+pub fn label(state: &OrderState) -> String {
+    match state {
+        OrderState::Draft => "szkic".to_string(),
+        OrderState::Paid { amount_cents } => format!("opłacone: {amount_cents}"),
+        OrderState::Shipped { tracking } => format!("wysłane: {tracking}"),
+        OrderState::Cancelled { reason } => format!("anulowane: {reason}"),
+    }
+}
+```
+
+Każdy wariant może nieść własne dane: `Paid` kwotę, `Shipped` numer przesyłki. Zamówienie nie ma więc pola `tracking`, gdy jeszcze nie wyszło z magazynu, a w `struct` z polami opcjonalnymi taki niemożliwy stan dałoby się zapisać. `match` jest wyrażeniem i zwraca wartość, tutaj `String`. Ten sam kształt służy do błędów: wariant to rodzaj porażki, a dane w wariancie to jej szczegóły (więcej w [[error-layers-with-thiserror]]).
+
+## newtype
+
+Krotkowa struktura z jednym polem, na przykład `struct Email(String);` albo `struct OrderId(u64);`, tworzy osobny typ. Funkcja `fn send(to: Email, order: OrderId)` nie pozwoli zamienić argumentów miejscami, choć w środku oba to zwykły tekst lub liczba. Konstruktor jest miejscem na walidację: `Email::parse(&str) -> Result<Email, EmailError>` nie wpuści niepoprawnego adresu dalej, bo bez przejścia przez niego nikt nie zbuduje wartości. Koszt w czasie wykonania wynosi zero, ponieważ newtype ma tę samą reprezentację co pole. Zysk widać w sygnaturach, które przestają mieszać identyfikatory różnych encji.
+
+## match, if let i let-else
+
+<Compare>
+  <Side title="match" kicker="Pełny rozbiór" icon="Workflow">
+  Wiele wariantów naraz i wyczerpanie sprawdzane przez kompilator. Wybierz go, gdy każdy wariant ma własną ścieżkę, jak w `label` wyżej.
+  </Side>
+  <Side title="if let" kicker="Jeden wariant" icon="BookOpen">
+  Interesuje cię jeden wariant, a reszta to cisza albo domyślna ścieżka: `if let OrderState::Paid { amount_cents } = &state { audit(*amount_cents); }`.
+  </Side>
+  <Side title="let-else" kicker="Wczesne wyjście" icon="Shield">
+  Dalszy kod zakłada sukces, a porażka kończy funkcję lub pętlę wcześniej. Spłaszcza zagnieżdżenia: `let OrderState::Shipped { tracking } = &state else { return Err(NotShipped); };`, a `tracking` jest dalej dostępne bez dodatkowego bloku.
+  </Side>
+</Compare>
+
+## Wyczerpanie match
+
+<Callout tone="fact" title="Kompilator pilnuje nowych wariantów">
+Dodanie wariantu do `enum` psuje kompilację w każdym `match`, który nie ma dzikiej karty. To pożądany efekt: kompilator wskazuje wszystkie miejsca wymagające decyzji. Dlatego unikaj `_` tam, gdzie nowy wariant powinien zmusić cię do namysłu. Ramię `_ => ...` przepuści go po cichu i błąd wyjdzie dopiero w działaniu.
+</Callout>

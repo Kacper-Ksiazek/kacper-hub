@@ -1,0 +1,105 @@
+---
+title: Warstwy błędów z thiserror
+type: note
+description: "Jak zbudować enumy błędów dla portu, serwisu i HTTP, przepuszczać je przez From i ? oraz nie wypuszczać szczegółów bazy do klienta."
+tags: [rust, thiserror, error-handling, layers]
+created: 2026-11-27
+updated: 2026-11-27
+order: 7
+related: [result-and-question-mark, structs-enums-and-matching, traits-as-ports, http-request-path, rust-backend-quiz]
+references:
+  - title: thiserror documentation
+    url: https://docs.rs/thiserror/latest/thiserror/
+    kind: docs
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+---
+
+## Enum błędu zamiast stringa
+
+Błąd jako `String` niesie tylko tekst. Żeby rozróżnić "nie ma takiej rezerwacji" od "miejsce zajęte" od "baza nie odpowiada", trzeba by parsować komunikat. Enum robi to w typie: każdy przypadek to osobny wariant, może nieść własne dane, a `match` (zob. [[structs-enums-and-matching]]) wymusza obsłużenie wszystkich. Wywołujący serwis decyduje po wariancie, nie po treści zdania.
+
+## thiserror
+
+Makro `thiserror` generuje to, co normalnie trzeba by pisać ręcznie: `Display` z szablonu w `#[error(...)]`, `std::error::Error` oraz `impl From` dla wariantu oznaczonego `#[from]`. Właśnie ten `From` sprawia, że `?` zamienia błąd niższej warstwy na błąd wyższej.
+
+```rust
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum ReservationRepoError {
+    #[error("reservation {0} not found")]
+    NotFound(u64),
+
+    #[error("seat {seat} already taken for event {event_id}")]
+    Conflict { event_id: u64, seat: u32 },
+
+    #[error("database failure")]
+    Database(#[from] sqlx::Error),
+}
+```
+
+Wariant `NotFound(u64)` niesie identyfikator i wstawia go w komunikat przez `{0}`. Wariant `Conflict` ma pola nazwane, więc szablon odwołuje się do nich po nazwie. `Database(#[from] sqlx::Error)` dostaje `impl From<sqlx::Error>`, więc wewnątrz adaptera wystarczy `query.fetch_one(&pool).await?`, a błąd sterownika sam stanie się wariantem portu.
+
+## Droga błędu przez warstwy
+
+Diagram czytaj od lewej do prawej: każda strzałka to konwersja przez `From` albo jawne mapowanie w `map_err`.
+
+```mermaid
+flowchart LR
+    A["sqlx::Error<br/>sterownik"] -->|"#[from]"| B["RepoError<br/>port"]
+    B -->|"From lub map_err"| C["ServiceError<br/>serwis"]
+    C -->|"IntoResponse"| D["ApiError<br/>status HTTP"]
+```
+
+Po drodze błąd traci szczegóły techniczne (tekst zapytania, nazwa tabeli, kod sterownika), a zyskuje znaczenie domenowe ("miejsce zajęte"). Szczegóły nie znikają: wariant z `#[from]` trzyma oryginał jako źródło, więc można go zalogować, zanim klient dostanie krótką wersję.
+
+## Błąd domenowy na status HTTP
+
+Mapowanie na kod statusu mieszka w jednym miejscu, przy typie błędu warstwy _HTTP_. Reszta kodu nie zna liczb 404 ani 409.
+
+```rust
+use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};
+use serde_json::json;
+
+pub enum ApiError {
+    NotFound,
+    Conflict(String),
+    Internal,
+}
+
+impl From<ReservationServiceError> for ApiError {
+    fn from(err: ReservationServiceError) -> Self {
+        match err {
+            ReservationServiceError::NotFound(_) => ApiError::NotFound,
+            ReservationServiceError::SeatTaken { .. } => {
+                ApiError::Conflict("seat is not available".into())
+            }
+            ReservationServiceError::Repo(inner) => {
+                tracing::error!(error = ?inner, "repository failure");
+                ApiError::Internal
+            }
+        }
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let (status, message) = match self {
+            ApiError::NotFound => (StatusCode::NOT_FOUND, "not found".to_string()),
+            ApiError::Conflict(msg) => (StatusCode::CONFLICT, msg),
+            ApiError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error".to_string()),
+        };
+        (status, Json(json!({ "error": message }))).into_response()
+    }
+}
+```
+
+`From<ReservationServiceError>` pozwala handlerowi zwrócić `Result<_, ApiError>` i użyć `?` na wyniku serwisu. W `match` nie ma dzikiej karty, więc nowy wariant błędu serwisu zepsuje kompilację dokładnie tam, gdzie trzeba zdecydować o statusie. Gałąź `Repo` loguje szczegóły i oddaje klientowi ogólne 500.
+
+## Nie wypuszczaj błędu bazy
+
+<Callout tone="warning" title="Błąd bazy nie wychodzi do klienta">
+Przekazanie `sqlx::Error` wprost do odpowiedzi ujawnia nazwy tabel, kolumn i treść zapytań, a klient zaczyna zależeć od implementacji (zmiana bazy zmienia treść błędów w *API*). Mapuj błąd na wariant domenowy, a szczegóły zostaw w logu po stronie serwera.
+</Callout>

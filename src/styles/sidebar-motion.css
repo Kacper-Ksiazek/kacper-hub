@@ -1,17 +1,19 @@
 :root {
-  --nav-fade-ms: 150ms;
+  --nav-fade-ms: 170ms;
+  --nav-outro-lead-ms: 80ms;
   --nav-panel-ms: 240ms;
   --nav-stagger-ms: 45ms;
   --nav-ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --nav-intro-fade-ms: 115ms;
+  --nav-intro-fade-ms: 170ms;
   --nav-intro-stagger-ms: 26ms;
-  --nav-intro-lead-ms: 90ms;
+  --nav-intro-lead-ms: 110ms;
   --nav-intro-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
     --nav-fade-ms: 0ms;
+    --nav-outro-lead-ms: 0ms;
     --nav-panel-ms: 0ms;
     --nav-stagger-ms: 0ms;
     --nav-intro-fade-ms: 0ms;
@@ -23,7 +25,7 @@
 @keyframes sidebar-chrome-in {
   from {
     opacity: 0;
-    transform: translate3d(-8px, 0, 0);
+    transform: translate3d(-6px, 0, 0);
   }
 
   to {
@@ -40,7 +42,7 @@
 
   to {
     opacity: 0;
-    transform: translate3d(-14px, 0, 0);
+    transform: translate3d(-6px, 0, 0);
   }
 }
 
@@ -60,7 +62,7 @@
   #sidebar:not(.is-open):not(.is-closing) .search-trigger,
   #sidebar:not(.is-open):not(.is-closing) .mobile-nav {
     opacity: 0;
-    transform: translate3d(-14px, 0, 0);
+    transform: translate3d(-6px, 0, 0);
     visibility: hidden;
     animation: none;
   }
@@ -113,7 +115,7 @@
   #sidebar.is-closing.is-slide-out {
     transform: translate3d(-105%, 0, 0);
     transition: transform var(--nav-panel-ms) var(--nav-ease);
-    transition-delay: var(--nav-fade-ms);
+    transition-delay: var(--nav-outro-lead-ms);
   }
 
   #sidebar.is-open,
@@ -133,7 +135,7 @@
 
   html.sidebar-shell-outro .shell {
     transition: grid-template-columns var(--nav-panel-ms) var(--nav-ease);
-    transition-delay: var(--nav-fade-ms);
+    transition-delay: var(--nav-outro-lead-ms);
   }
 
   html.sidebar-resizing .shell,
@@ -196,7 +198,7 @@
   #sidebar.is-collapsing.is-slide-out {
     transform: translate3d(-100%, 0, 0);
     transition: transform var(--nav-panel-ms) var(--nav-ease);
-    transition-delay: var(--nav-fade-ms);
+    transition-delay: var(--nav-outro-lead-ms);
   }
 
   #sidebar.is-expanding {
@@ -209,7 +211,7 @@
   #sidebar.is-expanding:not(.is-slide-in) .search-trigger,
   #sidebar.is-expanding:not(.is-slide-in) .tree {
     opacity: 0;
-    transform: translate3d(-14px, 0, 0);
+    transform: translate3d(-6px, 0, 0);
     visibility: hidden;
     animation: none;
   }

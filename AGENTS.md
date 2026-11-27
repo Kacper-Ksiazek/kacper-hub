@@ -1,6 +1,6 @@
 # kacper-learning-hub
 
-Static learning notes and cheatsheets. One file per subject; Mermaid and examples that teach that subject stay in the note. A `cheatsheet` entry is a command or function list for one tool. The site, the JSON API, and `llms.txt` are generated from `content/`.
+Static learning notes and cheatsheets. One file per subject; Mermaid and examples that teach that subject stay in the note. A `cheatsheet` entry is a command or function list for one tool. A `case-study` entry is a lesson from one pinned public pull request (`docs/ai-rules/content/case-study.md`). The site, the JSON API, and `llms.txt` are generated from `content/`.
 
 ## Commands
 

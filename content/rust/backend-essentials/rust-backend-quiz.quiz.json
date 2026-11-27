@@ -1,0 +1,293 @@
+{
+  "questions": [
+    {
+      "id": "file-becomes-module",
+      "prompt": "Plik `src/service/booking.rs` leży na dysku, ale w `src/service/mod.rs` nie ma linii `pub mod booking;`. Co z tego wynika?",
+      "options": [
+        "Kompilator włączy plik sam, bo leży w katalogu modułu `service`, a `mod.rs` jest tylko konwencją",
+        "Wystarczy `use crate::service::booking::Reserve;` w innym pliku, wtedy kompilator doda plik do budowy",
+        "Plik nie jest modułem, a `use` na jego ścieżkę kończy się błędem `unresolved import`",
+        "Plik jest modułem prywatnym, który widzą tylko jego sąsiedzi w katalogu `service`"
+      ],
+      "correct": ["C"],
+      "explanation": "Modułem plik staje się dopiero wtedy, gdy rodzic zadeklaruje go przez `mod`. `use` tylko skraca ścieżkę do czegoś, co `mod` już włączył, więc nie dodaje pliku do kompilacji."
+    },
+    {
+      "id": "visibility-levels",
+      "prompt": "Które zdania o widoczności w Ruście są prawdziwe?",
+      "options": [
+        "Pole struktury bez `pub` widzą sąsiednie moduły, jeśli sama struktura jest `pub`",
+        "Element bez `pub` widzi moduł, w którym leży, oraz jego potomkowie",
+        "`pub(crate)` pokazuje element całemu pakietowi, ale nie światu",
+        "`pub` pokazuje element każdemu, kto zależy od pakietu"
+      ],
+      "correct": ["B", "C", "D"],
+      "explanation": "Domyślnie wszystko jest prywatne, a modyfikator rozszerza krąg widzących. Pole bez `pub` jest niewidoczne dla innych modułów nawet wtedy, gdy struktura jest publiczna. W binarnym serwisie zacznij od braku `pub`, podnoś do `pub(crate)` i do `pub` tylko gdy wymaga tego test integracyjny."
+    },
+    {
+      "id": "move-then-use",
+      "prompt": "Co zrobi kompilator z tym kodem?",
+      "code": "let order = String::from(\"order-1042\");\nlet archived = order;\nprintln!(\"{}\", order);",
+      "options": [
+        "Skompiluje go i wypisze `order-1042`, bo przypisanie `String` kopiuje tekst do nowej zmiennej",
+        "Odrzuci ostatnią linię: `borrow of moved value`, bo własność przeszła na `archived`",
+        "Odrzuci go, bo `String` nie implementuje `Clone`, więc nie da się go przypisać dalej",
+        "Skompiluje go, a program spanikuje przy wypisywaniu, bo wartość została już zwolniona"
+      ],
+      "correct": ["B"],
+      "explanation": "Przypisanie przez wartość przenosi własność (move), a stara zmienna przestaje być ważna. Naprawa: pożycz (`&order`), sklonuj albo oddaj wartość dalej i nie używaj starej zmiennej."
+    },
+    {
+      "id": "borrow-rules",
+      "prompt": "Które pożyczki tej samej wartości mogą istnieć w tej samej chwili?",
+      "options": [
+        "Wiele pożyczek `&T`",
+        "Jedna `&mut T` i równocześnie kilka `&T`",
+        "Jedna `&mut T` i żadna inna",
+        "Dwie pożyczki `&mut T`"
+      ],
+      "correct": ["A", "C"],
+      "explanation": "W danej chwili jest albo wielu czytelników `&T`, albo jeden piszący `&mut T`. Dzięki temu kompilator wyklucza wyścigi danych bez kosztu w czasie działania."
+    },
+    {
+      "id": "str-param",
+      "prompt": "Dlaczego funkcja zwykle przyjmuje argument `&str`, a nie `String`?",
+      "options": [
+        "`&str` jest szybszy, bo nigdy nie dotyka sterty i nie wymaga żadnej alokacji",
+        "`String` nie może być argumentem funkcji, bo jest zbyt duży, żeby go przenosić",
+        "`&str` pozwala funkcji zmieniać tekst wołającego bez kopiowania go",
+        "Przyjmie literał i `&String`, więc nie wymusza alokacji u wołającego"
+      ],
+      "correct": ["D"],
+      "explanation": "Pożyczony widok działa dla literału, `&String` i fragmentu tekstu, a wołający zachowuje własność. To samo dotyczy pary `Vec<T>` i `&[T]`. Pole struktury zwykle trzyma wersję własną, bo struktura ma przeżyć wywołanie."
+    },
+    {
+      "id": "enum-new-variant",
+      "prompt": "Dodajesz wariant do `enum OrderState`. Co się stanie z `match`, który nie ma ramienia `_`?",
+      "options": [
+        "Kompilacja nie przejdzie w tym `match`, a kompilator wskaże miejsce do decyzji",
+        "Nowy wariant trafi do pierwszego ramienia, które pasuje do jego kształtu",
+        "Program skompiluje się z ostrzeżeniem, a nowy wariant spanikuje w czasie działania",
+        "Nic się nie zmieni, bo wyczerpanie `match` jest sprawdzane dopiero w czasie działania programu"
+      ],
+      "correct": ["A"],
+      "explanation": "`match` musi być wyczerpujący. Ramię `_ => ...` przepuściłoby nowy wariant po cichu, dlatego unikaj go tam, gdzie nowy wariant powinien zmusić cię do namysłu."
+    },
+    {
+      "id": "enum-vs-optional-fields",
+      "prompt": "Zamówienie jest szkicem, opłaconym (z kwotą) albo wysłanym (z numerem przesyłki). Dlaczego `enum` z danymi w wariantach jest lepszy niż jeden `struct` z polami opcjonalnymi?",
+      "options": [
+        "`enum` zajmuje mniej pamięci niż `struct` z polami `Option`, bo nie trzyma pustych pól",
+        "`struct` nie może mieć pól typu `Option`, więc stany opcjonalne wymagają `enum`",
+        "`enum` niesie tylko dane swojego wariantu, więc numeru przesyłki przy szkicu nie ma",
+        "`struct` wymaga `match` przy każdym odczycie pola, a `enum` pozwala czytać pola wprost"
+      ],
+      "correct": ["C"],
+      "explanation": "`struct` trzyma wszystkie pola naraz, `enum` jest zawsze jednym z wariantów. W strukturze z polami opcjonalnymi dałoby się zapisać numer przesyłki dla szkicu."
+    },
+    {
+      "id": "derive-fieldwise",
+      "prompt": "Co robi `#[derive(Clone, Debug, PartialEq)]` na strukturze?",
+      "options": [
+        "Generuje implementacje pole po polu",
+        "`Clone` tworzy kopię każdego pola, a `PartialEq` porównuje wszystkie pola",
+        "`PartialEq` porównuje tylko identyfikator, bo tak najlepiej oddaje sens domenowy",
+        "Każde pole musi samo implementować dany trait, inaczej `derive` się nie skompiluje"
+      ],
+      "correct": ["A", "B", "D"],
+      "explanation": "`derive` nie zna semantyki domeny. Porównuje i kopiuje mechanicznie, pole po polu, a wszystkie pola muszą implementować dany trait. Jeśli równość ma opierać się tylko na identyfikatorze, trzeba napisać `impl` ręcznie."
+    },
+    {
+      "id": "nullable-column",
+      "prompt": "Kolumna `phone` w bazie może być pusta (`NULL`). Jak opisać ją w strukturze?",
+      "options": [
+        "Jako `String`, a brak telefonu oznaczać pustym tekstem, który potem łatwo odfiltrować",
+        "Jako `Result<String, E>`, bo brak wartości w bazie to zawsze błąd odczytu",
+        "Jako `Option<String>`, a kompilator wymusi obsłużenie `Some` i `None`",
+        "Jako `String` z wartością `null`, jak w innych językach, bo kompilator to dopuszcza"
+      ],
+      "correct": ["C"],
+      "explanation": "Rust nie ma `null`. `Option<T>` wyraża normalny brak wartości: pustą kolumnę, brak wiersza albo brak nagłówka. `Result` mówi co innego: próba mogła się nie udać i wiem dlaczego."
+    },
+    {
+      "id": "option-to-result",
+      "prompt": "Które metody zamieniają `Option<T>` na `Result<T, E>`, żeby brak wartości stał się błędem domenowym?",
+      "options": [
+        "`unwrap_or`",
+        "`ok_or`",
+        "`as_ref`",
+        "`ok_or_else`"
+      ],
+      "correct": ["B", "D"],
+      "explanation": "`ok_or` przyjmuje gotowy błąd, a `ok_or_else` funkcję, która go buduje, więc nadaje się, gdy budowa błędu jest kosztowna. Wynik przekazujesz dalej przez `?`. `unwrap_or` podstawia wartość domyślną, a `as_ref` tylko pożycza zawartość."
+    },
+    {
+      "id": "question-mark-conditions",
+      "prompt": "Które warunki muszą być spełnione, żeby `?` na wyrażeniu typu `Result<T, E1>` się skompilowało?",
+      "options": [
+        "Gdy funkcja zwraca `Result`",
+        "Gdy typ błędu funkcji ma `impl From` dla `E1`",
+        "Tylko gdy typy błędów są dokładnie takie same, bo `From` nie istnieje poza tożsamością",
+        "Gdy funkcja jest `async`"
+      ],
+      "correct": ["A", "B"],
+      "explanation": "Funkcja musi zwracać `Result`, a jej typ błędu musi mieć `From` dla błędu wyrażenia. Gdy oba typy są takie same, konwersja jest tożsamością, ale to tylko szczególny przypadek. Brak `From` to błąd kompilacji."
+    },
+    {
+      "id": "question-mark-in-unit",
+      "prompt": "W funkcji zwracającej `()` użyłeś `?` i kod się nie kompiluje. Dlaczego i co zrobić?",
+      "options": [
+        "Brakuje `.await`, więc dodaj go przed `?`, żeby błąd został poprawnie oczekiwany",
+        "`?` działa tylko w funkcjach `async`, więc dodaj `async` do sygnatury funkcji",
+        "Brakuje `impl From`, więc napisz go ręcznie dla typu `()` i błędu wyrażenia",
+        "Nie ma dokąd zwrócić błędu, więc zmień typ zwracany na `Result` albo użyj `match`"
+      ],
+      "correct": ["D"],
+      "explanation": "`?` przy `Err` kończy funkcję i zwraca błąd. Funkcja zwracająca `()` nie ma takiego typu zwrotnego, więc kompilator odrzuca `?`."
+    },
+    {
+      "id": "thiserror-generates",
+      "prompt": "Co generuje `thiserror` dla enuma błędu?",
+      "options": [
+        "`Display` z szablonu w `#[error(...)]`",
+        "`impl IntoResponse` z kodem statusu `HTTP`",
+        "`impl From` dla wariantu oznaczonego `#[from]`",
+        "`std::error::Error`"
+      ],
+      "correct": ["A", "C", "D"],
+      "explanation": "To, co normalnie trzeba by pisać ręcznie: `Display`, `std::error::Error` i `From` dla `#[from]`. Właśnie ten `From` sprawia, że `?` zamienia błąd niższej warstwy na błąd wyższej. Mapowanie na status piszesz sam, w jednym miejscu."
+    },
+    {
+      "id": "db-error-to-client",
+      "prompt": "Dlaczego handler nie powinien zwracać klientowi błędu bazy (`sqlx::Error`) wprost?",
+      "options": [
+        "`sqlx::Error` nie da się zamienić na tekst, więc klient nie zobaczy żadnej treści",
+        "Ujawnia nazwy tabel i zapytania, a klient zależy od implementacji",
+        "`HTTP` pozwala zwracać tylko błędy ze statusem 500, więc szczegóły i tak by przepadły",
+        "Kompilator zabrania przekazywania typu z innego crate w odpowiedzi do klienta"
+      ],
+      "correct": ["B"],
+      "explanation": "Błąd bazy mapuje się na wariant domenowy, a szczegóły zostają w logu po stronie serwera. Klient dostaje krótką, stabilną wersję, a zmiana bazy nie zmienia treści błędów w API."
+    },
+    {
+      "id": "trait-instead-of-adapter",
+      "prompt": "Co zyskuje serwis, który woła metody traita (portu), a nie konkretny adapter z bazą?",
+      "options": [
+        "Zapytania wykonują się szybciej, bo kompilator inlinuje wywołanie do bazy w serwisie",
+        "Może sam otwierać transakcje na puli połączeń, bez udziału adaptera",
+        "Zmiana bazy to nowy `impl` w adapterze, a test może użyć atrapy w pamięci",
+        "Kompilator przestaje sprawdzać `Send` i `Sync` dla serwisu, więc kod jest prostszy"
+      ],
+      "correct": ["C"],
+      "explanation": "Serwis zna tylko trait i nigdy nie widzi `SQL`. Ta sama własność pozwala testować reguły biznesowe z atrapą, a transakcję otwiera i zamyka adapter, bo tylko on zna uchwyt bazy."
+    },
+    {
+      "id": "arc-dyn-vs-generic",
+      "prompt": "Dlaczego w backendzie z bazą serwis zwykle trzyma `Arc<dyn Trait>`, a nie generyk `T: Trait`?",
+      "options": [
+        "Typ serwisu jest prosty, a koszt wywołania wirtualnego jest pomijalny przy `I/O`",
+        "Wywołanie przez `dyn` jest szybsze niż przez generyk, bo nie trzeba go inlinować",
+        "Generyki nie działają z metodami `async`, więc trait musi być obiektem",
+        "Generyk wymaga `unsafe` przy współdzieleniu między wątkami, a `dyn` nie"
+      ],
+      "correct": ["A"],
+      "explanation": "Generyk jest znany w kompilacji i pozwala inlinować, ale parametr trafia do każdego typu, który nosi serwis. `Arc<dyn Trait>` ukrywa implementację za wskaźnikiem i ułatwia podmianę atrapy. Zapytanie do bazy trwa miliony razy dłużej niż skok przez tablicę metod."
+    },
+    {
+      "id": "future-is-lazy",
+      "prompt": "Wywołujesz `ticket_title(&repo, 7);` bez `.await`. Co się dzieje?",
+      "options": [
+        "Funkcja wykonuje się w tle na innym wątku, a jej wynik po prostu przepada",
+        "Kod się nie kompiluje, bo brak `.await` na wywołaniu `async fn` to błąd",
+        "Powstaje `Future`, którego nikt nie popycha: zapytanie się nie wykona",
+        "Funkcja wykonuje się synchronicznie, jakby nie była `async`, i blokuje wątek"
+      ],
+      "correct": ["C"],
+      "explanation": "`async fn` zwraca opis pracy, a nie ją wykonuje. Dopiero `.await` (popychane przez runtime) uruchamia ciało. Zapomniane `.await` daje ostrzeżenie i brak efektu."
+    },
+    {
+      "id": "blocking-in-handler",
+      "prompt": "Handler wykonuje ciężkie obliczenie na `CPU` i woła `std::thread::sleep`. Co się dzieje z serwerem i jak to naprawić?",
+      "options": [
+        "Nic groźnego, runtime sam przeniesie handler na inny wątek, gdy zobaczy, że ten jest zajęty",
+        "Blokuje wątek runtime i inne taski stoją. Użyj wersji `async` albo `spawn_blocking`",
+        "Zatrzymuje tylko to jedno żądanie, a pozostałe na tym wątku nie odczują żadnej różnicy",
+        "Kompilator odrzuci takie wywołanie w funkcji `async`, więc kod nie trafi na produkcję"
+      ],
+      "correct": ["B"],
+      "explanation": "Blokujące wywołanie nie oddaje wątku, w przeciwieństwie do `.await`. Operacje `I/O` mają odpowiedniki `async`, a ciężką pracę i biblioteki synchroniczne wysyła się przez `tokio::task::spawn_blocking` na osobną pulę."
+    },
+    {
+      "id": "arc-clone-cost",
+      "prompt": "Dlaczego `Arc::clone(&svc)` jest tani, a `clone` na dużym `String` nie?",
+      "options": [
+        "`Arc` kopiuje dane, ale robi to szybciej dzięki licznikowi referencji i jednej alokacji",
+        "Kompilator usuwa klon `Arc` w czasie kompilacji, więc nic się nie kopiuje",
+        "`String` jest zawsze kopiowany bez względu na rozmiar, a `Arc` nigdy nie jest kopiowany",
+        "Kopiuje tylko wskaźnik i zwiększa licznik, a `String` kopiuje całą zawartość"
+      ],
+      "correct": ["D"],
+      "explanation": "Koszt klonu `Arc` jest stały i nie zależy od rozmiaru serwisu. Klon `String` lub `Vec` rośnie z rozmiarem zawartości i daje dwóch niezależnych właścicieli, więc gdy funkcja tylko czyta, lepiej pożyczyć."
+    },
+    {
+      "id": "arc-vs-rwlock",
+      "prompt": "W stanie aplikacji są niezmienna konfiguracja oraz tabela cen odświeżana raz na kilka minut i czytana przy każdym żądaniu. Jak je opakować?",
+      "options": [
+        "Obie w `Arc<Mutex<T>>`, bo każdy współdzielony stan wymaga blokady",
+        "Konfiguracja w samym `Arc`, a tabela cen w `Arc<RwLock<T>>`",
+        "Obie w samym `Arc`, bo `Arc` pozwala też zmieniać dane",
+        "Konfiguracja w `Arc<RwLock<T>>`, a tabela cen w samym `Arc`"
+      ],
+      "correct": ["B"],
+      "explanation": "Sam `Arc` daje współdzielenie, ale nie mutację, więc dla danych niezmiennych nie ma czego synchronizować. `RwLock` pasuje, gdy czytelników jest wielu, a zapis rzadki. `Mutex` wybierz przy prostym, wyłącznym dostępie."
+    },
+    {
+      "id": "guard-across-await",
+      "prompt": "Dlaczego nie trzymać guarda standardowego `Mutex` przez `.await`?",
+      "options": [
+        "Guard nie jest `Send`, więc `Future` nie jest `Send`, a `tokio::spawn` go odrzuci",
+        "Standardowy `Mutex` nie działa w funkcjach `async`, bo wymaga wątku systemowego",
+        "`.await` zawsze zwalnia blokadę, więc dane zostają niechronione i może dojść do wyścigu",
+        "Guard jest kopiowany przy każdym `.await`, co spowalnia serwer przy wielu żądaniach"
+      ],
+      "correct": ["A"],
+      "explanation": "Task może wznowić się po `.await` na innym wątku, więc wszystko, co trzyma przez `.await`, musi być `Send`. To samo dotyczy `Rc`, a pożyczka do zmiennej spoza taska łamie dodatkowo wymóg `'static`."
+    },
+    {
+      "id": "collect-into-result",
+      "prompt": "Co zwraca `inputs.iter().map(|s| s.parse::<u64>()).collect::<Result<Vec<_>, _>>()`?",
+      "options": [
+        "`Vec<Result<u64, _>>` z osobnym wynikiem dla każdego elementu wejścia",
+        "`Ok` z wektorem poprawnych liczb, a błędne elementy są pomijane po cichu",
+        "`Ok` z całym wektorem albo pierwszy `Err`, na którym iteracja się kończy",
+        "`Err` ze wszystkimi błędami zebranymi w jedną listę po przejściu całego wejścia"
+      ],
+      "correct": ["C"],
+      "explanation": "`collect` do `Result<Vec<_>, _>` zamienia iterator wyników w jeden wynik. Po pierwszym błędzie reszta wejścia nie jest już parsowana. Tak samo działa to dla `Option`."
+    },
+    {
+      "id": "json-extractor-mismatch",
+      "prompt": "Klient wysyła ciało `JSON`, którego kształt nie pasuje do typu w `Json<T>`. Co się dzieje?",
+      "options": [
+        "Handler dostaje strukturę wypełnioną wartościami domyślnymi i sam musi sprawdzić pola",
+        "Extractor zawodzi i zwraca błąd klienta (4xx), a handler się nie uruchamia",
+        "Handler się uruchamia, a błąd wychodzi dopiero przy pierwszym użyciu pola",
+        "Serwer zwraca 500 i loguje panikę, bo deserializacja nie obsługuje błędów"
+      ],
+      "correct": ["B"],
+      "explanation": "Extractor zawiedzie przy złym nagłówku typu treści, błędnym `JSON` albo niezgodnym kształcie. Odpowiedź wraca wprost z extractora, zanim handler ruszy. Dlatego tylko `State` nie zawodzi w czasie żądania."
+    },
+    {
+      "id": "fetch-optional-by-id",
+      "prompt": "Adapter czyta bilet po identyfikatorze, a wiersza może nie być. Którą metodę pobrania wybrać i co dalej?",
+      "options": [
+        "`fetch_optional`, który zwraca `Option`. Serwis zamieni brak wiersza w `NotFound`",
+        "`fetch_one`, bo brak wiersza ma od razu przerwać zapytanie błędem `RowNotFound` widoczny dla klienta",
+        "`fetch_all`, a potem sprawdzić, czy lista nie jest pusta i wziąć pierwszy element",
+        "`fetch_one` opakowany w `unwrap`, bo brak biletu to sytuacja wyjątkowa w systemie"
+      ],
+      "correct": ["A"],
+      "explanation": "`fetch_one` pasuje, gdy wiersz musi istnieć, a jego brak to błąd `RowNotFound`. Gdy brak jest normalnym wynikiem, `fetch_optional` oddaje `Option`, a decyzję o `NotFound` podejmuje serwis."
+    }
+  ]
+}

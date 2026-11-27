@@ -1,0 +1,102 @@
+---
+title: Droga żądania HTTP w axum
+type: note
+description: Jak żądanie przechodzi przez router, extractory, handler, serwis i port oraz jak błąd wraca jako odpowiedź przez IntoResponse.
+tags: [rust, axum, http, extractors, handlers]
+created: 2026-11-27
+updated: 2026-11-27
+order: 13
+related: [rust-80-20-map, error-layers-with-thiserror, serde-json, traits-as-ports, async-await, rust-backend-quiz]
+references:
+  - title: axum documentation
+    url: https://docs.rs/axum/latest/axum/
+    kind: docs
+  - title: Tokio tutorial
+    url: https://tokio.rs/tokio/tutorial
+    kind: docs
+---
+
+## Droga żądania
+
+```mermaid
+flowchart TD
+  R[Żądanie] --> T[Router]
+  T --> E[Extractory<br/>State, Path, Json]
+  E --> H[Handler]
+  H --> S[Serwis]
+  S --> P[Port]
+  P --> A[Adapter]
+  H --> O[Odpowiedź<br/>przez IntoResponse]
+  E -.->|odrzucenie| O
+```
+
+Czytaj od góry. Jeśli extractor zawiedzie, odpowiedź błędu wraca z niego wprost (przerywana linia) i handler nigdy się nie uruchamia. Gdy handler zwróci `Err`, ten błąd też zamienia się w odpowiedź przez `IntoResponse`. Zapytanie do bazy kończy się w adapterze, więc handler nie widzi ani _SQL_, ani sterownika, zob. [[traits-as-ports]].
+
+## Extractory
+
+Extractor to typ w sygnaturze handlera, który framework wypełnia z żądania, zanim handler ruszy. Argument, którego nie da się wypełnić, kończy żądanie błędem klienta.
+
+| Extractor | Skąd bierze dane | Co zwraca | Jak zawodzi |
+| --- | --- | --- | --- |
+| `State<S>` | Stan aplikacji złożony raz w `main` (serwis w `Arc`). | Klon stanu, tani dzięki `Arc`. | Nie zawodzi w czasie żądania. Brak stanu to błąd kompilacji. |
+| `Path<T>` | Segmenty adresu, np. `/reservations/42`. | Typ `T` sparsowany z segmentu. | Segment nie pasuje do `T` (np. litery zamiast liczby): odpowiedź 400, handler nie rusza. |
+| `Query<T>` | Parametry po `?` w adresie. | Struktura `T` z polami opcjonalnymi lub z wartością domyślną. | Zły typ pola lub brak wymaganego pola: odpowiedź 400. |
+| `Json<T>` | Ciało żądania w formacie _JSON_. | Struktura `T` zbudowana przez serde, zob. [[serde-json]]. | Zły nagłówek typu treści, błędny _JSON_ lub niezgodny kształt: odpowiedź 4xx, handler nie rusza. |
+
+`State` bierze się z konfiguracji routera, a pozostałe trzy z samego żądania. Dlatego tylko trzy ostatnie mogą zawieść w czasie działania serwera.
+
+## Sygnatura handlera
+
+Handler to zwykła funkcja `async`, której argumenty to extractory. Poniższy kształt jest wymyślony.
+
+```rust
+async fn update_reservation(
+    State(svc): State<Arc<ReservationService>>,
+    Path(id): Path<u64>,
+    Json(body): Json<UpdateReservation>,
+) -> Result<Json<ReservationResponse>, ApiError> {
+    let reservation = svc.update(id, body.into()).await?;
+    Ok(Json(reservation.into()))
+}
+```
+
+- `State(svc)` rozpakowuje współdzielony serwis. To ten `Arc` złożony w `main`, dostępny dla każdego żądania.
+- `Path(id)` czyta identyfikator z adresu i od razu daje liczbę `u64`.
+- `Json(body)` czyta ciało i waliduje jego kształt względem `UpdateReservation`.
+- Zwracany `Result<Json<ReservationResponse>, ApiError>` mówi, że sukces to _JSON_, a porażka to błąd, który umie zamienić się w odpowiedź.
+- `.await?` czeka na serwis, a `?` przekazuje jego błąd do `ApiError` przez `From`, zob. [[error-layers-with-thiserror]].
+
+Funkcja jest `async`, więc cała droga do bazy to jeden łańcuch `.await`, zob. [[async-await]].
+
+## Błąd jako odpowiedź
+
+Handler zwraca `ApiError`, ale framework potrzebuje odpowiedzi. Łączy je trait `IntoResponse`: typ, który go implementuje, może stać w `Err` wyniku handlera. Mapowanie wariantu na status i treść leży w jednym miejscu.
+
+```rust
+use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};
+
+pub enum ApiError {
+    NotFound,
+    Conflict(String),
+    Internal,
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let (status, message) = match self {
+            ApiError::NotFound => (StatusCode::NOT_FOUND, "reservation not found".to_string()),
+            ApiError::Conflict(why) => (StatusCode::CONFLICT, why),
+            ApiError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error".to_string()),
+        };
+        (status, Json(serde_json::json!({ "error": message }))).into_response()
+    }
+}
+```
+
+Dzięki temu handler nie układa odpowiedzi błędu ręcznie. Wystarczy `?`, a `match` w jednym `impl` decyduje o statusie i treści. Wariant `Internal` zwraca ogólny komunikat, a szczegóły awarii zostają w logu.
+
+## Kolejność extractorów
+
+<Callout tone="warning" title="Kolejność extractorów">
+Extractor ciała (`Json`) zużywa strumień żądania, więc może być użyty tylko raz i musi stać ostatni w sygnaturze. `State`, `Path` i `Query` czytają części żądania, które da się odczytać wielokrotnie, więc idą przed nim. Gdy `Json` stoi wcześniej, handler się nie skompiluje: tylko ostatni argument może zużyć ciało, więc kompilator odrzuca taką sygnaturę.
+</Callout>

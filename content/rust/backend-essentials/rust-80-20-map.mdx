@@ -1,0 +1,65 @@
+---
+title: "Rust 80/20: mapa konstrukcji"
+type: cheatsheet
+description: "Ściągawka konstrukcji Rusta, które wracają w każdym backendzie HTTP z bazą, z kolejnością nauki i listą rzeczy do odłożenia."
+tags: [rust, backend, cheatsheet, learning-path]
+created: 2026-11-27
+updated: 2026-11-27
+order: 0
+related: [modules-and-visibility, ownership-and-borrowing, structs-enums-and-matching, option, result-and-question-mark, error-layers-with-thiserror, traits-as-ports, async-await, arc-clone-shared-state, closures-and-iterators, serde-json, http-request-path, sqlx-queries-and-transactions, testing-with-port-mocks, reading-compiler-errors, rust-backend-quiz]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+---
+
+## Mapa 20/80
+
+Kolumna "Jak często" opisuje, jak często dana konstrukcja pojawia się w kodzie serwisu: codziennie, często albo rzadko.
+
+| Konstrukcja | Jak często | Do czego służy | Wpis |
+| --- | --- | --- | --- |
+| `use`, `mod`, `pub`, `pub(crate)` | codziennie | Skąd pochodzi nazwa (ścieżka z `::`) i kto może jej użyć. | [[modules-and-visibility]] |
+| własność, `&T`, `&mut T`, `&str` | codziennie | Dostęp do wartości bez jej przejmowania. Stoi na co drugiej sygnaturze. | [[ownership-and-borrowing]] |
+| `struct`, `enum`, `impl`, `match` | codziennie | Dane, jeden z wariantów (stan, błąd), metody i rozbiór wariantu. | [[structs-enums-and-matching]] |
+| `derive`, newtype, `let-else` | codziennie | Generowane implementacje, osobny typ zamiast gołego `String`, wczesne wyjście. | [[structs-enums-and-matching]] |
+| `Option<T>` | codziennie | Brak wartości: pusta komórka, brak wiersza, brak nagłówka. Nie ma `null`. | [[option]] |
+| `Result<T, E>` i `?` | codziennie | Każde _I/O_ zwraca `Result`. `?` zwraca błąd w górę i zmienia jego typ przez `From`. | [[result-and-question-mark]] |
+| `thiserror` | często | Enumy błędów dla portu, serwisu i warstwy _HTTP_. | [[error-layers-with-thiserror]] |
+| `trait`, `Arc<dyn Trait>`, `async_trait` | często | Port serwisu. Adapter robi `impl`, serwis woła metodę traita i nie widzi _SQL_. | [[traits-as-ports]] |
+| `async fn`, `.await` | codziennie | Handler, serwis i zapytanie do bazy. To cały _I/O_ serwera. | [[async-await]] |
+| `Arc`, `.clone()`, `Send`, `Sync` | codziennie | `main` składa serwis raz, żądania dzielą go przez `Arc`. | [[arc-clone-shared-state]] |
+| `Mutex`, `RwLock` | rzadko | Zmienny stan współdzielony w pamięci. | [[arc-clone-shared-state]] |
+| closure, `iter().map(...).collect()` | często | Zamiana `Vec` modeli na `Vec` widoków, `collect` także do `Result`. | [[closures-and-iterators]] |
+| `#[derive(Serialize)]`, `Deserialize` | codziennie | Kształt _JSON_ opisany typem. | [[serde-json]] |
+| extractory (`State`, `Path`, `Json`) | codziennie | Dane żądania podane do handlera jako argumenty. | [[http-request-path]] |
+| `sqlx::query`, transakcja | często | Jedno zapytanie w adapterze: bind, fetch, mapowanie wiersza. | [[sqlx-queries-and-transactions]] |
+| `#[cfg(test)]`, `tests/`, atrapa portu | często | Testy serwisu bez bazy i testy routera. | [[testing-with-port-mocks]] |
+| komunikaty kompilatora | codziennie | Czytanie błędów borrow checkera i brakujących traitów. | [[reading-compiler-errors]] |
+
+Pierwsza lekcja to więc około piętnastu pojęć, a nie cały język.
+## Kolejność nauki
+
+<Steps>
+  <Step title="Dane i własność">
+  Moduły, własność, pożyczki, `struct`, `enum` i `match`. Bez tego sygnatury są nieczytelne: w `fn confirm(&mut self, seats: u32) -> Reservation` każdy znak coś znaczy. Wpisy: [[modules-and-visibility]], [[ownership-and-borrowing]], [[structs-enums-and-matching]].
+  </Step>
+  <Step title="Brak wartości i błędy">
+  `Option`, `Result`, `?` i enumy błędów. Każde _I/O_ zwraca jedno z nich, więc ten etap odmienia każdą funkcję serwisu, na przykład odczyt rezerwacji po identyfikatorze. Wpisy: [[option]], [[result-and-question-mark]], [[error-layers-with-thiserror]].
+  </Step>
+  <Step title="Abstrakcja i współbieżność">
+  Trait jako port, `async` i `.await`, `Arc`. Tak backend składa serwis raz w `main` i obsługuje wiele żądań naraz. Wpisy: [[traits-as-ports]], [[async-await]], [[arc-clone-shared-state]].
+  </Step>
+  <Step title="Brzeg systemu">
+  `serde`, extractory, `sqlx` i testy. To miejsce, gdzie kod spotyka _JSON_, _HTTP_ i bazę, a do tego czytanie komunikatów kompilatora. Wpisy: [[closures-and-iterators]], [[serde-json]], [[http-request-path]], [[sqlx-queries-and-transactions]], [[testing-with-port-mocks]], [[reading-compiler-errors]].
+  </Step>
+</Steps>
+
+## Poza 20%: co odłożyć
+
+<Callout tone="advice">
+Makra proceduralne i deklaratywne, `unsafe`, własne implementacje `Future` i `Pin`, zaawansowane lifetimes, const generics oraz _HRTB_ nie blokują pracy przez pierwsze miesiące. Wracaj do nich, gdy konkretny błąd kompilatora tego wymaga, a nie na zapas.
+</Callout>

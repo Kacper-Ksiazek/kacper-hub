@@ -220,9 +220,3 @@ This is a `calculate` lambda in the namespace `hub`, written as a free-standing 
 <Callout tone="warning" title="Validate before narrowing">
 The header says that when a host function throws a C++ exception, a *JS* `Error` is created and thrown into the caller. A `jsi::JSError` carries the message you chose. An unrelated C++ exception also becomes a *JS* error, and when it extends `std::exception`, the error's message is whatever `what()` returns. The narrowing calls `asObject`, `asArray` and `asString` throw a `jsi::JSIException` when the value has the wrong type, so the checks in the sketch run first, and the message that reaches JavaScript is one you wrote. The `get...` variants assert instead of throwing, so they suit code that has already checked the type.
 </Callout>
-
-## Check yourself
-
-<Reveal title="Why does every jsi::Array and jsi::String call take the runtime as an argument?">
-These objects are handles into one engine's memory, so reading, creating or converting them needs the engine that owns them. The runtime argument names it. That also shows the limit: a handle belongs to the runtime that made it, and the header forbids using a runtime from multiple threads at once, so a value is used with its own runtime and from one thread at a time.
-</Reveal>

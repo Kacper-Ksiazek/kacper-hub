@@ -1,0 +1,177 @@
+---
+title: Start UI-thread work from an effect
+type: case-study
+description: Write an action that needs UI-thread state as one worklet, start it from React with scheduleOnUI, and call it directly from gestures.
+tags: [react-native, reanimated, worklets, gesture-handler, ui-thread]
+order: 7
+created: 2026-11-23
+related: [gesture-driven-animation, react-native-worklets, react-native-gesture-handler, reanimated]
+source:
+  repo: https://github.com/Kacper-Ksiazek/swm-pokemony
+  pullRequest: https://github.com/Kacper-Ksiazek/swm-pokemony/pull/13
+  commit: 267f798b10c918e2b4a41e2c72fde7e514ec7102
+references:
+  - title: use-body-focus.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/stars-3d/screens/stars-3d/components/solar-system-scene/hooks/use-body-focus.ts
+    kind: repo
+  - title: use-scene-gestures.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/stars-3d/screens/stars-3d/components/solar-system-scene/hooks/use-scene-gestures.ts
+    kind: repo
+  - title: stars-3d-screen.tsx
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/stars-3d/screens/stars-3d/stars-3d-screen.tsx
+    kind: repo
+---
+
+## The practice
+
+When React decides that something should happen (a planet picked in a list) but the work depends on values that live on the *UI* thread (layout, positions a simulation writes every frame), write that work as one worklet. React starts it from an effect with `scheduleOnUI(fn, ...args)`. A gesture worklet that triggers the same action calls the function directly. The worklet reads the *UI*-thread values where they are, at the moment it runs.
+
+The mechanism (one focus worklet, two entry points) is in [[gesture-driven-animation]]. This lesson is about the choices that make it safe on a scene that never stops moving.
+
+## Why
+
+React does not hold the values the action needs. In the three-dimensional solar system, the bodies' world positions change every frame inside shared values, and the viewport size sits in a shared value. To compute the camera move on the *JS* thread, React would have to read those values with `get()`, and each read waits for the *UI* thread to answer ([[reanimated]]). By the time the animation starts, the bodies have moved on.
+
+Copying those values into React state is worse: it would mean a React render per frame for data React never draws.
+
+## In the example
+
+### The action is a worklet
+
+`use-body-focus.ts` turns a focus request into a camera move. `focusBodyOnUI` reads the viewport and the world positions, then animates three shared values:
+
+```ts
+const focusBodyOnUI = useCallback(
+  (targetIndex: number) => {
+    "worklet";
+
+    const { width, height } = viewport.get();
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+
+    const prevIndex = focusedIndex.get();
+    if (prevIndex !== targetIndex) {
+      const positions = worldPositions.get();
+      const prevPos = positions[prevIndex];
+      const nextPos = positions[targetIndex];
+
+      focusOffsetX.set(focusOffsetX.get() + prevPos.x - nextPos.x);
+      focusOffsetZ.set(focusOffsetZ.get() + prevPos.z - nextPos.z);
+      focusedIndex.set(targetIndex);
+
+      focusOffsetX.set(withTiming(0, { duration: FOCUS_TRANSITION_MS }));
+      focusOffsetZ.set(withTiming(0, { duration: FOCUS_TRANSITION_MS }));
+    }
+
+    const targetDistance = focusDistanceForBody({
+      bodySize: BODY_SIZES[targetIndex],
+      viewport: { width, height },
+    });
+    cameraDistance.set(withTiming(targetDistance, { duration: FOCUS_TRANSITION_MS }));
+  },
+  [cameraDistance, focusOffsetX, focusOffsetZ, focusedIndex, viewport, worldPositions],
+);
+```
+
+The function sits in `useCallback`, so it needs its own `"worklet"` line. The Babel plugin does not workletize a function inside `useCallback` on its own ([[gesture-driven-animation]]).
+
+### React starts it from an effect
+
+The same hook starts the worklet when React state asks for it. `focusRequest` is React state in `stars-3d-screen.tsx` (`useState<FocusRequest | null>(null)`), set when the user picks a body from the drawer or list:
+
+```ts
+useEffect(() => {
+  if (!focusRequest) {
+    return;
+  }
+
+  scheduleOnUI(focusBodyOnUI, focusRequest.index);
+}, [focusBodyOnUI, focusRequest]);
+```
+
+`scheduleOnUI` takes the worklet and its arguments in one call. The effect does not read any shared value itself. It only passes the index across.
+
+### A gesture calls it directly
+
+The hook also returns `focusBodyOnUI`, and `use-scene-gestures.ts` receives it as a parameter (`focusBodyOnUI: (targetIndex: number) => void`). The tap runs on the *UI* thread already, so it calls the worklet like any function:
+
+```ts
+const tapConfig = useMemo(
+  () => ({
+    maxDistance: TAP_MAX_DISTANCE_PX,
+    onActivate: (event: { x: number; y: number }) => {
+      "worklet";
+
+      const { width, height } = viewport.get();
+
+      if (width <= 0 || height <= 0) {
+        return;
+      }
+
+      const hitIndex = findTappedBody(event.x - width / 2, event.y - height / 2, projections.get());
+
+      if (hitIndex === -1) {
+        scheduleOnRN(onSelectBody, null);
+        return;
+      }
+
+      focusBodyOnUI(hitIndex);
+      scheduleOnRN(onSelectBody, hitIndex);
+    },
+  }),
+  [focusBodyOnUI, onSelectBody, projections, viewport],
+);
+```
+
+The tap is composed with pinch and pan through `useSimultaneousGestures(pinch, pan, tap)`. It starts the camera move on the *UI* thread with no round trip to React, and uses `scheduleOnRN` only to tell React which body to show in the drawer.
+
+## Variants and pitfalls
+
+### Rebase, then animate to zero
+
+The camera follows the focused body. Switching `focusedIndex` alone would jump the view to the new body in one frame. A fixed target point is no better, because the bodies keep orbiting while the camera travels, so the point is stale when the animation ends.
+
+`focusBodyOnUI` does both steps in one call:
+
+<Steps>
+  <Step title="Rebase">
+  Add the old position minus the new one to the focus offset, and switch `focusedIndex`. The camera now follows the new body, but the offset keeps the view exactly where it was.
+  </Step>
+  <Step title="Animate the offset to zero">
+  `withTiming(0)` shrinks the offset over `FOCUS_TRANSITION_MS`. The view glides onto the new body, which keeps moving the whole time.
+  </Step>
+</Steps>
+
+The second `set` replaces the first value with a timing that starts from it, as described in [[reanimated]]. Because the rebase adds to `focusOffsetX.get()`, a new focus during a running transition starts from the offset that is on screen now, not from zero.
+
+### Guard an unmeasured layout
+
+Both the worklet and the tap return early while `width` or `height` is 0 or less. A request that arrives before `onLayout` has written the viewport would otherwise compute a camera distance from a zero size. Every worklet that reads layout from a shared value needs this guard, because React may start it before the first layout.
+
+### What re-fires the effect
+
+The effect depends on `focusRequest`, an object in React state. Each request that stores a new object re-runs the effect, so picking the same body twice still starts the worklet, as long as each pick creates a new object. With a bare index in state, the second pick of the same index would not change state, and the effect would not run.
+
+### Who calls whom
+
+<Compare>
+  <Side title="From React" kicker="scheduleOnUI" icon="Workflow">
+  An effect on the *JS* thread reacts to state and queues the worklet on the *UI* thread with its arguments. Use it when the trigger is a button, a list, or anything else outside a gesture.
+  </Side>
+  <Side title="From a gesture" kicker="Direct call" icon="Smartphone">
+  A gesture worklet is already on the *UI* thread, so it calls the worklet directly and tells React afterwards with `scheduleOnRN`. Use it when the finger is the trigger.
+  </Side>
+</Compare>
+
+Either way, the animation is written once.
+
+## Checklist
+
+- Write an action that reads layout or simulation state as one worklet, with `"worklet"` first when it sits in `useCallback`.
+- Start it from React with `scheduleOnUI(fn, ...args)` in an effect, and pass only plain arguments across.
+- Call it directly from gesture worklets, then tell React with `scheduleOnRN`.
+- Read shared values inside the worklet, at the moment it runs, instead of copying them into React state.
+- Return early while the measured layout is 0.
+- For a moving target, rebase the offset and animate it to zero.
+- Store each request as a new object when repeating the same request must run the action again.

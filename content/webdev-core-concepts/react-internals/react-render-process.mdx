@@ -234,6 +234,6 @@ Concurrent rendering may call a component, throw away the result and call it aga
 
 ## Does the child re-render?
 
-<Reveal title="A parent calls setCount(count) with the same value, and a memo-less child receives a new inline object prop on every parent render. Which renders happen, and what does commit write to the DOM?">
+### A parent calls setCount(count) with the same value, and a memo-less child receives a new inline object prop on every parent render. Which renders happen, and what does commit write to the DOM?
+
 `setCount(count)` passes a value that `Object.is` finds equal to the current state, so React bails out. Often it skips the render entirely. In some cases it still calls the parent once to confirm the result, then discards that render without rendering the children or committing anything. When the parent renders for a real change, the child renders too: without `memo`, a child renders whenever its parent renders, and the new inline object would fail a shallow comparison under `memo` anyway. Commit then writes nothing to the *DOM* if the host output is identical to the previous one. Rendering a component is not committing it.
-</Reveal>

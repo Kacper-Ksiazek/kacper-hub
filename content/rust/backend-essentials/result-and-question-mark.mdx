@@ -1,0 +1,78 @@
+---
+title: Result i operator ?
+type: note
+description: Jak działa Result<T, E>, co dokładnie robi operator ? i kiedy wolno użyć unwrap lub expect.
+tags: [rust, result, error-handling, question-mark]
+created: 2026-11-27
+updated: 2026-11-27
+order: 6
+related: [rust-80-20-map, option, error-layers-with-thiserror, async-await, rust-backend-quiz]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+---
+## Każde I/O zwraca Result
+
+`Result<T, E>` to enum z dwoma wariantami: `Ok(T)` niesie wartość, `Err(E)` niesie błąd. Odczyt z bazy, zapis, parsowanie liczby z tekstu: żadna z tych operacji nie rzuca wyjątku, tylko oddaje `Result`. Kompilator nie pozwoli użyć wartości `T`, dopóki nie rozbierzesz wyniku, więc nie da się przypadkiem pominąć błędu. Jeśli brak wartości nie jest awarią (nie ma wiersza), operacja zwraca `Option`, o czym jest [[option]]. Cały _I/O_ serwera jest też `async`, więc wynik zwykle czeka za `.await` ([[async-await]]).
+
+## Operator ? krok po kroku
+
+Operator `?` skraca `match` na `Result` do jednego znaku. Działa w funkcji, która sama zwraca `Result`.
+
+<Steps>
+  <Step title="Oblicz wyrażenie">
+  Wyrażenie przed `?` ma typ `Result<T, E1>`. Przy `Ok` wartość `T` wychodzi jako wynik całego wyrażenia, a funkcja idzie do następnej linii.
+  </Step>
+  <Step title="Gałąź Err">
+  Przy `Err` funkcja kończy się natychmiast i zwraca ten błąd. Żadna dalsza linia się nie wykonuje.
+  </Step>
+  <Step title="Konwersja przez From">
+  Zwracany błąd `E1` zamienia się na typ błędu funkcji `E2` przez `impl From<E1> for E2`. Brak takiej implementacji to błąd kompilacji, nie błąd w czasie działania.
+  </Step>
+</Steps>
+
+## Gdzie ? zadziała
+
+O tym, czy `?` się skompiluje, decyduje sygnatura funkcji, w której go użyjesz.
+
+<Compare>
+  <Side title="Funkcja zwraca Result" kicker="Kompiluje się" icon="Workflow">
+  `?` działa, gdy typ błędu funkcji ma `From` dla typu błędu wyrażenia. Gdy oba typy są takie same, konwersja jest tożsamością.
+  </Side>
+  <Side title="Funkcja zwraca ()" kicker="Nie kompiluje się" icon="Shield">
+  Nie ma dokąd zwrócić błędu, więc kompilator odrzuca `?`. Zmień zwracany typ na `Result` albo obsłuż błąd przez `match`. W teście zwróć `Result` z samej funkcji testowej.
+  </Side>
+</Compare>
+
+## Łańcuch operacji z ?
+
+Wymyślony serwis rezerwacji: odczyt, walidacja, zapis. Każdy krok może zawieść, a mimo to ścieżka sukcesu czyta się jak zwykły kod.
+
+```rust
+pub async fn confirm(&self, id: u64) -> Result<Reservation, ServiceError> {
+    let mut reservation = self
+        .store
+        .find(id)
+        .await?                      // StoreError -> ServiceError przez From
+        .ok_or(ServiceError::NotFound)?;
+
+    reservation.ensure_can_confirm()?;   // walidacja zwraca Result
+
+    reservation.confirm();
+    self.store.save(&reservation).await?;
+
+    Ok(reservation)
+}
+```
+
+`find` zwraca `Result<Option<Reservation>, StoreError>`. Pierwszy `?` zdejmuje `Result` i konwertuje błąd portu na `ServiceError`. `ok_or` zamienia `None` na błąd domenowy, a drugi `?` przekazuje go wyżej. Walidacja i zapis działają tak samo. Gdyby którykolwiek krok zawiódł, funkcja skończyłaby się w tym miejscu, a `Ok(reservation)` w ostatniej linii wykonuje się tylko wtedy, gdy wszystkie kroki się udały. Skąd bierze się `From` i jak budować takie enumy, opisuje [[error-layers-with-thiserror]].
+
+## unwrap i expect: kiedy wolno
+
+<Callout tone="advice">
+`unwrap` i `expect` kończą program paniką, gdy dostaną `Err`. To dopuszczalne w testach i w inicjalizacji procesu, gdzie panika oznacza złą konfigurację (brak zmiennej środowiskowej przy starcie). W ścieżce żądania zastąp je przez `?` albo jawne mapowanie błędu, bo panika jednego żądania nie powinna być sposobem obsługi błędu. Gdy panika jest świadomą decyzją, użyj `expect("czytelny komunikat")`, żeby log mówił, co poszło nie tak.
+</Callout>

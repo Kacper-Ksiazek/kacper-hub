@@ -1,0 +1,132 @@
+---
+title: Keep state updaters pure
+type: case-study
+description: Compute only the next state inside a setState updater, and run haptics, shared-value writes, and phase changes in the handler after it.
+tags: [react-native, react, react-state, side-effects, strict-mode]
+order: 5
+created: 2026-11-23
+related: [react-render-process, reanimated, react-native-worklets]
+source:
+  repo: https://github.com/Kacper-Ksiazek/swm-pokemony
+  pullRequest: https://github.com/Kacper-Ksiazek/swm-pokemony/pull/13
+  commit: 267f798b10c918e2b4a41e2c72fde7e514ec7102
+references:
+  - title: use-racing-game-actions.ts
+    url: https://github.com/Kacper-Ksiazek/swm-pokemony/blob/267f798b10c918e2b4a41e2c72fde7e514ec7102/apps/04-reanimated/src/features/sensors/screens/sensors/hooks/use-racing-game/hooks/use-racing-game-actions.ts
+    kind: repo
+  - title: useState (react.dev)
+    url: https://react.dev/reference/react/useState
+    kind: docs
+---
+
+## The practice
+
+An updater passed to `setState(prev => next)` only computes the next state from `prev`. Side effects (haptics, a write to a shared value, a change of game phase or navigation) go in the event handler, after the `setState` call. It applies to every function that calls `setState`, including one the *UI* thread schedules with `scheduleOnRN`.
+
+## Why
+
+React queues the updater and runs it while it renders, which can be later than the `setState` call. In Strict Mode it calls updaters twice in development to surface impure ones. A side effect inside an updater can therefore fire twice, or at a moment the handler did not expect. Why purity matters to rendering is in [[react-render-process]].
+
+In the racing game, a collision vibrates the phone, lowers the base speed, and on the last life switches the phase to game over. Each of those is a side effect. Inside an updater, a doubled call means a doubled haptic or a second speed drop.
+
+## In the example
+
+### Before and after
+
+The frame loop calls `handleCollision` through `scheduleOnRN(handleCollision)` ([[react-native/case-studies/swm-pokemon-04-reanimated/game-loop|lesson 3]]). Commit `b6352d3` (its message includes "keep collision side effects out of setStats") moved the haptics and the phase change out of the updater in `hooks/use-racing-game-actions.ts`. Before, everything ran inside `setStats`:
+
+```ts
+setStats((prev) => {
+  const nextLives = Math.max(0, prev.lives - 1);
+  const nextBaseSpeed = Math.max(BASE_SPEED_KMH, baseSpeedKmh.get() - 20);
+  baseSpeedKmh.set(nextBaseSpeed);
+
+  if (nextLives === 0) {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+    phaseValue.set("gameover");
+    setPhase("gameover");
+  } else {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+  }
+
+  return { ...prev, lives: nextLives, streak: 0 };
+});
+```
+
+After, the haptics, `phaseValue.set`, and `setPhase` run after the `setStats` call:
+
+```ts
+const handleCollision = useCallback(() => {
+  let nextLives = 0;
+
+  setStats((prev) => {
+    nextLives = Math.max(0, prev.lives - 1);
+    const nextBaseSpeed = Math.max(BASE_SPEED_KMH, baseSpeedKmh.get() - 20);
+    baseSpeedKmh.set(nextBaseSpeed);
+
+    return {
+      ...prev,
+      lives: nextLives,
+      streak: 0,
+    };
+  });
+
+  if (nextLives === 0) {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+    phaseValue.set("gameover");
+    setPhase("gameover");
+  } else {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+  }
+}, [baseSpeedKmh, phaseValue, setPhase, setStats]);
+```
+
+## Variants and pitfalls
+
+<Callout tone="warning" title="The example is half way">
+The current code still carries two risks. Both follow from how React documents updaters, and neither is an observed bug in the app.
+</Callout>
+
+### A shared-value write is still in the updater
+
+`baseSpeedKmh.set(...)` is a side effect, and it is still inside the updater of `handleCollision`. `handleOvertake` in the same file writes `baseSpeedKmh.set(nextBaseSpeed)` inside its `setStats` updater too. The write is not idempotent: it reads `baseSpeedKmh.get()` and lowers it by 20. When Strict Mode runs the updater a second time in development, the second run would read the already lowered value and lower it again.
+
+### A value read out of the updater
+
+`let nextLives = 0` is assigned inside the updater and read right after `setStats` returns. That works only if React runs the updater synchronously during the `setStats` call. React documents that updaters run during the next render, so the outer read can see the initial `0`, and `0` is the branch that ends the game. Do not rely on an updater having run by the time `setState` returns.
+
+### The shape of the fix
+
+This is a sketch of the shape, not code from the pull request. It reads the current lives from a ref that mirrors the state, computes every next value outside the updater, and then sets state, writes the shared value, and runs the haptics in sequence:
+
+```ts
+// Sketch: not code from the pull request
+const livesRef = useRef(INITIAL_LIVES);
+
+const handleCollision = useCallback(() => {
+  const nextLives = Math.max(0, livesRef.current - 1);
+  const nextBaseSpeed = Math.max(BASE_SPEED_KMH, baseSpeedKmh.get() - 20);
+  livesRef.current = nextLives;
+
+  setStats((prev) => ({ ...prev, lives: nextLives, streak: 0 }));
+  baseSpeedKmh.set(nextBaseSpeed);
+
+  if (nextLives === 0) {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+    phaseValue.set("gameover");
+    setPhase("gameover");
+  } else {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+  }
+}, [baseSpeedKmh, phaseValue, setPhase, setStats]);
+```
+
+The updater is now a function of its input alone, so running it twice gives the same state. The ref has to be reset wherever the game resets its lives. Another shape keeps `lives` in a shared value or in a `useReducer` reducer and runs the effects in the handler. Whichever you pick, the handler decides the next values, and the updater or reducer only stores them.
+
+## Checklist
+
+- Write an updater as a pure function of `prev`.
+- Keep haptics, navigation, phase changes, and shared-value writes out of updaters.
+- Do not read a value out of an updater after `setState` returns.
+- Compute the next values first, then set state, then run the effects.
+- Run the screen under Strict Mode to catch an updater that is not pure.

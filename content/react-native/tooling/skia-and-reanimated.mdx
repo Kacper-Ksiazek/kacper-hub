@@ -110,6 +110,6 @@ export function AnimatedGradient() {
 
 ## When is Skia unnecessary?
 
-<Reveal title="Do you need Skia for a sliding card or fade?">
+### Do you need Skia for a sliding card or fade?
+
 No. Standard screen transitions (slide, fade, scale on `View`) need only [[reanimated]] and native layout. Reach for Skia when custom drawing (charts, signatures, game sprites, procedural backgrounds) is what you ship, not when you are animating stock *UI* chrome.
-</Reveal>
