@@ -4,9 +4,9 @@ type: cheatsheet
 description: "Ściągawka konstrukcji Rusta, które wracają w każdym backendzie HTTP z bazą, z kolejnością nauki i listą rzeczy do odłożenia."
 tags: [rust, backend, cheatsheet, learning-path]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 0
-related: [modules-and-visibility, ownership-and-borrowing, structs-enums-and-matching, option, result-and-question-mark, error-layers-with-thiserror, traits-as-ports, async-await, arc-clone-shared-state, closures-and-iterators, serde-json, http-request-path, sqlx-queries-and-transactions, testing-with-port-mocks, reading-compiler-errors, rust-backend-quiz]
+related: [syntax-symbols, variables-and-types, expressions-and-control-flow, methods-and-self, traits-and-impl, generics-and-trait-bounds, patterns-and-destructuring, macros-and-attributes, lifetimes-reading, cargo-basics, modules-and-visibility, ownership-and-borrowing, structs-enums-and-matching, option, result-and-question-mark, error-layers-with-thiserror, traits-as-ports, async-await, arc-clone-shared-state, closures-and-iterators, serde-json, http-request-path, sqlx-queries-and-transactions, testing-with-port-mocks, reading-compiler-errors, rust-backend-quiz, rust-syntax-quiz]
 references:
   - title: The Rust Programming Language
     url: https://doc.rust-lang.org/book/
@@ -22,6 +22,16 @@ Kolumna "Jak często" opisuje, jak często dana konstrukcja pojawia się w kodzi
 
 | Konstrukcja | Jak często | Do czego służy | Wpis |
 | --- | --- | --- | --- |
+| `let`, `mut`, typy liczbowe, `String`, krotka | codziennie | Zmienna, jej typ i to, czy można ją zmienić. `let mut count: u32 = 0;` to zmienna typu `u32`, którą wolno później zmieniać. | [[variables-and-types]] |
+| `fn`, `->`, blok jako wyrażenie, `if`, `for` | codziennie | Funkcja, typ zwracany po strzałce i reguła średnika: ostatnie wyrażenie bez `;` jest wynikiem bloku. | [[expressions-and-control-flow]] |
+| `impl Type`, `self`, `&self`, `Self`, `::` kontra `.` | codziennie | Metody typu, funkcje asocjowane (`Type::new()`) i wywołania na wartości (`value.method()`). | [[methods-and-self]] |
+| `trait`, `impl Trait for Type`, `derive` | codziennie | Nazwany zestaw zachowań i jego implementacja dla konkretnego typu. `impl From<A> for B` czyta się "naucz `B`, jak powstać z `A`". | [[traits-and-impl]] |
+| `<T>`, `T: Trait`, `where`, `impl Trait`, `dyn Trait` | często | Kod dla wielu typów naraz i ograniczenia, które ten typ musi spełnić. | [[generics-and-trait-bounds]] |
+| wzorce, `_`, `..`, `V(x)`, `V { x }`, `if let` | codziennie | Rozbiór krotki, struktury i wariantu enuma w `let`, `match` i argumentach. | [[patterns-and-destructuring]] |
+| `name!(...)`, `#[...]`, `#![...]` | codziennie | Makra (`println!`, `vec!`, `format!`) piszą kod podczas kompilacji, atrybuty (`#[derive]`, `#[tokio::main]`) opisują element pod sobą. | [[macros-and-attributes]] |
+| `'a`, `'static` | rzadko | Nazwa czasu życia pożyczki w sygnaturze. Wystarczy umieć ją przeczytać. | [[lifetimes-reading]] |
+| `Cargo.toml`, `cargo run`, `cargo test` | codziennie | Pakiet, zależności i polecenia, którymi buduje się i testuje projekt. | [[cargo-basics]] |
+| każdy symbol i słowo kluczowe | codziennie | Jedna tabela: `::`, `&`, `?`, `=>`, `\|x\|`, `'a` i reszta, z linkiem do wpisu, który je wyjaśnia. | [[syntax-symbols]] |
 | `use`, `mod`, `pub`, `pub(crate)` | codziennie | Skąd pochodzi nazwa (ścieżka z `::`) i kto może jej użyć. | [[modules-and-visibility]] |
 | własność, `&T`, `&mut T`, `&str` | codziennie | Dostęp do wartości bez jej przejmowania. Stoi na co drugiej sygnaturze. | [[ownership-and-borrowing]] |
 | `struct`, `enum`, `impl`, `match` | codziennie | Dane, jeden z wariantów (stan, błąd), metody i rozbiór wariantu. | [[structs-enums-and-matching]] |
@@ -40,10 +50,14 @@ Kolumna "Jak często" opisuje, jak często dana konstrukcja pojawia się w kodzi
 | `#[cfg(test)]`, `tests/`, atrapa portu | często | Testy serwisu bez bazy i testy routera. | [[testing-with-port-mocks]] |
 | komunikaty kompilatora | codziennie | Czytanie błędów borrow checkera i brakujących traitów. | [[reading-compiler-errors]] |
 
-Pierwsza lekcja to więc około piętnastu pojęć, a nie cały język.
+Pierwsza lekcja to więc około piętnastu pojęć backendu plus dziesięć wpisów składni, a nie cały język. Dziesięć pierwszych wierszy to sama składnia: bez nich nie da się przeczytać ani jednej sygnatury z kolejnych wierszy.
+
 ## Kolejność nauki
 
 <Steps>
+  <Step title="Składnia">
+  Najpierw alfabet: co znaczy `let`, `fn`, `::`, `&`, `impl X for Y`, `<T>`, `match`, `!` w `println!` i `#[...]` nad strukturą. Kod backendu jest gęsty od symboli, więc zanim pojawi się własność albo trait jako port, warto umieć odczytać każdy znak w linii `impl From<RepoError> for ServiceError {`. Wpisy: [[syntax-symbols]], [[variables-and-types]], [[expressions-and-control-flow]], [[methods-and-self]], [[traits-and-impl]], [[generics-and-trait-bounds]], [[patterns-and-destructuring]], [[macros-and-attributes]], [[lifetimes-reading]], [[cargo-basics]]. Sprawdzian: [[rust-syntax-quiz]].
+  </Step>
   <Step title="Dane i własność">
   Moduły, własność, pożyczki, `struct`, `enum` i `match`. Bez tego sygnatury są nieczytelne: w `fn confirm(&mut self, seats: u32) -> Reservation` każdy znak coś znaczy. Wpisy: [[modules-and-visibility]], [[ownership-and-borrowing]], [[structs-enums-and-matching]].
   </Step>
@@ -61,5 +75,5 @@ Pierwsza lekcja to więc około piętnastu pojęć, a nie cały język.
 ## Poza 20%: co odłożyć
 
 <Callout tone="advice">
-Makra proceduralne i deklaratywne, `unsafe`, własne implementacje `Future` i `Pin`, zaawansowane lifetimes, const generics oraz _HRTB_ nie blokują pracy przez pierwsze miesiące. Wracaj do nich, gdy konkretny błąd kompilatora tego wymaga, a nie na zapas.
+Makra proceduralne i deklaratywne, `unsafe`, własne implementacje `Future` i `Pin`, zaawansowane lifetimes, const generics oraz _HRTB_ nie blokują pracy przez pierwsze miesiące. Wracaj do nich, gdy konkretny błąd kompilatora tego wymaga, a nie na zapas. Używanie gotowych makr i czytanie `'a` w sygnaturze przydaje się za to od pierwszego dnia: [[macros-and-attributes]], [[lifetimes-reading]].
 </Callout>

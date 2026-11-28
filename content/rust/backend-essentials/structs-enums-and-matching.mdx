@@ -5,7 +5,8 @@ description: "Jak modelować dane i stany: struct jako wszystkie pola naraz, enu
 tags: [rust, struct, enum, pattern-matching, newtype]
 order: 4
 created: 2026-11-27
-related: [rust-80-20-map, ownership-and-borrowing, option, error-layers-with-thiserror, rust-backend-quiz]
+updated: 2026-11-28
+related: [rust-80-20-map, syntax-symbols, methods-and-self, traits-and-impl, generics-and-trait-bounds, patterns-and-destructuring, macros-and-attributes, expressions-and-control-flow, ownership-and-borrowing, option, error-layers-with-thiserror, rust-backend-quiz]
 references:
   - title: The Rust Programming Language
     url: https://doc.rust-lang.org/book/
@@ -42,6 +43,32 @@ impl Reservation {
 
 `new` to zwykła funkcja asocjowana, bez `self`, i tylko konwencja każe nazywać ją konstruktorem. `summary(&self)` pożycza rezerwację do odczytu, więc właściciel zostaje ten sam. `confirm(&mut self)` zmienia stan, dlatego wołający musi mieć zmienną zadeklarowaną jako `let mut`. Pola nie mają `pub`, więc spoza modułu nie da się zbudować `Reservation` literałem struktury: wejście prowadzi przez `new`.
 
+### Składnia struktury i impl krok po kroku
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `#[derive(Debug, Clone, PartialEq)]` | Atrybut nad strukturą. `#[...]` dotyczy elementu tuż pod nim, a `derive(...)` każe kompilatorowi wygenerować implementacje wymienionych traitów. Więcej w [[macros-and-attributes]]. |
+| `pub struct Reservation { ... }` | Definicja typu z nazwanymi polami. `pub` otwiera sam typ, nie pola. |
+| `id: u64,` | Pole: nazwa, dwukropek, typ. Przecinek oddziela pola, a przecinek po ostatnim jest dozwolony i przyjęty. |
+| `impl Reservation { ... }` | Blok metod tego typu (inherent impl). Bez słowa `for`, bo nie implementuje żadnego traitu. `impl Trait for Type` to inny zapis, opisany w [[traits-and-impl]]. |
+| `pub fn new(...) -> Self` | Funkcja asocjowana: nie ma `self` na liście argumentów, więc woła się ją na typie, `Reservation::new(...)`. `Self` to skrót od `Reservation` wewnątrz `impl`. |
+| `resource: impl Into<String>` | Argument dowolnego typu, który da się zamienić na `String`, więc działa i `"sala A"`, i gotowy `String`. To skrót od funkcji generycznej, opisanej w [[generics-and-trait-bounds]]. |
+| `Self { id, resource: resource.into(), seats, confirmed: false }` | Literał struktury. Samo `id` to skrót od `id: id`, gdy zmienna nazywa się jak pole. `resource.into()` robi właściwą konwersję na `String`. Brak średnika czyni to wartością zwracaną. |
+| `pub fn summary(&self) -> String` | Metoda: pierwszy argument `&self` to pożyczona rezerwacja, na której ją wołasz. |
+| `format!("#{} {} x{}", self.id, ...)` | Makro, które składa `String` z szablonu. Każde `{}` wstawia kolejny argument. `#` i `x` to zwykłe znaki w tekście. |
+| `self.confirmed = true;` | Zapis do pola przez `&mut self`. Średnik, bo to instrukcja, a metoda zwraca `()` (nic). |
+
+Wywołanie z zewnątrz pokazuje różnicę `::` i `.`:
+
+```rust
+let mut r = Reservation::new(7, "sala A", 4); // `::` na typie: funkcja asocjowana
+r.confirm();                                  // `.` na wartości: metoda z `&mut self`
+println!("{}", r.summary());                  // "#7 sala A x4"
+println!("{r:?}");                            // wypis przez `Debug` z `derive`
+```
+
+`r.confirm()` kompilator zamienia na `Reservation::confirm(&mut r)`, więc kropka sama bierze pożyczkę. Mechanizm `self`, `&self`, `&mut self` i `Self` opisuje [[methods-and-self]].
+
 Atrybut `derive` generuje implementacje pole po polu. `Debug` pozwala wypisać wartość przez `{:?}`, `Clone` robi głęboką kopię każdego pola, a `PartialEq` porównuje dwie rezerwacje pole po polu. Wszystkie pola muszą same implementować dany trait, inaczej `derive` się nie skompiluje. Większość typów domenowych dostaje ten zestaw, bo testy i logowanie go potrzebują.
 
 ## enum jako stan i błąd
@@ -66,9 +93,72 @@ pub fn label(state: &OrderState) -> String {
 
 Każdy wariant może nieść własne dane: `Paid` kwotę, `Shipped` numer przesyłki. Zamówienie nie ma więc pola `tracking`, gdy jeszcze nie wyszło z magazynu, a w `struct` z polami opcjonalnymi taki niemożliwy stan dałoby się zapisać. `match` jest wyrażeniem i zwraca wartość, tutaj `String`. Ten sam kształt służy do błędów: wariant to rodzaj porażki, a dane w wariancie to jej szczegóły (więcej w [[error-layers-with-thiserror]]).
 
+### Składnia enuma i match krok po kroku
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `pub enum OrderState { ... }` | Typ, którego wartość jest dokładnie jednym z wymienionych wariantów. W TypeScript najbliżej mu do unii z polem `kind`, tyle że kompilator sam pilnuje wariantów. |
+| `Draft,` | Wariant bez danych. |
+| `Paid { amount_cents: u64 },` | Wariant z nazwanymi polami, zapisanymi jak w strukturze. |
+| `state: &OrderState` | Funkcja pożycza stan do odczytu, więc wołający go nie traci. |
+| `match state { ... }` | Sprawdza wartość ramię po ramieniu, od góry, i wykonuje pierwsze pasujące. |
+| `OrderState::Draft => ...` | Ramię: wzorzec, strzałka `=>` i wyrażenie, którego wartość zwraca `match`. `OrderState::` to ścieżka do wariantu, bo warianty żyją w przestrzeni nazw swojego enuma. |
+| `,` po ramieniu | Przecinek oddziela ramiona. Ramię w klamrach `{ ... }` może go pominąć. |
+| `OrderState::Paid { amount_cents }` | Wzorzec, który pasuje do `Paid` i wyciąga pole do zmiennej o tej samej nazwie. Skoro `state` to `&OrderState`, `amount_cents` jest typu `&u64`. |
+| `format!("opłacone: {amount_cents}")` | `{amount_cents}` wstawia zmienną po nazwie, bez osobnego argumentu. |
+| `"szkic".to_string()` | Literał `&str` zamieniony na `String`, bo każde ramię musi zwrócić ten sam typ, a `format!` zwraca `String`. |
+
+Cały `match` jest ostatnim wyrażeniem funkcji, bez średnika, więc jego wartość jest wynikiem `label`. Reguła średnika i `match` jako wyrażenie są w [[expressions-and-control-flow]].
+
+## Trzy kształty wariantu
+
+Wariant enuma ma jeden z trzech kształtów, a wzorzec w `match` musi mieć ten sam kształt co definicja.
+
+```rust
+pub enum ReservationServiceError {
+    Closed,                                    // wariant bez danych
+    NotFound(u64),                             // wariant krotkowy: pola bez nazw
+    SeatTaken { event_id: u64, seat: String }, // wariant strukturalny: pola z nazwami
+}
+```
+
+Wzorzec ma kształt definicji: `NotFound(id)` albo `NotFound(_)` w nawiasach okrągłych, bo pola są pozycyjne, a `SeatTaken { seat, .. }` albo `SeatTaken { .. }` w klamrach, bo pola mają nazwy. `SeatTaken(_)` się nie skompiluje.
+
+Wariant krotkowy wybiera się, gdy pole jest jedno i jego znaczenie wynika z nazwy wariantu (`NotFound(u64)`, `Repo(RepoError)`). Strukturalny, gdy pól jest kilka albo nazwa pola mówi coś, czego typ nie mówi (`event_id` i `seat`). Pełną listę wzorców (zmiana nazwy `seat: s`, `@`, strażnicy `if`, alternatywy `A | B`) zbiera [[patterns-and-destructuring]].
+
 ## newtype
 
 Krotkowa struktura z jednym polem, na przykład `struct Email(String);` albo `struct OrderId(u64);`, tworzy osobny typ. Funkcja `fn send(to: Email, order: OrderId)` nie pozwoli zamienić argumentów miejscami, choć w środku oba to zwykły tekst lub liczba. Konstruktor jest miejscem na walidację: `Email::parse(&str) -> Result<Email, EmailError>` nie wpuści niepoprawnego adresu dalej, bo bez przejścia przez niego nikt nie zbuduje wartości. Koszt w czasie wykonania wynosi zero, ponieważ newtype ma tę samą reprezentację co pole. Zysk widać w sygnaturach, które przestają mieszać identyfikatory różnych encji.
+
+```rust
+pub struct OrderId(pub u64);
+pub struct Email(String);
+
+impl Email {
+    pub fn parse(raw: &str) -> Result<Email, EmailError> {
+        if raw.contains('@') {
+            Ok(Email(raw.to_string()))
+        } else {
+            Err(EmailError::MissingAt)
+        }
+    }
+}
+
+fn order_number() -> u64 {
+    let id = OrderId(1042);
+    id.0 // `.0` to pierwsze pole krotkowej struktury
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `struct OrderId(pub u64);` | Struktura krotkowa: pole bez nazwy, w nawiasach. `pub` przed typem pola otwiera je na zewnątrz. Średnik kończy definicję, bo nie ma klamer. |
+| `struct Email(String);` | Pole prywatne, więc spoza modułu nie da się napisać `Email(...)`: jedyną drogą jest `Email::parse`. |
+| `-> Result<Email, EmailError>` | Funkcja zwraca albo `Ok(Email)`, albo `Err(EmailError)`. Opis w [[result-and-question-mark]]. |
+| `if ... { Ok(...) } else { Err(...) }` | `if` jest wyrażeniem: wartość wybranej gałęzi jest wynikiem funkcji, bo całość stoi na końcu bez średnika. |
+| `'@'` | Literał znaku (`char`) w apostrofach. Tekst jest w cudzysłowach. |
+| `OrderId(1042)` | Budowa wartości: nazwa struktury wywołana jak funkcja. |
+| `id.0` | Dostęp do pola krotkowego po pozycji, liczonej od zera. Bez średnika, więc to wynik funkcji `order_number`. To samo działa dla zwykłej krotki: `(1, "a").1` daje `"a"`. |
 
 ## match, if let i let-else
 
@@ -84,8 +174,22 @@ Krotkowa struktura z jednym polem, na przykład `struct Email(String);` albo `st
   </Side>
 </Compare>
 
+### Składnia if let i let-else
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `if let WZORZEC = wartość { ... }` | Jeśli wartość pasuje do wzorca, wykonaj blok ze zmiennymi wyciągniętymi przez wzorzec. Jeśli nie, pomiń blok (albo wykonaj `else`). Pojedynczy `=` oznacza tu dopasowanie, a nie porównanie. |
+| `&state` | Dopasowanie do pożyczki, żeby nie przenieść `state`. Przez to `amount_cents` jest typu `&u64`. |
+| `audit(*amount_cents)` | `*` wyłuskuje referencję i kopiuje `u64`, bo `audit` przyjmuje liczbę, a nie pożyczkę. |
+| `let WZORZEC = wartość else { ... };` | Jeśli wzorzec pasuje, zmienne z niego żyją dalej w bieżącym bloku. Jeśli nie, wykonuje się `else`, który musi opuścić funkcję albo pętlę (`return`, `break`, `continue`, `panic!`). Kompilator odrzuci `else`, który po prostu się kończy. |
+| `return Err(NotShipped);` | Wczesne wyjście z funkcji zwracającej `Result`. Średnik na końcu całego `let ... else { ... };` jest obowiązkowy. |
+
+Zwykłe `let Some(x) = opt;` bez `else` się nie skompiluje, bo `opt` może być `None`, a `let` nie ma gdzie pójść w takim przypadku. Takie wzorce nazywa się obalalnymi (refutable) i dlatego istnieją `if let` oraz `let-else`. Szczegóły w [[patterns-and-destructuring]].
+
 ## Wyczerpanie match
 
 <Callout tone="fact" title="Kompilator pilnuje nowych wariantów">
 Dodanie wariantu do `enum` psuje kompilację w każdym `match`, który nie ma dzikiej karty. To pożądany efekt: kompilator wskazuje wszystkie miejsca wymagające decyzji. Dlatego unikaj `_` tam, gdzie nowy wariant powinien zmusić cię do namysłu. Ramię `_ => ...` przepuści go po cichu i błąd wyjdzie dopiero w działaniu.
 </Callout>
+
+Dzika karta `_` w ramieniu `_ => ...` pasuje do każdej wartości i niczego nie wiąże. Ten sam znak we wzorcu wariantu, `NotFound(_)`, pomija tylko jedno pole. W obu przypadkach `_` znaczy "jest tu wartość, ale jej nie używam".

@@ -4,9 +4,9 @@ type: note
 description: Jak działa Result<T, E>, co dokładnie robi operator ? i kiedy wolno użyć unwrap lub expect.
 tags: [rust, result, error-handling, question-mark]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 6
-related: [rust-80-20-map, option, error-layers-with-thiserror, async-await, rust-backend-quiz]
+related: [rust-80-20-map, option, error-layers-with-thiserror, async-await, traits-and-impl, generics-and-trait-bounds, methods-and-self, expressions-and-control-flow, patterns-and-destructuring, macros-and-attributes, variables-and-types, syntax-symbols, rust-backend-quiz]
 references:
   - title: The Rust Programming Language
     url: https://doc.rust-lang.org/book/
@@ -14,10 +14,55 @@ references:
   - title: Rust by Example
     url: https://doc.rust-lang.org/rust-by-example/
     kind: docs
+  - title: Rust std Result
+    url: https://doc.rust-lang.org/std/result/enum.Result.html
+    kind: docs
 ---
 ## Każde I/O zwraca Result
 
 `Result<T, E>` to enum z dwoma wariantami: `Ok(T)` niesie wartość, `Err(E)` niesie błąd. Odczyt z bazy, zapis, parsowanie liczby z tekstu: żadna z tych operacji nie rzuca wyjątku, tylko oddaje `Result`. Kompilator nie pozwoli użyć wartości `T`, dopóki nie rozbierzesz wyniku, więc nie da się przypadkiem pominąć błędu. Jeśli brak wartości nie jest awarią (nie ma wiersza), operacja zwraca `Option`, o czym jest [[option]]. Cały _I/O_ serwera jest też `async`, więc wynik zwykle czeka za `.await` ([[async-await]]).
+
+### Definicja i odczyt typu
+
+Definicja z biblioteki standardowej (bez atrybutów) mieści się w czterech liniach:
+
+```rust
+pub enum Result<T, E> {
+    Ok(T),
+    Err(E),
+}
+```
+
+`Result<T, E>` ma dwa parametry typu oddzielone przecinkiem: `T` to typ wartości przy sukcesie, `E` typ błędu. `Result<u32, ParseIntError>` czytaj "liczba `u32` albo błąd parsowania". `Result<(), StoreError>` to operacja, która przy sukcesie nie oddaje żadnej wartości: `()` (unit, pusta krotka) to odpowiednik `void` z _TS_, a `Ok(())` to jedyna wartość sukcesu takiego typu. Generyki opisuje [[generics-and-trait-bounds]], a `()` [[variables-and-types]].
+
+W _TS_ błąd leci wyjątkiem, którego sygnatura funkcji nie pokazuje. W Rust błąd jest częścią typu zwracanego, więc z samej sygnatury `fn parse(raw: &str) -> Result<u32, ParseIntError>` widać, że coś może się nie udać i co dokładnie. `Ok` i `Err` są w prelude, więc pisze się je bez przedrostka `Result::`.
+
+### Rozbieranie przez match
+
+Bez `?` każdy wynik rozbiera się przez `match`. Przykład parsuje numer miejsca z tekstu:
+
+```rust
+use std::num::ParseIntError;
+
+fn parse_seat(raw: &str) -> Result<u32, ParseIntError> {
+    match raw.trim().parse::<u32>() {
+        Ok(n) => Ok(n),
+        Err(e) => Err(e),
+    }
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `use std::num::ParseIntError;` | Import typu z modułu `num` biblioteki `std`. `::` oddziela kolejne poziomy ścieżki, jak `/` w ścieżce pliku. |
+| `raw: &str` | Argument to pożyczony widok na tekst ([[ownership-and-borrowing]]). |
+| `raw.trim()` | Metoda zwraca tekst bez białych znaków na początku i końcu. |
+| `.parse::<u32>()` | Parsuje tekst na liczbę. `::<u32>` to turbofish: jawnie podaje typ docelowy, bo `parse` umie parsować na wiele typów. |
+| `Ok(n) => Ok(n)` | Lewa strona to wzorzec (wyciąga liczbę do `n`), prawa buduje nowy `Ok` z tą samą liczbą ([[patterns-and-destructuring]]). |
+| `Err(e) => Err(e)` | Błąd przechodzi wyżej bez zmian. |
+| brak średnika po `match` | Cały `match` jest ostatnim wyrażeniem funkcji, więc jego wartość jest wynikiem ([[expressions-and-control-flow]]). |
+
+Ten `match` niczego nie dodaje, tylko przepuszcza błąd. Dokładnie ten szablon skraca `?` z następnej sekcji: ciało całej funkcji to wtedy `Ok(raw.trim().parse::<u32>()?)`.
 
 ## Operator ? krok po kroku
 
@@ -35,6 +80,21 @@ Operator `?` skraca `match` na `Result` do jednego znaku. Działa w funkcji, kt�
   </Step>
 </Steps>
 
+### Na co rozwija się ?
+
+Te trzy kroki to dosłownie kod, który kompilator wstawia w miejsce `?`. Poniższy zapis pokazuje kształt rozwinięcia (prawdziwe rozwinięcie używa wewnętrznego traitu `Try`, ale zachowuje się tak samo):
+
+```rust
+// let n = raw.parse::<u32>()?;
+// znaczy mniej więcej:
+let n = match raw.parse::<u32>() {
+    Ok(value) => value,
+    Err(err) => return Err(From::from(err)),
+};
+```
+
+`Ok(value) => value` oddaje samą wartość, bez opakowania, więc `n` ma typ `u32`. `return` w gałęzi `Err` kończy całą funkcję, a nie tylko `match`. `From::from(err)` wywołuje konwersję z traitu `From`. Kompilator sam wybiera, którą implementację użyć, patrząc na typ błędu w sygnaturze funkcji. Zapis `impl From<E1> for E2` czytaj słowo po słowie: "oto implementacja (`impl`) kontraktu `From<E1>` dla (`for`) typu `E2`", czyli "naucz `E2`, jak powstać z `E1`". Pełny opis traitów i słowa `for` w tym miejscu jest w [[traits-and-impl]].
+
 ## Gdzie ? zadziała
 
 O tym, czy `?` się skompiluje, decyduje sygnatura funkcji, w której go użyjesz.
@@ -47,6 +107,36 @@ O tym, czy `?` się skompiluje, decyduje sygnatura funkcji, w której go użyjes
   Nie ma dokąd zwrócić błędu, więc kompilator odrzuca `?`. Zmień zwracany typ na `Result` albo obsłuż błąd przez `match`. W teście zwróć `Result` z samej funkcji testowej.
   </Side>
 </Compare>
+
+### Test i main zwracające Result
+
+Funkcja testowa i `main` mogą zwracać `Result`, a wtedy `?` działa także w nich. Test kończy się porażką, gdy zwróci `Err`.
+
+```rust
+#[test]
+fn parses_seat_number() -> Result<(), std::num::ParseIntError> {
+    let n: u32 = "12".parse()?;
+    assert_eq!(n, 12);
+    Ok(())
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let port: u16 = std::env::var("PORT")?.parse()?;
+    println!("port {port}");
+    Ok(())
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `#[test]` | Atrybut: oznacza funkcję jako test uruchamiany przez `cargo test` ([[macros-and-attributes]], [[cargo-basics]]). |
+| `let n: u32 = "12".parse()?;` | Tu typ docelowy wynika z adnotacji `: u32`, więc turbofish nie jest potrzebny. |
+| `assert_eq!(n, 12);` | Makro: gdy wartości się różnią, test kończy się paniką z obiema wartościami w komunikacie. |
+| `Ok(())` | Wartość sukcesu dla typu `Result<(), _>`. Podwójny nawias: zewnętrzny to wariant `Ok`, wewnętrzny to unit `()`. |
+| `Box<dyn std::error::Error>` | "Dowolny błąd w pudełku na stercie". `dyn` oznacza obiekt traitu: konkretny typ błędu jest nieznany w kompilacji ([[generics-and-trait-bounds]]). Do takiego typu `?` skonwertuje każdy błąd implementujący `Error`. |
+| `std::env::var("PORT")?.parse()?` | Dwa `?` w jednej linii: pierwszy obsługuje brak zmiennej środowiskowej, drugi zły format liczby. Oba różne błędy trafiają do tego samego `Box<dyn Error>`. |
+
+`Box<dyn Error>` jest wygodny w `main` i skryptach. W kodzie serwisu lepiej sprawdza się własny enum błędu, bo wywołujący może rozróżnić przypadki przez `match` ([[error-layers-with-thiserror]]).
 
 ## Łańcuch operacji z ?
 
@@ -71,8 +161,90 @@ pub async fn confirm(&self, id: u64) -> Result<Reservation, ServiceError> {
 
 `find` zwraca `Result<Option<Reservation>, StoreError>`. Pierwszy `?` zdejmuje `Result` i konwertuje błąd portu na `ServiceError`. `ok_or` zamienia `None` na błąd domenowy, a drugi `?` przekazuje go wyżej. Walidacja i zapis działają tak samo. Gdyby którykolwiek krok zawiódł, funkcja skończyłaby się w tym miejscu, a `Ok(reservation)` w ostatniej linii wykonuje się tylko wtedy, gdy wszystkie kroki się udały. Skąd bierze się `From` i jak budować takie enumy, opisuje [[error-layers-with-thiserror]].
 
+### Składnia krok po kroku
+
+Fragmenty snippetu w kolejności, w jakiej je czytasz:
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `pub async fn confirm` | Publiczna (`pub`) funkcja asynchroniczna (`async`). Wynik trzeba poczekać przez `.await` po stronie wywołującego. |
+| `&self` | Metoda pożycza serwis tylko do odczytu. Stoi w bloku `impl` serwisu, którego tu nie widać ([[methods-and-self]]). |
+| `-> Result<Reservation, ServiceError>` | Sukces oddaje rezerwację, porażka błąd serwisu. Ten `ServiceError` decyduje, do czego `?` konwertuje błędy. |
+| `let mut reservation` | `mut` pozwala później zmienić zmienną. Bez niego `reservation.confirm()` się nie skompiluje, bo `confirm` bierze `&mut self` ([[variables-and-types]]). |
+| `self.store.find(id)` | Pole `store` serwisu (port, zob. [[traits-as-ports]]) i jego metoda `find`. |
+| `.await?` | Najpierw `.await` czeka na `Result`, potem `?` go rozbiera. Kolejność jest istotna: `?` działa na `Result`, a przed `.await` jest dopiero przyszłość (`Future`). |
+| `.ok_or(ServiceError::NotFound)?` | `NotFound` jest tu wariantem bez danych, więc pisze się go bez nawiasów. `ok_or` daje `Result`, a `?` go rozbiera. Wynik to gotowa `Reservation`. |
+| `reservation.ensure_can_confirm()?;` | Metoda zwraca `Result<(), ServiceError>`. `?` przy sukcesie daje `()`, a średnik tę pustą wartość odrzuca. |
+| `reservation.confirm();` | Zmiana stanu w pamięci. Metoda nic nie zwraca, więc nie ma `?`. |
+| `self.store.save(&reservation)` | `&` pożycza rezerwację do zapisu. Serwis nadal ją posiada i może ją za chwilę zwrócić. |
+| `Ok(reservation)` | Bez średnika: ostatnie wyrażenie to wynik funkcji ([[expressions-and-control-flow]]). Opakowanie w `Ok` jest konieczne, bo typ zwracany to `Result`. |
+
+### Walidacja zwracająca Result
+
+Metoda `ensure_can_confirm` może wyglądać tak (wymyślony kształt):
+
+```rust
+#[derive(Debug, PartialEq)]
+pub enum Status {
+    Pending,
+    Confirmed,
+}
+
+impl Reservation {
+    pub fn ensure_can_confirm(&self) -> Result<(), ServiceError> {
+        if self.status != Status::Pending {
+            return Err(ServiceError::AlreadyConfirmed);
+        }
+        Ok(())
+    }
+
+    pub fn confirm(&mut self) {
+        self.status = Status::Confirmed;
+    }
+}
+```
+
+`#[derive(PartialEq)]` generuje porównanie, bez którego `!=` na enumie się nie skompiluje. `return Err(...)` to wczesne wyjście z funkcji, a `Ok(())` na końcu to ścieżka sukcesu. `confirm(&mut self)` dostaje pożyczkę z prawem zapisu, więc może zmienić pole `status`.
+
+## Inne metody Result
+
+Obok `?` codziennie wracają te metody. Wiele z nich ma odpowiednik w [[option]].
+
+| Metoda | Co robi | Typowa sytuacja |
+| --- | --- | --- |
+| `map_err(f)` | Zamienia typ błędu, wartość zostawia. | Błąd biblioteki na wariant własnego enuma, gdy brak `From`. |
+| `map(f)` | Zamienia wartość, błąd zostawia. | Wyciągnięcie pola z udanego wyniku. |
+| `and_then(f)` | Kolejny krok, który sam zwraca `Result`. | Parsowanie, potem walidacja. |
+| `ok()` | Zamienia `Result<T, E>` na `Option<T>`, gubiąc błąd. | Błąd jest bez znaczenia, liczy się tylko obecność. |
+| `unwrap_or(v)` / `unwrap_or_else(f)` | Wartość albo domyślna przy błędzie. | Opcjonalna konfiguracja z sensownym domyślnym. |
+| `is_ok()` / `is_err()` | Tylko sprawdza wariant. | Warunek w teście lub w `if`. |
+
+```rust
+let limit: u32 = std::env::var("MAX_SEATS")
+    .ok()
+    .and_then(|raw| raw.parse().ok())
+    .unwrap_or(100);
+```
+
+`.ok()` zamienia brak zmiennej na `None`, closure `|raw| raw.parse().ok()` próbuje sparsować tekst i przy błędzie też daje `None`, a `unwrap_or(100)` wstawia wartość domyślną. Closure opisuje [[closures-and-iterators]].
+
 ## unwrap i expect: kiedy wolno
 
 <Callout tone="advice">
 `unwrap` i `expect` kończą program paniką, gdy dostaną `Err`. To dopuszczalne w testach i w inicjalizacji procesu, gdzie panika oznacza złą konfigurację (brak zmiennej środowiskowej przy starcie). W ścieżce żądania zastąp je przez `?` albo jawne mapowanie błędu, bo panika jednego żądania nie powinna być sposobem obsługi błędu. Gdy panika jest świadomą decyzją, użyj `expect("czytelny komunikat")`, żeby log mówił, co poszło nie tak.
 </Callout>
+
+### Jak wygląda panika
+
+Przykład z inicjalizacji procesu i komunikat, który zobaczysz w terminalu, gdy zmiennej brakuje:
+
+```rust
+let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set");
+```
+
+```text
+thread 'main' panicked at src/main.rs:4:45:
+DATABASE_URL must be set: NotPresent
+```
+
+`thread 'main'` mówi, który wątek padł, a `src/main.rs:4:45` to plik, linia i kolumna wywołania `expect`. Dalej stoi twój komunikat, a po dwukropku błąd w formacie `Debug` (`NotPresent` to wariant `std::env::VarError`). Przy `unwrap()` zamiast twojego komunikatu zobaczysz ogólne `called Result::unwrap() on an Err value`, dlatego `expect` lepiej się czyta w logu.

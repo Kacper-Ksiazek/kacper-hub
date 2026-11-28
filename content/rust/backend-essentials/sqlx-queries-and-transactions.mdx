@@ -4,9 +4,9 @@ type: note
 description: "Jak wygląda jedno zapytanie w adapterze: bind, wybór fetch, mapowanie wiersza na strukturę i transakcja, oraz czym różni się makro od funkcji."
 tags: [rust, sqlx, sql, transactions, adapters]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 14
-related: [rust-80-20-map, traits-as-ports, option, error-layers-with-thiserror, async-await, rust-backend-quiz]
+related: [rust-80-20-map, traits-as-ports, option, error-layers-with-thiserror, async-await, rust-backend-quiz, traits-and-impl, generics-and-trait-bounds, macros-and-attributes, variables-and-types, methods-and-self, ownership-and-borrowing, closures-and-iterators, structs-enums-and-matching, syntax-symbols]
 references:
   - title: sqlx documentation
     url: https://docs.rs/sqlx/latest/sqlx/
@@ -40,6 +40,8 @@ Jedno zapytanie przechodzi trzy kroki: tekst z parametrami, wybór sposobu pobra
   `sqlx::query` i `query_as` przyjmują zwykły tekst. Budują się bez bazy i pozwalają składać zapytanie dynamicznie. Cena: błąd w _SQL_ lub niezgodny typ wychodzi dopiero przy uruchomieniu, więc potrzebujesz testu z prawdziwą bazą.
   </Side>
 </Compare>
+
+Wykrzyknik odróżnia te dwa style w kodzie: `query!(...)` to wywołanie makra, które generuje kod w czasie kompilacji, a `query(...)` to zwykła funkcja, zob. [[macros-and-attributes]].
 
 ## Zapytanie w adapterze
 
@@ -86,6 +88,79 @@ impl TicketStore for SqlStore {
 
 `bind(id.0)` dopina wartość do `$1`. `fetch_optional` daje `Option<TicketRow>`, a `?` po `.await` zamienia `sqlx::Error` na `StoreError`, bo `#[from]` wygenerował `impl From`. Na końcu `map` przepuszcza wiersz przez konwersję na model domenowy. Serwis dostaje `Option<Ticket>` i sam zdecyduje, czy `None` to `NotFound`. Kolumna `seat` jest `Option<String>`, bo w bazie może być pusta.
 
+### Składnia adaptera krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `#[derive(sqlx::FromRow)]` | Atrybut nad structem. `derive` każe kompilatorowi wygenerować `impl sqlx::FromRow for TicketRow`, czyli kod, który czyta kolumnę `id` do pola `id`, kolumnę `event` do pola `event` itd. Nazwy pól muszą odpowiadać nazwom kolumn w `SELECT`. |
+| `struct TicketRow { id: i64, ... }` | Struktura z nazwanymi polami, zapis `nazwa: Typ`. Brak `pub` oznacza, że typ jest prywatny dla modułu adaptera: reszta aplikacji go nie widzi, zob. [[modules-and-visibility]]. |
+| `i64` | Liczba całkowita ze znakiem, 64 bity. Odpowiada kolumnie `BIGINT` w Postgresie, zob. [[variables-and-types]]. |
+| `Option<String>` | Pole, które może być puste. Kolumna z _NULL_ zamienia się w `None`, a wartość w `Some(tekst)`. Rust nie ma `null`, więc brak wartości zawsze widać w typie. |
+| `impl From<TicketRow> for Ticket` | „Naucz `Ticket`, jak powstać z `TicketRow`”. `impl` to implementacja, `From<TicketRow>` to trait z parametrem (z czego), a `for Ticket` mówi, który typ dostaje tę umiejętność, zob. [[traits-and-impl]]. |
+| `fn from(r: TicketRow) -> Self` | Jedyna metoda traita `From`. Bierze wiersz na własność (bez `&`), więc może przenieść jego pola bez kopiowania. `Self` to typ z nagłówka `impl`, czyli `Ticket`. |
+| `Ticket { id: TicketId(r.id), event: r.event, seat: r.seat }` | Literał struktury `Ticket`. `TicketId(r.id)` buduje newtype z liczby (opis niżej). `r.event` przenosi `String` z wiersza do biletu, co jest dozwolone, bo funkcja jest właścicielem `r`. |
+| `#[derive(Debug, thiserror::Error)]` | Dwa derive naraz: `Debug` (wypisanie dla programisty) i `Error` z crate'a `thiserror`. |
+| `#[error("database failure")]` | Atrybut `thiserror`: tekst, który zwróci `Display` dla tego wariantu. |
+| `Db(#[from] sqlx::Error)` | Wariant krotkowy przenoszący `sqlx::Error`. `#[from]` generuje `impl From<sqlx::Error> for StoreError`, dzięki czemu działa `?`, zob. [[error-layers-with-thiserror]]. |
+| `pool: sqlx::PgPool` | Typ podany pełną ścieżką zamiast `use`. `PgPool` to pula połączeń z Postgresem, którą można bezpiecznie dzielić. |
+| `#[async_trait::async_trait]` | Ten sam atrybut co `#[async_trait]`, tylko z pełną ścieżką (crate `async_trait`, makro `async_trait`). Pozwala pisać `async fn` w traicie, zob. [[traits-as-ports]]. |
+| `async fn find(&self, id: TicketId)` | Metoda pożycza adapter (`&self`), a identyfikator przyjmuje na własność, zob. [[methods-and-self]]. |
+| `Result<Option<Ticket>, StoreError>` | Trzy możliwe wyniki: `Err(e)` to awaria bazy, `Ok(None)` to brak biletu, `Ok(Some(t))` to znaleziony bilet. |
+| `Ok(row.map(Ticket::from))` | `Ok` opakowuje wynik sukcesu. `row.map(...)` działa na `Option` (opis niżej). Brak średnika: to wartość zwracana z funkcji. |
+
+### Turbofish w `query_as::<_, TicketRow>`
+
+`query_as` to funkcja generyczna z dwoma parametrami typu: pierwszy to baza danych (`DB`), drugi to typ wiersza wyniku (`O`). Nawiasy ostre po `::` podają te typy jawnie. Ten zapis `::<...>` nazywa się turbofish. Dwukropki są potrzebne, bo w wyrażeniu samo `query_as<` kompilator czytałby jako „mniejsze niż”.
+
+```rust
+sqlx::query_as::<_, TicketRow>("SELECT ...")
+//              ^  ^
+//              |  typ wiersza: podany jawnie
+//              baza: _ czyli "wywnioskuj sam"
+```
+
+`_` w miejscu typu znaczy: kompilatorze, ustal ten typ sam. Tutaj ustali go z `&self.pool` przekazanego do `fetch_optional`: pula jest Postgresowa, więc `DB` to `Postgres`. Drugiego parametru kompilator nie zgadnie z niczego, bo `TicketRow` nie pada nigdzie indziej w wyrażeniu, więc trzeba go wpisać. Ogólny mechanizm generyków i turbofisha: [[generics-and-trait-bounds]].
+
+### Łańcuch wywołań
+
+Linie zaczynające się od kropki to dalszy ciąg jednego wyrażenia. Średnik stoi dopiero po `.await?`, na końcu całego łańcucha.
+
+| Krok | Co zwraca |
+| --- | --- |
+| `sqlx::query_as::<_, TicketRow>("...")` | Obiekt zapytania (budowniczy). Nic jeszcze nie poszło do bazy. |
+| `.bind(id.0)` | Ten sam obiekt z dopiętą wartością dla `$1`. Każdy kolejny `bind` dopina następny parametr (`$2`, `$3`). |
+| `.fetch_optional(&self.pool)` | `Future`, który po uruchomieniu wyśle zapytanie przez połączenie z puli. `&self.pool` to pożyczka pola `pool` (czytaj `&(self.pool)`). |
+| `.await` | Uruchamia zapytanie i czeka: wynik to `Result<Option<TicketRow>, sqlx::Error>`. |
+| `?` | Przy `Err` kończy funkcję z `StoreError`, przy `Ok` zostawia `Option<TicketRow>` w zmiennej `row`. |
+
+Każda metoda budowniczego bierze obiekt i zwraca go dalej, dlatego da się je łańcuchować. To ten sam styl co `Router::new().route(...)` w [[http-request-path]].
+
+### Newtype: `TicketId(r.id)` i `id.0`
+
+`TicketId` to struktura krotkowa z jednym polem, czyli newtype: nowa nazwa typu nałożona na `i64`. Pola struktury krotkowej nie mają nazw, więc czyta się je numerem, `.0` to pierwsze pole.
+
+```rust
+pub struct TicketId(pub i64);
+pub struct UserId(pub i64);
+
+let id = TicketId(7); // budowa: nazwa typu i wartość w nawiasach
+let raw: i64 = id.0;  // odczyt: pierwsze pole
+```
+
+`pub` przed `i64` udostępnia samo pole, inaczej `.0` działałby tylko w module, który zdefiniował typ. Zysk: `TicketId` i `UserId` to dwa różne typy, więc pomyłka argumentów w `transfer_ticket(id, from, to)` to błąd kompilacji, choć w bazie obie wartości są zwykłym `BIGINT`. Do `bind` trafia surowe `id.0`, bo baza zna `i64`, a nie `TicketId`. Więcej o newtype: [[structs-enums-and-matching]].
+
+### `row.map(Ticket::from)`: funkcja jako argument
+
+`Option::map` bierze funkcję i stosuje ją do wartości w środku: `Some(wiersz)` staje się `Some(bilet)`, a `None` zostaje `None` i funkcja w ogóle się nie wywoła. `Ticket::from` to ścieżka do funkcji `from` z `impl From<TicketRow> for Ticket`, przekazana bez nawiasów, czyli bez wywołania.
+
+```rust
+row.map(Ticket::from)            // przekazanie funkcji po nazwie
+row.map(|r| Ticket::from(r))     // to samo przez closure
+row.map(Into::into)              // to samo przez Into; typ docelowy z sygnatury
+```
+
+Pierwsza forma jest najkrótsza i najczęstsza. Zapis `|r| ...` to closure (funkcja anonimowa z parametrem `r`), zob. [[closures-and-iterators]].
+
 ## Transakcja
 
 Gdy dwa zapisy muszą się udać razem albo wcale, adapter otwiera transakcję i wykonuje oba zapytania na tym samym uchwycie.
@@ -117,6 +192,49 @@ async fn transfer_ticket(
 ```
 
 Oba zapytania idą przez `&mut *tx`, nie przez `&self.pool`: pula mogłaby dać każdemu zapytaniu inne połączenie i wtedy transakcja niczego by nie obejmowała. Jeśli drugie zapytanie zawiedzie, `?` kończy funkcję, `tx` wychodzi ze scope bez `commit` i `sqlx` robi rollback, więc bilet nie znika właścicielowi. Dopiero `commit` utrwala obie zmiany.
+
+### Składnia transakcji krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `-> Result<(), StoreError>` | `()` to typ jednostkowy („nic”). Sukces nie niesie wartości, liczy się tylko to, czy nie było błędu. |
+| `let mut tx = ...` | `let` tworzy zmienną, `mut` pozwala ją zmieniać i pożyczać mutowalnie. Bez `mut` zapis `&mut *tx` się nie skompiluje (`cannot borrow as mutable`). |
+| `self.pool.begin().await?` | `begin` pobiera jedno połączenie z puli i wysyła `BEGIN`. Wynik to `Transaction`, uchwyt, który posiada to połączenie do końca transakcji. |
+| `sqlx::query("...")` | Funkcja bez `_as`: nie mapuje wierszy, bo `DELETE` i `INSERT` nic nie zwracają. |
+| `.execute(&mut *tx)` | Wykonuje zapytanie na połączeniu transakcji (rozbiór niżej). Wynik zawiera liczbę zmienionych wierszy, tu pominiętą. |
+| `.await?;` | Średnik na końcu: wynik `execute` jest odrzucony, liczy się tylko to, że nie było błędu. |
+| `tx.commit().await?` | `commit` bierze `tx` na własność (`self`), wysyła `COMMIT` i zwraca połączenie do puli. Po tej linii `tx` nie istnieje. |
+| `Ok(())` | Sukces bez wartości. Bez średnika, bo to wartość zwracana z funkcji. |
+
+### `&mut *tx` czytany od środka
+
+`execute` potrzebuje czegoś, co implementuje trait `Executor`. Tę rolę pełni mutowalna pożyczka połączenia (`&mut PgConnection`), a nie sam uchwyt transakcji. Zapis `&mut *tx` dochodzi do niej w trzech ruchach.
+
+<Steps>
+  <Step title="tx: właściciel">
+  `tx` ma typ `Transaction<'static, Postgres>` (`'static`: transakcja z puli nie pożycza niczego krótko żyjącego, zob. [[lifetimes-reading]]). To struktura, która trzyma połączenie i pamięta, czy był `commit`.
+  </Step>
+  <Step title="*tx: połączenie w środku">
+  `*` to operator wyłuskania (deref). `Transaction` implementuje trait `DerefMut` z celem `PgConnection`, więc `*tx` znaczy „połączenie, które trzyma transakcja”. Nic się nie kopiuje ani nie przenosi, to tylko wskazanie miejsca.
+  </Step>
+  <Step title="&mut *tx: pożyczka połączenia">
+  `&mut` pożycza to połączenie mutowalnie na czas jednego wywołania. Wynik ma typ `&mut PgConnection`, który implementuje `Executor`. Pożyczka kończy się razem z instrukcją, więc `tx` nadal jest właścicielem i może obsłużyć drugie zapytanie, a potem `commit`.
+  </Step>
+</Steps>
+
+Taki ruch (wyłuskaj, a potem pożycz jeszcze raz) to reborrow. Dwie pozornie prostsze wersje nie działają:
+
+| Zapis | Co się stanie |
+| --- | --- |
+| `.execute(tx)` | `tx` przechodzi na własność do pierwszego zapytania. Drugie zapytanie i `commit` zgłoszą `use of moved value: tx`. |
+| `.execute(&mut tx)` | Typ to `&mut Transaction`, który w sqlx 0.7 i nowszych nie implementuje `Executor`. Kompilator zgłosi `the trait bound ... is not satisfied`. |
+| `.execute(&mut *tx)` | Pożyczka połączenia w środku. Działa i zostawia `tx` do dalszego użycia. |
+
+Operator `*` i różnicę między `&` a `&mut` opisuje [[ownership-and-borrowing]], a cały katalog symboli [[syntax-symbols]].
+
+### Rollback przez `Drop`
+
+Rollback przy błędzie nie wymaga osobnego kodu. `Transaction` implementuje trait `Drop`, czyli kod uruchamiany, gdy wartość wychodzi ze scope. Jeśli `?` kończy funkcję przed `commit`, `tx` znika, jego `Drop` widzi brak `commit` i zleca `ROLLBACK`. Po udanym `commit` uchwytu już nie ma, więc nie ma czego wycofywać.
 
 ## SQL tylko w adapterze
 

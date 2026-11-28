@@ -1,0 +1,233 @@
+---
+title: Cargo i crate
+type: cheatsheet
+description: "Package, crate i moduł, sekcje Cargo.toml, Cargo.lock, binarka a biblioteka, edycje i codzienne komendy cargo od new do tree."
+tags: [rust, syntax, cargo, cheatsheet, tooling]
+created: 2026-11-28
+updated: 2026-11-28
+order: 9
+related: [syntax-symbols, modules-and-visibility, macros-and-attributes, testing-with-port-mocks, reading-compiler-errors, rust-80-20-map]
+references:
+  - title: The Cargo Book
+    url: https://doc.rust-lang.org/cargo/
+    kind: book
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+---
+
+## Package, crate i moduł
+
+Trzy słowa opisują trzy poziomy organizacji kodu i łatwo je pomylić.
+
+| Pojęcie | Co to jest | Gdzie to widać |
+| --- | --- | --- |
+| package | projekt opisany jednym `Cargo.toml`, zawiera jeden lub więcej crate'ów | katalog z `Cargo.toml` |
+| crate | jednostka kompilacji: jedna binarka albo jedna biblioteka | `src/main.rs` lub `src/lib.rs` jako korzeń |
+| moduł | przestrzeń nazw wewnątrz crate'a, deklarowana przez `mod` | `mod repo;` i plik `src/repo.rs` |
+
+Zależność z crates.io, taka jak `tokio` czy `serde`, to też crate. W kodzie odwołujesz się do niej jej nazwą (`use tokio::sync::Mutex;`), a do własnego crate'a słowem `crate` (`use crate::domain::Order;`). Moduły i widoczność opisuje [[modules-and-visibility]].
+
+## Cargo.toml
+
+`Cargo.toml` to manifest package'u w formacie _TOML_: nazwa, wersja, edycja języka i zależności.
+
+```toml
+[package]
+name = "reservations"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+sqlx = { version = "0.8", features = ["postgres", "runtime-tokio"] }
+
+[dev-dependencies]
+mockall = "0.13"
+```
+
+`[package]` opisuje sam projekt. `[dependencies]` to biblioteki potrzebne w działającym programie, a `[dev-dependencies]` tylko w testach i przykładach. Zapis `"1"` to zakres zgodny z SemVer, czyli dowolna wersja `1.x.y` od `1.0.0` w górę, a `features` włącza opcjonalne części crate'a (bez `features = ["derive"]` nie zadziała `#[derive(Serialize)]`).
+
+## Cargo.lock
+
+`Cargo.lock` zapisuje dokładne wersje wszystkich zależności, także pośrednich, wybrane przy ostatnim buildzie. Dzięki niemu każdy build na innej maszynie i w _CI_ używa tych samych wersji. W aplikacji (serwis, narzędzie _CLI_) plik trafia do repozytorium, a zmienia go `cargo update` albo `cargo add`.
+
+## Binarka i biblioteka
+
+```text
+reservations/
+├── Cargo.toml
+├── Cargo.lock
+├── src/
+│   ├── main.rs        # crate binarny: fn main()
+│   ├── lib.rs         # crate biblioteczny: kod do użycia i testowania
+│   ├── domain.rs      # moduł `domain`, deklarowany w lib.rs przez `mod domain;`
+│   └── bin/
+│       └── migrate.rs # dodatkowa binarka `migrate`
+└── tests/
+    └── api.rs         # test integracyjny, widzi tylko publiczne API z lib.rs
+```
+
+`main.rs` daje program z funkcją `main`, a `lib.rs` bibliotekę bez `main`. Package może mieć oba: wtedy `main.rs` zwykle tylko uruchamia serwer, a cała logika siedzi w `lib.rs`, gdzie łatwo ją testować. Każdy plik w `src/bin/` to osobna binarka o nazwie pliku, a każdy plik w `tests/` to osobny test integracyjny.
+
+## Edycje
+
+`edition = "2021"` wybiera wydanie składni języka (2015, 2018, 2021, 2024): nowsza edycja zmienia kilka reguł, na przykład dodaje słowa kluczowe, a crate'y w różnych edycjach dalej ze sobą współpracują. Nowe projekty z `cargo new` dostają najnowszą edycję, a w istniejącym kodzie najczęściej spotkasz 2021.
+
+## Nowy projekt
+
+```sh
+cargo new reservations
+```
+
+Tworzy package z binarką (`src/main.rs`), plikiem `Cargo.toml` i repozytorium git.
+
+```sh
+cargo new reservations-core --lib
+```
+
+Tworzy package z biblioteką (`src/lib.rs`) zamiast binarki.
+
+## Kompilacja i uruchomienie
+
+```sh
+cargo check
+```
+
+Sprawdza typy i pożyczki bez generowania programu, więc działa najszybciej i nadaje się do pracy w pętli „zmiana, sprawdzenie”.
+
+```sh
+cargo build
+```
+
+Kompiluje projekt w trybie debug do `target/debug/`, z kontrolą przepełnień i bez optymalizacji.
+
+```sh
+cargo build --release
+```
+
+Kompiluje z optymalizacjami do `target/release/`. Ten build trafia na produkcję.
+
+```sh
+cargo run
+```
+
+Kompiluje i uruchamia binarkę package'u. Gdy binarek jest kilka (jak przy `src/bin/`), trzeba podać `--bin reservations` albo ustawić `default-run` w `[package]`.
+
+```sh
+cargo run --bin migrate -- --dry-run
+```
+
+Uruchamia binarkę z `src/bin/migrate.rs`, a wszystko po `--` przekazuje jako argumenty programu, nie samego `cargo`.
+
+## Testy
+
+```sh
+cargo test
+```
+
+Kompiluje i uruchamia wszystkie testy: jednostkowe z modułów `#[cfg(test)]`, integracyjne z `tests/` i przykłady w komentarzach `///` biblioteki.
+
+```sh
+cargo test reserve
+```
+
+Uruchamia tylko testy, których pełna nazwa zawiera tekst `reserve`, na przykład `service::tests::reserve_rejects_taken_seat`.
+
+```sh
+cargo test -- --nocapture
+```
+
+Pokazuje wyjście `println!` także z testów, które przeszły. Argumenty po `--` trafiają do programu uruchamiającego testy.
+
+```sh
+cargo test --test api
+```
+
+Uruchamia tylko test integracyjny z pliku `tests/api.rs`. Atrybuty testów i makra asercji opisuje [[macros-and-attributes]], a testy serwisu z mockami [[testing-with-port-mocks]].
+
+## Jakość kodu
+
+```sh
+cargo clippy
+```
+
+Uruchamia linter Clippy, który wskazuje podejrzane i nieidiomatyczne fragmenty, każdy z krótkim wyjaśnieniem i linkiem.
+
+```sh
+cargo clippy -- -D warnings
+```
+
+Traktuje każde ostrzeżenie jako błąd. Tak zwykle uruchamia się Clippy w _CI_.
+
+```sh
+cargo fmt
+```
+
+Formatuje cały kod według jednego, standardowego stylu (rustfmt).
+
+```sh
+cargo fmt --check
+```
+
+Tylko sprawdza formatowanie i kończy się błędem, gdy coś odbiega od stylu. Wersja dla _CI_.
+
+## Zależności
+
+```sh
+cargo add tokio --features full
+```
+
+Dopisuje `tokio` do `[dependencies]` w najnowszej zgodnej wersji i włącza feature `full`.
+
+```sh
+cargo add mockall --dev
+```
+
+Dopisuje zależność do `[dev-dependencies]`, czyli tylko dla testów.
+
+```sh
+cargo remove mockall
+```
+
+Usuwa zależność z `Cargo.toml`.
+
+```sh
+cargo update
+```
+
+Podnosi wersje w `Cargo.lock` do najnowszych, które pasują do zakresów z `Cargo.toml`.
+
+```sh
+cargo tree
+```
+
+Wypisuje drzewo zależności, także pośrednich.
+
+```sh
+cargo tree -i serde
+```
+
+Pokazuje odwrócone drzewo: które crate'y ciągną za sobą `serde`. Przydaje się, gdy ta sama biblioteka występuje w dwóch wersjach.
+
+## Dokumentacja i podgląd makr
+
+```sh
+cargo doc --open
+```
+
+Generuje dokumentację _HTML_ projektu i wszystkich zależności z komentarzy `///` i otwiera ją w przeglądarce, offline i w wersjach z `Cargo.lock`.
+
+```sh
+cargo install cargo-expand
+```
+
+Instaluje dodatkowe polecenie `cargo expand`. Bez `rustfmt` (`rustup component add rustfmt`) wynik nie jest sformatowany.
+
+```sh
+cargo expand --lib domain
+```
+
+`--lib` wybiera crate biblioteczny, w którym jest zadeklarowany moduł `domain`. Polecenie wypisuje kod tego modułu po rozwinięciu makr, więc widać, co dokładnie wygenerował `#[derive(...)]` albo `#[async_trait]`. `#[tokio::main]` z `main.rs` pokaże `cargo expand --bin reservations`. Czym są makra i atrybuty, opisuje [[macros-and-attributes]].

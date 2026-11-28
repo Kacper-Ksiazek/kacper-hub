@@ -1,0 +1,397 @@
+---
+title: Zmienne i typy
+type: note
+description: "let, mut i cieniowanie, adnotacje typów i inferencja, typy proste, krotki, tablice, slice, rzutowanie as, const, static i aliasy typów."
+tags: [rust, syntax, variables, types]
+created: 2026-11-28
+updated: 2026-11-28
+order: 1
+related: [syntax-symbols, expressions-and-control-flow, ownership-and-borrowing, generics-and-trait-bounds, patterns-and-destructuring, structs-enums-and-matching, traits-and-impl]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+  - title: The Rust Reference
+    url: https://doc.rust-lang.org/reference/
+    kind: docs
+  - title: Rust standard library
+    url: https://doc.rust-lang.org/std/
+    kind: docs
+---
+
+## let: nazwa dla wartości
+
+Każda zmienna w Ruście zaczyna się od słowa `let`. Najprostsza deklaracja wygląda tak:
+
+```rust
+let seats = 4;
+```
+
+Czytaj ją od lewej: `let` ogłasza nową zmienną, `seats` to jej nazwa, `=` wiąże z nią wartość, `4` to wartość, a `;` kończy instrukcję. Nazwy zmiennych i funkcji pisze się w `snake_case` (małe litery i podkreślniki), typy w `PascalCase`, a stałe w `SCREAMING_SNAKE_CASE`. Kompilator ostrzega, gdy złamiesz tę konwencję.
+
+### Domyślnie bez zmian
+
+Zmienna z samym `let` jest niemutowalna: po przypisaniu nie da się jej zmienić.
+
+```rust
+let seats = 4;
+seats = 5; // błąd kompilacji
+```
+
+Kompilator odpowiada błędem w rodzaju „cannot assign twice to immutable variable” i od razu podpowiada, żeby dopisać `mut`. W _TS_ ten domyślny stan odpowiada `const`, tylko że w Ruście dotyczy też zawartości: przez niemutowalną zmienną nie zmienisz ani pola struktury, ani elementu wektora.
+
+```rust
+let order = Order { id: 1, total_cents: 0 };
+order.total_cents = 500; // błąd: `order` nie jest `mut`
+```
+
+### mut: prawo do zmiany
+
+`mut` dopisuje się zaraz po `let`. Od tej chwili wolno przypisać nową wartość tego samego typu i zmieniać pola.
+
+```rust
+let mut total_cents: u64 = 0;
+total_cents += 1_500;
+total_cents += 2_000;
+
+let mut order = Order { id: 1, total_cents: 0 };
+order.total_cents = total_cents;
+```
+
+`mut` należy do zmiennej, a nie do wartości. Ta sama wartość przeniesiona do innej zmiennej bez `mut` znów staje się niemutowalna. To samo słowo pojawia się w pożyczce `&mut`, która daje prawo zmiany cudzej wartości (opis w [[ownership-and-borrowing]]).
+
+### Cieniowanie (shadowing)
+
+Drugi `let` z tą samą nazwą tworzy nową zmienną, która przykrywa poprzednią. Stara wartość dalej istnieje, ale nie da się już do niej dostać po nazwie.
+
+```rust
+let seat = "12";              // &str z formularza
+let seat: u32 = seat.parse()?; // nowa zmienna, nowy typ
+let seat = seat + 1;          // znowu nowa zmienna
+```
+
+W pierwszej linii `seat` to tekst. W drugiej powstaje nowe `seat` typu `u32`, a `seat.parse()` po prawej stronie widzi jeszcze stare `seat`, bo nowa zmienna istnieje dopiero po średniku. Ten zapis wraca w kodzie bardzo często przy parsowaniu: zamiast nazw `seat_str` i `seat_num` jest jedna nazwa na każdym etapie.
+
+<Compare>
+  <Side title="let mut" kicker="Ta sama zmienna" icon="Workflow">
+  Jedna zmienna, zmieniasz jej wartość. Typ zostaje ten sam. Pasuje do liczników, sum i stanu w pętli.
+  </Side>
+  <Side title="ponowny let" kicker="Nowa zmienna" icon="BookOpen">
+  Nowa zmienna o tej samej nazwie, typ może być inny. Stara wartość zostaje niemutowalna. Pasuje do kolejnych etapów przetwarzania jednej rzeczy.
+  </Side>
+</Compare>
+
+Cieniowanie działa też w zagnieżdżonym bloku: po zamknięciu klamry wraca poprzednia zmienna.
+
+```rust
+let limit = 10;
+{
+    let limit = 2;
+    println!("{limit}"); // 2
+}
+println!("{limit}"); // 10
+```
+
+`println!` to makro, które wypisuje tekst, a `{limit}` wstawia w to miejsce wartość zmiennej `limit` (opis w [[macros-and-attributes]]).
+
+### Deklaracja bez wartości
+
+Zmienną można zadeklarować wcześniej i przypisać jej wartość raz, później. Kompilator sprawdza, że przed pierwszym odczytem każda ścieżka ją ustawiła.
+
+```rust
+let fee_cents: u64;
+if is_vip {
+    fee_cents = 0;
+} else {
+    fee_cents = 500;
+}
+```
+
+W praktyce częściej pisze się `let fee_cents = if is_vip { 0 } else { 500 };`, bo `if` w Ruście zwraca wartość (opis w [[expressions-and-control-flow]]).
+
+### Nazwy z podkreślnikiem
+
+Nieużywana zmienna daje ostrzeżenie. Podkreślnik na początku nazwy mówi kompilatorowi, że to celowe.
+
+```rust
+let _guard = span.enter(); // zmienna żyje do końca bloku, ale jej nie czytasz
+let _ = send_email(&order); // wynik od razu wyrzucony
+```
+
+`_guard` jest prawdziwą zmienną i żyje do końca bloku. Samo `_` niczego nie wiąże, więc wartość znika od razu. Różnica ma znaczenie przy strażnikach, takich jak blokada `Mutex` czy span logów: `let _ = lock()` zwalnia blokadę natychmiast. Pełny opis wzorców `_` i `_name` jest w [[patterns-and-destructuring]].
+
+## Typy: adnotacja i inferencja
+
+### Adnotacja słowo po słowie
+
+```rust
+let event_id: u64 = 42;
+```
+
+`let` ogłasza zmienną, `event_id` to nazwa, `:` oddziela nazwę od typu, `u64` to typ (liczba całkowita bez znaku, 64 bity), `= 42` to wartość. Ten sam kształt „nazwa dwukropek typ” wraca w parametrach funkcji (`fn find(id: u64)`), w polach struktur (`id: u64,`) i w ograniczeniach generyków (`T: Clone`). W _TS_ zapis jest identyczny (`let id: number = 42`).
+
+### Kiedy kompilator zgadnie sam
+
+Kompilator wnioskuje typ z wartości i z tego, jak zmienną użyjesz później. Większość zmiennych lokalnych nie ma więc adnotacji.
+
+```rust
+let mut ids = Vec::new(); // na razie Vec<?>
+ids.push(7u64);           // od teraz Vec<u64>
+```
+
+Inferencja patrzy na całą funkcję, nie tylko na jedną linię: `Vec::new()` nie mówi, co będzie w środku, a dopiero `push` dopowiada typ. Granica jest jedna: sygnatury funkcji, pola struktur, `const` i `static` zawsze mają typy wypisane ręcznie. Dzięki temu każdą funkcję da się przeczytać bez zaglądania do jej wnętrza.
+
+Gdy literał liczby nie ma żadnych wskazówek, kompilator wybiera `i32` dla liczb całkowitych i `f64` dla ułamków.
+
+### Kiedy trzeba podpowiedzieć
+
+Część metod zwraca typ generyczny i z samego wywołania nie wiadomo, jaki konkretnie. `parse` na tekście potrafi zwrócić `u32`, `u64`, `f64` i wiele innych.
+
+```rust
+let seats = "4".parse();          // błąd: type annotations needed
+let seats: u32 = "4".parse()?;    // adnotacja przy zmiennej
+let seats = "4".parse::<u32>()?;  // turbofish przy metodzie
+```
+
+Obie poprawne wersje robią to samo. Zapis `::<u32>` nazywa się turbofish (od kształtu `::<>`) i podaje parametr generyczny w miejscu wywołania. Przydaje się w łańcuchach, gdzie nie ma zmiennej, do której można dopisać typ, na przykład `.collect::<Vec<_>>()`. Tam `_` znaczy „resztę typu dopowiedz sam”. Więcej o generykach w [[generics-and-trait-bounds]].
+
+`parse` zwraca `Result<u32, ParseIntError>`, bo tekst może nie być liczbą, i dlatego linie wyżej kończą się `?`. Mechanizm `?` opisuje [[result-and-question-mark]].
+
+## Liczby
+
+### Całkowite i zmiennoprzecinkowe
+
+| Typ | Rozmiar | Zakres | Typowe użycie w backendzie |
+| --- | --- | --- | --- |
+| `i8`, `i16`, `i32`, `i64`, `i128` | 8 do 128 bitów | ze znakiem, na przykład `i32` od około -2,1 mld do 2,1 mld | różnice, salda, kolumny `INTEGER` i `BIGINT` w Postgresie |
+| `u8`, `u16`, `u32`, `u64`, `u128` | 8 do 128 bitów | bez znaku, od `0` | liczba miejsc, kwoty w groszach, bajty (`u8`) |
+| `isize`, `usize` | rozmiar wskaźnika (64 bity na typowym serwerze) | `usize` od `0` | indeksy, długości kolekcji (`v.len()` zwraca `usize`) |
+| `f32`, `f64` | 32 i 64 bity | ułamki w standardzie _IEEE_ 754 | średnie, statystyki; nie kwoty pieniędzy |
+
+Litera mówi o znaku (`i` od integer ze znakiem, `u` od unsigned), a liczba o liczbie bitów. Postgres nie ma typów bez znaku, więc kolumna `BIGINT` mapuje się na `i64`, a nie na `u64` (szczegóły w [[sqlx-queries-and-transactions]]). Kwoty trzyma się jako całkowitą liczbę groszy, bo `f64` nie zapisze dokładnie `0.1`.
+
+### Literały liczbowe
+
+```rust
+let max_seats = 1_000_000u64; // sufiks typu i separatory
+let price = 19.99_f64;        // sufiks może mieć podkreślnik przed sobą
+let mask = 0xff;              // szesnastkowo
+let flags = 0b1010;           // dwójkowo
+let byte = b'A';              // bajt ASCII, typ u8
+```
+
+`_` w liczbie jest tylko dla oka: `1_000_000` i `1000000` to ta sama liczba. Sufiks (`u64`, `f64`, `i32`) ustawia typ literału bez adnotacji przy zmiennej. W kodzie z kwotami i limitami ten zapis od razu pokazuje rząd wielkości.
+
+### Przepełnienie
+
+```rust
+fn add_seat(seats: u8) -> u8 {
+    seats + 1 // w trybie debug: panic, w release: zawija się do 0
+}
+
+add_seat(255);
+```
+
+Gdy kompilator widzi wartość już przy kompilacji (na przykład `let seats: u8 = 255; seats + 1`), odmawia kompilacji, bo przepełnienie jest pewne. Funkcja wyżej dostaje liczbę dopiero w działaniu, więc problem wychodzi przy uruchomieniu. W buildzie debug (`cargo run`, `cargo test`) przepełnienie kończy program błędem „attempt to add with overflow”. W buildzie `--release` sprawdzanie jest wyłączone i wartość zawija się modulo zakres. Gdy przepełnienie jest realnym przypadkiem, używa się metod, które mówią to wprost:
+
+```rust
+let seats: u8 = 255;
+let next = seats.checked_add(1);      // None: 255 + 1 nie mieści się w u8
+let capped = seats.saturating_add(1); // 255
+```
+
+`checked_add` zwraca `Option`, więc brak wyniku trzeba obsłużyć tak jak każde inne `None` (opis w [[option]]).
+
+### Operatory i dzielenie
+
+Operatory `+`, `-`, `*`, `/`, `%` działają tylko między wartościami tego samego typu. Rust nie zamienia `u32` na `u64` po cichu.
+
+```rust
+let seats: u32 = 3;
+let price_cents: u64 = 2_500;
+let total = price_cents * seats as u64; // bez `as u64` błąd: mismatched types
+let avg = 7 / 2;                        // 3, dzielenie całkowite obcina
+let rest = 7 % 2;                       // 1
+```
+
+Dzielenie dwóch liczb całkowitych daje liczbę całkowitą. Dzielenie przez zero w liczbach całkowitych to panika, a w `f64` wynik to nieskończoność.
+
+## bool i char
+
+```rust
+let confirmed: bool = false;
+let row: char = 'B';
+let letter: char = 'ż';
+```
+
+`bool` ma dwie wartości, `true` i `false`. Warunek w `if` i `while` musi być dokładnie typu `bool`: `if count { ... }` dla liczby się nie skompiluje, trzeba napisać `if count > 0`. To duża różnica wobec _TS_, gdzie `0`, `""` i `null` liczą się jako fałsz.
+
+`char` to jeden znak Unicode w apostrofach (zawsze 4 bajty). Tekst w cudzysłowie to już `&str`, a nie `char`: `'B'` i `"B"` to dwa różne typy.
+
+## Tekst: String i &str
+
+Rust ma dwa podstawowe typy tekstu, a sam temat własności opisuje [[ownership-and-borrowing]]. Tutaj wystarczy pierwszy obraz.
+
+```rust
+let status: &str = "confirmed";             // literał: pożyczony, tylko do odczytu
+let mut title: String = String::from("Koncert");
+title.push_str(" w sobotę");                // String można zmieniać
+let view: &str = &title;                    // pożyczka widoku na String
+```
+
+| | `String` | `&str` |
+| --- | --- | --- |
+| Kto jest właścicielem | zmienna, która go trzyma | ktoś inny, to tylko pożyczony widok |
+| Czy można dopisywać | tak, przez `let mut` i `push_str` | nie |
+| Skąd się bierze | `String::from`, `.to_string()`, `format!`, dane z sieci i bazy | literał `"..."`, `&string`, `.as_str()` |
+| Typowe miejsce | pola struktur, wartości zwracane | parametry funkcji, które tylko czytają |
+
+Reguła na start: pola struktur i wartości, które oddajesz z funkcji, to `String`. Parametr, który tylko czyta tekst, to `&str`, bo przyjmie zarówno literał, jak i `&String`. Zamiana w drugą stronę zawsze coś alokuje: `"abc".to_string()`, `String::from("abc")` albo `"abc".into()`.
+
+Tekst w Ruście jest zawsze w _UTF-8_. `len()` zwraca liczbę bajtów, a nie znaków.
+
+```rust
+let city = "Łódź";
+city.len();           // 7 bajtów
+city.chars().count(); // 4 znaki
+```
+
+## Krotki
+
+Krotka (tuple) to stała liczba wartości różnych typów, bez nazw pól.
+
+```rust
+let entry: (u64, String) = (7, String::from("A12"));
+let id = entry.0;          // pierwsze pole, liczone od zera
+let seat = &entry.1;       // pożyczka drugiego pola
+let (id, seat) = entry;    // rozbicie na dwie zmienne
+```
+
+`(u64, String)` w typie i `(7, String::from("A12"))` w wartości mają ten sam kształt. `.0` i `.1` to dostęp do pól po pozycji. Ostatnia linia to destrukturyzacja: wzorzec `(id, seat)` po lewej stronie `let` rozbiera krotkę na zmienne (więcej w [[patterns-and-destructuring]]). Krotki wracają często jako wynik funkcji z dwiema wartościami i jako elementy iteratorów, na przykład `enumerate()` daje `(usize, T)`.
+
+Krotka z jednym elementem potrzebuje przecinka: `(5,)` to krotka, a `(5)` to zwykła liczba w nawiasach. Ten sam zapis `.0` działa na krotkowych strukturach, takich jak newtype `struct OrderId(u64);`, gdzie `order_id.0` daje wewnętrzne `u64` (opis w [[structs-enums-and-matching]]).
+
+## Unit: pusta krotka ()
+
+`()` to krotka bez elementów i jednocześnie typ o jednej wartości, też zapisywanej `()`. Oznacza „nic ciekawego do zwrócenia”.
+
+```rust
+fn log_order(id: u64) {
+    println!("order {id}");
+}
+
+fn save(order: &Order) -> Result<(), DbError> {
+    // ...
+    Ok(())
+}
+```
+
+Funkcja bez `->` zwraca `()`, więc `log_order` ma w rzeczywistości typ zwracany `()`. W `Result<(), DbError>` sukces nie niesie danych, a `Ok(())` to wariant `Ok` z wartością `()` w środku. W _TS_ najbliżej temu jest `void`. Średnik na końcu bloku zamienia wartość w `()`, co opisuje [[expressions-and-control-flow]].
+
+## Tablice i slice
+
+### Tablica o stałej długości
+
+```rust
+let row: [u8; 4] = [1, 2, 3, 4];
+let empty_row = [0u8; 10];  // dziesięć zer
+let first = row[0];
+```
+
+Typ `[u8; 4]` czytaj: tablica elementów `u8`, dokładnie 4 sztuki. Długość jest częścią typu i musi być znana przy kompilacji, dlatego `[u8; 4]` i `[u8; 5]` to dwa różne typy. Zapis `[0u8; 10]` to wartość powtórzona dziesięć razy. W backendzie tablice spotyka się rzadko (stałe listy, bufory bajtów). Kolekcja o zmiennej długości to `Vec<T>`.
+
+### Vec i slice
+
+```rust
+let tickets: Vec<u64> = vec![10, 11, 12, 13];
+let middle: &[u64] = &tickets[1..3];  // [11, 12]
+let maybe = tickets.get(10);         // None zamiast paniki
+
+fn total(ids: &[u64]) -> u64 {
+    ids.iter().sum()
+}
+
+total(&tickets);
+total(&[1, 2, 3]);
+```
+
+`vec![...]` to makro, które buduje `Vec`. `&[u64]` to slice: pożyczony widok na ciągły fragment elementów, bez własności i bez stałej długości w typie. `&tickets[1..3]` bierze elementy od indeksu 1 do 3 bez trzeciego. Funkcja z parametrem `&[u64]` przyjmie pożyczony `Vec`, tablicę i fragment, tak jak `&str` przyjmuje i literał, i `String`. `ids.iter().sum()` przechodzi po elementach slice'a i dodaje je do siebie (iteratory opisuje [[closures-and-iterators]]).
+
+Indeks spoza zakresu (`tickets[10]`) kończy program paniką. Gdy indeks pochodzi z zewnątrz, bezpieczniej użyć `get`, który zwraca `Option<&u64>`.
+
+## Rzutowanie as
+
+`as` zamienia jeden typ liczbowy na inny wprost w wyrażeniu.
+
+```rust
+let seats: u32 = 3;
+let ratio = seats as f64 / 10.0;  // 0.3
+let small = 300u32 as u8;         // 44: górne bity obcięte
+let whole = 3.9_f64 as u32;       // 3: część ułamkowa obcięta
+let wrap = -1i32 as u32;          // 4294967295
+```
+
+`as` nigdy nie zgłasza błędu, więc wartość, która się nie mieści, zmienia się po cichu. Liczba całkowita traci górne bity, a ułamek traci część po przecinku (i zatrzymuje się na granicy zakresu). Do bezpiecznej konwersji służą traity `From` i `TryFrom`:
+
+```rust
+let order_id: u64 = 7;
+let wide: u64 = u64::from(seats);        // zawsze się udaje
+let narrow: u8 = u8::try_from(300u32)?;  // Err, bo 300 się nie mieści
+let id: i64 = order_id.try_into()?;      // to samo przez metodę
+```
+
+Te linie stoją w funkcji, która zwraca `Result`, bo `?` przekazuje błąd konwersji w górę. Reguła na start: `as` do zamiany na `f64` przy obliczeniach i do rozszerzania liczb, `try_from` wszędzie, gdzie wartość może się nie zmieścić. Jak działają same traity `From` i `TryFrom`, opisuje [[traits-and-impl]].
+
+## const i static
+
+```rust
+const MAX_SEATS_PER_ORDER: u32 = 10;
+const DEFAULT_CURRENCY: &str = "PLN";
+static SERVICE_NAME: &str = "reservations";
+```
+
+Oba wymagają typu i nazwy w `SCREAMING_SNAKE_CASE`, oba można zadeklarować poza funkcją, na poziomie modułu.
+
+| | `const` | `static` |
+| --- | --- | --- |
+| Co to jest | wartość znana przy kompilacji | jedna zmienna pod stałym adresem |
+| Gdzie trafia | wklejana w każde miejsce użycia | jedno miejsce w pamięci na cały program |
+| Zmiana | nigdy | `static mut` istnieje, ale wymaga `unsafe` i w backendzie się go unika |
+| Typowe użycie | limity, domyślne wartości, nazwy nagłówków | rzadko, raczej globalne obiekty inicjalizowane raz |
+
+Do zwykłych stałych wybiera się `const`. Globalny obiekt, który trzeba zbudować w czasie działania (klient _HTTP_, skompilowany regex), trzyma się w `static` z typem `std::sync::LazyLock` albo przekazuje przez stan aplikacji, jak w [[arc-clone-shared-state]].
+
+## type: alias typu
+
+`type` nadaje istniejącemu typowi krótszą nazwę. Nie tworzy nowego typu: alias i oryginał są w pełni wymienne.
+
+```rust
+pub type Result<T> = std::result::Result<T, AppError>;
+
+pub type UserId = u64;
+
+fn find_user(id: UserId) -> Result<User> {
+    // ...
+}
+```
+
+Pierwsza linia to bardzo częsty wzorzec: moduł definiuje swój `Result`, w którym typ błędu jest już wpisany, więc sygnatury mają tylko `Result<User>`. `<T>` po nazwie aliasu znaczy, że alias ma jeden parametr, a po prawej stronie `T` trafia w miejsce typu sukcesu.
+
+`UserId` z drugiej linii nie chroni przed pomyłką: `find_user(order_id)` z `order_id: u64` skompiluje się bez słowa. Gdy chodzi o to, żeby kompilator odróżniał identyfikatory, potrzebny jest newtype `struct UserId(u64);` z [[structs-enums-and-matching]].
+
+## Ściąga dla przychodzących z TypeScript
+
+| TypeScript | Rust | Uwaga |
+| --- | --- | --- |
+| `const id = 7` | `let id = 7;` | domyślny `let` nie pozwala na zmianę |
+| `let total = 0` | `let mut total = 0;` | zmiana wymaga `mut` |
+| `number` | `i32`, `u64`, `f64` i reszta | trzeba wybrać rozmiar i znak |
+| `string` | `String` albo `&str` | własny tekst albo pożyczony widok |
+| `[number, string]` | `(u64, String)` | krotka, dostęp przez `.0` |
+| `number[]` | `Vec<u64>` albo `&[u64]` | wektor albo pożyczony slice |
+| `void` | `()` | unit |
+| `x as number` | `x as f64`, `u8::try_from(x)?` | `as` w Ruście naprawdę konwertuje wartość |
+| `type Id = number` | `type Id = u64;` | alias, bez nowego typu |

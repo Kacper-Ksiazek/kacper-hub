@@ -1,0 +1,434 @@
+{
+  "questions": [
+    {
+      "id": "dots-three-meanings",
+      "prompt": "Co znaczy `..` w każdej z tych trzech linii?",
+      "code": "for seat in 0..10 { }\nlet bigger = Reservation { id: 2, seats: 5, ..base };\nReservationServiceError::SeatTaken { .. } => 409,",
+      "options": [
+        "Wszędzie to samo: zakres liczb od lewej do prawej strony",
+        "Zakres od 0 do 9, resztę pól weź z `base`, resztę pól wariantu pomiń",
+        "Zakres od 0 do 10 włącznie, resztę pól ustaw na wartość domyślną, resztę pól wariantu pomiń",
+        "Zakres od 0 do 9, resztę pól sklonuj z `base`, pomiń dokładnie jedno pole wariantu"
+      ],
+      "correct": ["B"],
+      "explanation": "`0..10` to zakres bez końca (`0..=10` obejmuje 10). `..base` w literale struktury uzupełnia brakujące pola z `base`. `..` we wzorcu pomija pozostałe pola, ile by ich nie było. Ten sam symbol ma trzy znaczenia zależnie od miejsca."
+    },
+    {
+      "id": "underscore-meanings",
+      "prompt": "W których liniach `_` robi dokładnie to, co mówi komentarz?",
+      "code": "Err(_) => 0,                     // dopasuj jedną wartość i jej nie wiąż\nlet v = it.collect::<Vec<_>>();  // typ elementu wywnioskuj sam\nlet max = 1_000_000u64;          // separator cyfr, kompilator go pomija\nlet _ = lock.lock();             // trzymaj blokadę do końca bloku",
+      "options": [
+        "`Err(_) => 0`",
+        "`collect::<Vec<_>>()`",
+        "`1_000_000u64`",
+        "`let _ = lock.lock();`"
+      ],
+      "correct": ["A", "B", "C"],
+      "explanation": "`_` we wzorcu niczego nie wiąże, w typie znaczy „dopisz typ sam”, a w liczbie jest tylko dla oka. `let _ =` wyrzuca wartość od razu, więc blokada zwalnia się w tej samej linii. Do końca bloku trzyma ją dopiero `let _guard = lock.lock();`."
+    },
+    {
+      "id": "shadowing-parse",
+      "prompt": "Co robi ten kod?",
+      "code": "let seat = \"12\";\nlet seat: u32 = seat.parse()?;\nlet seat = seat + 1;",
+      "options": [
+        "Nie kompiluje się: `seat` nie jest `mut`, więc nie wolno przypisać mu drugi raz",
+        "Nie kompiluje się: zmienna nie może zmienić typu z `&str` na `u32`",
+        "Tworzy trzy osobne zmienne o tej samej nazwie, a `seat.parse()` w drugiej linii widzi jeszcze tekst z pierwszej",
+        "Zmienia w miejscu jedną zmienną, tak samo jak `let mut seat` z kolejnymi przypisaniami"
+      ],
+      "correct": ["C"],
+      "explanation": "Drugi `let` z tą samą nazwą to cieniowanie (shadowing): nowa zmienna przykrywa starą i może mieć inny typ. Nowe `seat` istnieje dopiero po średniku, więc prawa strona widzi stare. `let mut` zmienia jedną zmienną i zostawia jej typ."
+    },
+    {
+      "id": "as-cast-truncates",
+      "prompt": "Co dzieje się w tej linii?",
+      "code": "let small = 300u32 as u8;",
+      "options": [
+        "Błąd kompilacji, bo 300 nie mieści się w `u8`",
+        "Panika w działaniu programu",
+        "`small` to `255`, bo `as` zatrzymuje się na granicy zakresu",
+        "`small` to `44`, bo `as` po cichu obcina górne bity"
+      ],
+      "correct": ["D"],
+      "explanation": "`as` nigdy nie zgłasza błędu. Liczba całkowita traci górne bity, więc 300 staje się 44. Gdy wartość może się nie zmieścić, użyj `u8::try_from(300u32)?`, które zwraca `Err`. `as` zostaw do zamiany na `f64` i do rozszerzania liczb."
+    },
+    {
+      "id": "semicolon-block-value",
+      "prompt": "Jaką wartość dostaje `fee_cents`?",
+      "code": "let fee_cents = {\n    let base = 500;\n    base - 200;\n};",
+      "options": [
+        "`300`",
+        "`500`",
+        "`()`, bo średnik po ostatnim wyrażeniu wyrzuca jego wartość",
+        "Żadną, bo blok w klamrach nie może być wartością zmiennej"
+      ],
+      "correct": ["C"],
+      "explanation": "Ostatnie wyrażenie bloku bez średnika jest jego wartością, więc bez średnika `fee_cents` byłoby `300`. Ze średnikiem `base - 200` staje się instrukcją, a blok ma wartość `()`. W funkcji z `-> u64` ten sam średnik daje `mismatched types` z `found ()`."
+    },
+    {
+      "id": "if-expression-rules",
+      "prompt": "Które zdania o `if` w Ruście są prawdziwe?",
+      "options": [
+        "`if` jest wyrażeniem, więc `let fee = if vip { 0 } else { 500 };` zastępuje operator `? :`",
+        "Warunek musi być typu `bool`, więc `if seats { ... }` dla liczby się nie skompiluje",
+        "Gałęzie mogą zwracać różne typy, a zmienna dostaje typ tej, która się wykonała",
+        "`let x = if vip { 0 };` się nie skompiluje, bo `if` bez `else` ma wartość `()`"
+      ],
+      "correct": ["A", "B", "D"],
+      "explanation": "Obie gałęzie muszą mieć ten sam typ, inaczej kompilator zgłasza `mismatched types`. Warunek nie ma nawiasów, a `0`, `\"\"` ani brak wartości nie liczą się jako fałsz, jak w TypeScript."
+    },
+    {
+      "id": "never-type-arm",
+      "prompt": "Dlaczego ten `match` się kompiluje, choć drugie ramię nie daje liczby?",
+      "code": "let seats: u32 = match input.parse() {\n    Ok(n) => n,\n    Err(_) => return Err(ApiError::BadRequest),\n};",
+      "options": [
+        "`return` ma typ `!` (never), który pasuje do każdego typu, więc całość ma typ `u32`",
+        "Kompilator pomija przy sprawdzaniu typów ramiona, które stoją na końcu",
+        "`Err(...)` zamienia się sam w `0`, bo `u32` ma wartość domyślną",
+        "`return` kończy tylko `match`, a `seats` dostaje `()`"
+      ],
+      "correct": ["A"],
+      "explanation": "Wyrażenia, które przerywają przepływ (`return`, `break`, `continue`, `panic!`, `todo!()`, `loop` bez `break`), mają typ `!`. Dlatego `todo!()` może być ciałem funkcji zwracającej `Result`. `return` wychodzi z całej funkcji, a nie tylko z `match`."
+    },
+    {
+      "id": "self-forms",
+      "prompt": "`Reservation` ma metody `fn is_large(&self)`, `fn confirm(&mut self)` i `fn into_ticket(self)`. Które zdania są prawdziwe?",
+      "options": [
+        "Po `r.is_large()` wartość `r` dalej należy do wołającego i się nie zmieniła",
+        "`r.confirm()` wymaga, żeby zmienna była zadeklarowana jako `let mut r`",
+        "Po `let t = r.into_ticket();` wolno jeszcze wywołać `r.summary()`",
+        "`fn note(mut self, ...) -> Self` przejmuje wartość jak `self`, a `mut` pozwala zmienić jej pola w ciele metody"
+      ],
+      "correct": ["A", "B", "D"],
+      "explanation": "`&self` pożycza do odczytu, `&mut self` pożycza do zapisu (bez `let mut` błąd `E0596`), a `self` przenosi całą wartość, więc kolejne użycie `r` daje `E0382 borrow of moved value`. `mut` w builderze dotyczy tylko zmiennej wewnątrz metody, więc wołający nie potrzebuje `let mut`."
+    },
+    {
+      "id": "dot-desugar",
+      "prompt": "`confirm` ma sygnaturę `fn confirm(&mut self)`. Na co kompilator przepisuje wywołanie `r.confirm()`?",
+      "options": [
+        "`Reservation::confirm(r)`",
+        "`Reservation::confirm(&r)`",
+        "`Reservation::confirm(&mut r)`",
+        "`r::confirm()`"
+      ],
+      "correct": ["C"],
+      "explanation": "Wywołanie z kropką to cukier składniowy. Kompilator patrzy na formę `self` w sygnaturze i sam dokłada `&` albo `&mut` (auto-referencing), a dla `self` przenosi wartość. `::` prowadzi do funkcji z przestrzeni nazw typu, a kropka podaje wartość po lewej jako `self`."
+    },
+    {
+      "id": "struct-update-syntax",
+      "prompt": "`Reservation` ma pola `id: u64`, `resource: String`, `seats: u32` i `confirmed: bool`. Które zdania o tym kodzie są prawdziwe?",
+      "code": "let base = Reservation::new(1, \"sala A\", 2);\nlet bigger = Reservation { id: 2, seats: 5, ..base };",
+      "options": [
+        "`bigger` dostaje `resource` i `confirmed` z `base`",
+        "`resource` zostaje przeniesione, więc `base` nie da się już użyć w całości",
+        "`..base` klonuje każde pole, więc `base` zostaje nietknięte",
+        "`confirmed` jest typu `Copy`, więc zostaje skopiowane i dalej jest dostępne w `base`"
+      ],
+      "correct": ["A", "B", "D"],
+      "explanation": "`..base` na końcu literału bierze pozostałe pola z `base`. Pola są przenoszone, a nie klonowane: `String` trafia do `bigger`, a pola `Copy` (`u64`, `bool`) są kopiowane. Wariant `..Default::default()` bierze resztę z wartości domyślnej."
+    },
+    {
+      "id": "impl-from-direction",
+      "prompt": "Co pozwala napisać ten blok?",
+      "code": "impl From<ReservationRow> for Reservation {\n    fn from(row: ReservationRow) -> Self { /* ... */ }\n}",
+      "options": [
+        "`let r = Reservation::from(row);`",
+        "`let r: Reservation = row.into();`",
+        "`let row: ReservationRow = reservation.into();`",
+        "`let row = ReservationRow::from(reservation);`"
+      ],
+      "correct": ["A", "B"],
+      "explanation": "`impl From<A> for B` czyta się „naucz `B`, jak powstać z `A`”: typ po `for` jest budowany, a typ w nawiasach ostrych jest źródłem. `Into` przychodzi za darmo z implementacji ogólnej `impl<T, U> Into<U> for T where U: From<T>`. Konwersja w drugą stronę wymaga osobnego `impl From<Reservation> for ReservationRow`."
+    },
+    {
+      "id": "impl-type-vs-impl-trait",
+      "prompt": "Które zdania o `impl Reservation { ... }` i `impl Describe for Reservation { ... }` są prawdziwe?",
+      "options": [
+        "`impl Reservation` dokleja własne metody typu, a ich nazwy i sygnatury wybierasz dowolnie",
+        "W `impl Describe for Reservation` nazwy i sygnatury dyktuje trait, a kompilator sprawdza, że niczego nie brakuje",
+        "Metody w bloku traitu pisze się bez `pub`, bo są tak widoczne jak sam trait",
+        "W `impl Describe for Reservation` wolno dopisać pomocniczą metodę spoza traitu"
+      ],
+      "correct": ["A", "B", "C"],
+      "explanation": "Blok traitu przyjmuje tylko elementy zdefiniowane w traicie. Metoda spoza kontraktu daje `E0407` i należy do `impl Reservation`. Własny `impl Reservation` wolno napisać tylko w crate, który definiuje typ."
+    },
+    {
+      "id": "trait-not-in-scope",
+      "prompt": "`Reservation` implementuje `Describe` z modułu `crate::domain`. W innym pliku `r.describe()` daje ten błąd. Co go naprawia?",
+      "code": "error[E0599]: no method named `describe` found for reference `&Reservation` in the current scope\n  = help: items from traits can only be used if the trait is in scope",
+      "options": [
+        "`pub` przed `fn describe` w bloku `impl Describe for Reservation`",
+        "Linia `use crate::domain::Describe;` na początku pliku",
+        "`#[derive(Describe)]` nad `Reservation`",
+        "Druga implementacja `impl Describe for Reservation` w tym pliku"
+      ],
+      "correct": ["B"],
+      "explanation": "Metodę traitu da się wywołać kropką tylko wtedy, gdy sam trait jest w zasięgu przez `use`. Metody z `impl Reservation` takiego importu nie potrzebują. Ten sam błąd wraca przy `std::io::Write`, `std::fmt::Write` i `futures::StreamExt`."
+    },
+    {
+      "id": "orphan-rule",
+      "prompt": "`Reservation` i trait `Describe` pochodzą z twojego crate, a `Display`, `u64` i `Vec` z biblioteki standardowej. Które implementacje się skompilują?",
+      "options": [
+        "`impl Describe for Reservation`",
+        "`impl Describe for u64`",
+        "`impl Display for Reservation`",
+        "`impl Display for Vec<Reservation>`"
+      ],
+      "correct": ["A", "B", "C"],
+      "explanation": "Reguła sierot (orphan rule) pozwala na `impl`, gdy trait albo typ jest twój. Cudzy trait dla cudzego typu daje `E0117`, bo dwie biblioteki mogłyby dać sprzeczne implementacje. Obejście to newtype `struct Reservations(pub Vec<Reservation>);`, który jest już twoim typem."
+    },
+    {
+      "id": "explicit-impl",
+      "prompt": "`Ticket` ma w zwykłym `impl Ticket` metodę `fn describe(&self) -> String`, z dokładnie tą sygnaturą co trait `Describe`, ale nikt nie napisał `impl Describe for Ticket`. Czy `log_item(&ticket)` przy `fn log_item(item: &impl Describe)` się skompiluje?",
+      "options": [
+        "Tak, bo kształt metody pasuje, tak jak przy interfejsie w TypeScript",
+        "Tak, ale tylko gdy `Describe` jest zaimportowany przez `use`",
+        "Nie, bo trait spełnia się jawnie, wyłącznie przez `impl Describe for Ticket`",
+        "Nie, bo `impl Trait` w argumencie przyjmuje tylko typy z biblioteki standardowej"
+      ],
+      "correct": ["C"],
+      "explanation": "Interfejs w TypeScript spełnia się strukturalnie, a trait w Ruście jawnie. W zamian implementację da się dopisać później, w innym pliku, nawet dla typu z biblioteki, w granicach reguły sierot."
+    },
+    {
+      "id": "assoc-type-vs-param",
+      "prompt": "Dlaczego `Iterator` ma typ asocjowany `type Item;`, a `From` ma parametr `From<T>`?",
+      "options": [
+        "Iterator zwraca jeden rodzaj elementów, więc jeden `Item`, a typ może powstać z wielu źródeł, więc może mieć kilka implementacji `From<...>`",
+        "Typ asocjowany działa szybciej w czasie działania programu niż parametr",
+        "`type Item;` to alias typu, który nie wymaga niczego od implementacji",
+        "Parametr generyczny jest dozwolony tylko w traitach z biblioteki standardowej"
+      ],
+      "correct": ["A"],
+      "explanation": "Typ asocjowany wybiera implementacja, raz: `impl Iterator for SeatNumbers { type Item = u32; ... }`. Parametr wybiera się przy każdym `impl`, więc `From<ReservationRow>` i `From<NewReservation>` mogą istnieć obok siebie. W ograniczeniu piszesz `I: Iterator<Item = u32>` albo `T: From<ReservationRow>`."
+    },
+    {
+      "id": "impl-t-twice",
+      "prompt": "Dlaczego w tym bloku `<T>` pojawia się dwa razy?",
+      "code": "impl<T> Page<T> {\n    pub fn is_empty(&self) -> bool {\n        self.items.is_empty()\n    }\n}",
+      "options": [
+        "Pierwsze `<T>` deklaruje parametr typu dla bloku, drugie używa go w typie `Page<T>`",
+        "Pierwsze `<T>` dotyczy metod, drugie pól struktury",
+        "To dwa niezależne parametry, które przypadkiem mają tę samą nazwę",
+        "Drugie `<T>` jest opcjonalne i kompilator dopisze je sam"
+      ],
+      "correct": ["A"],
+      "explanation": "Bez `impl<T>` kompilator potraktowałby `T` w `Page<T>` jak nazwę istniejącego typu i zgłosił `cannot find type T in this scope`. To ta sama zasada co w `fn first<T>(items: &[T])`. `impl Page<Ticket>` bez `<T>` daje metody tylko stronie biletów."
+    },
+    {
+      "id": "bound-needed",
+      "prompt": "Ten kod zgłasza `binary operation > cannot be applied to type &T`. Która sygnatura go naprawia?",
+      "code": "fn largest<T>(items: &[T]) -> &T {\n    let mut best = &items[0];\n    for item in items {\n        if item > best { best = item; }\n    }\n    best\n}",
+      "options": [
+        "`fn largest<T: PartialOrd>(items: &[T]) -> &T`",
+        "`fn largest<T: Clone>(items: &[T]) -> &T`",
+        "`fn largest(items: &[dyn T]) -> &T`",
+        "`fn largest<T>(items: &[T]) -> T`"
+      ],
+      "correct": ["A"],
+      "explanation": "Bez ograniczenia o `T` nie wiadomo nic, więc nie da się go porównać. `T: PartialOrd` czytaj „`T` musi implementować `PartialOrd`”, czyli umieć `<` i `>`. Ograniczenie działa w obie strony: wołający podaje typ z traitem, a ciało może używać jego metod."
+    },
+    {
+      "id": "impl-trait-arg-vs-return",
+      "prompt": "Które zdania o `impl Trait` są prawdziwe?",
+      "options": [
+        "W argumencie `fn log_item(item: &impl Display)` typ wybiera wołający, a zapis jest skrótem dla generyka `<T: Display>`",
+        "W wyniku `-> impl Iterator<Item = u32>` funkcja zwraca jeden konkretny typ, którego nazwy nie podaje",
+        "Funkcja z `-> impl Iterator<Item = u32>` może w `if` zwrócić zakres, a w `else` przefiltrowany iterator",
+        "`impl Iterator` w wyniku pozwala zwrócić iterator z domknięciem, którego typu nie da się zapisać"
+      ],
+      "correct": ["A", "B", "D"],
+      "explanation": "`if` i `else` z dwoma różnymi typami dają `if and else have incompatible types`, bo `impl Trait` obiecuje jeden typ. Gdy wynik naprawdę bywa różnymi typami, potrzebny jest `Box<dyn Iterator<Item = u32>>`."
+    },
+    {
+      "id": "dyn-behind-pointer",
+      "prompt": "`EmailNotifier` i `SmsNotifier` implementują trait `Notifier`. Które zapisy się skompilują?",
+      "options": [
+        "`let channels: Vec<Box<dyn Notifier>> = vec![Box::new(EmailNotifier)];`",
+        "`fn notify(n: &dyn Notifier)`",
+        "`notifier: Arc<dyn Notifier>` jako pole serwisu",
+        "`let channel: dyn Notifier = EmailNotifier;`"
+      ],
+      "correct": ["A", "B", "C"],
+      "explanation": "Rozmiar `dyn Notifier` nie jest znany w kompilacji, bo może to być każdy typ z traitem, więc `dyn` zawsze stoi za wskaźnikiem: `&dyn`, `Box<dyn>` albo `Arc<dyn>`. Wywołanie idzie przez tablicę metod (vtable), a generyk `N: Notifier` kompilator kopiuje dla każdego typu (monomorfizacja)."
+    },
+    {
+      "id": "turbofish-collect",
+      "prompt": "Co znaczy `::<Vec<_>>` w tej linii?",
+      "code": "let doubled = ids.iter().map(|x| x + 100).collect::<Vec<_>>();",
+      "options": [
+        "Turbofish: każe `collect` zbudować `Vec`, a typ elementu kompilator ustala sam na podstawie `map`",
+        "Rzutowanie wyniku na `Vec`, tak jak `as`",
+        "`_` oznacza pusty wektor, do którego `collect` nic nie wstawi",
+        "Nic, bo `collect` zawsze buduje `Vec`, więc zapis jest zbędny"
+      ],
+      "correct": ["A"],
+      "explanation": "`collect` umie zbudować `Vec`, `HashSet`, `String` i inne kolekcje, więc bez podpowiedzi kompilator zgłasza `type annotations needed`. Ten sam efekt daje `let doubled: Vec<u64> = ...collect();`. Turbofish przydaje się w środku łańcucha, gdzie nie ma zmiennej do opisania."
+    },
+    {
+      "id": "struct-variant-patterns",
+      "prompt": "Które wzorce się skompilują dla wariantu `SeatTaken`?",
+      "code": "pub enum ReservationServiceError {\n    NotFound(u64),\n    SeatTaken { event_id: u64, seat: String },\n    Repo(ReservationRepoError),\n}",
+      "options": [
+        "`SeatTaken { .. }`",
+        "`SeatTaken { seat, .. }`",
+        "`SeatTaken(_)`",
+        "`SeatTaken { seat }`",
+        "`SeatTaken { seat: s, .. }`"
+      ],
+      "correct": ["A", "B", "E"],
+      "explanation": "Wariant strukturalny ma pola z nazwami, więc wzorzec używa klamer i dopasowuje po nazwie. Bez `..` trzeba wymienić wszystkie pola, więc `SeatTaken { seat }` nie przejdzie. `SeatTaken(_)` się nie skompiluje, bo pola nie są pozycyjne. `seat: s` bierze pole `seat` pod nazwą `s`."
+    },
+    {
+      "id": "tuple-variant-patterns",
+      "prompt": "Wariant ma dwa pola bez nazw: `Foo(u64, String)`. Które wzorce się skompilują?",
+      "options": [
+        "`Foo(_)`",
+        "`Foo(_, _)`",
+        "`Foo(..)`",
+        "`Foo(id, _)`"
+      ],
+      "correct": ["B", "C", "D"],
+      "explanation": "`_` dopasowuje dokładnie jedno pole, więc dla dwóch pól trzeba `Foo(_, _)`. `..` pomija wszystkie pozostałe pola, ile by ich nie było. `Foo(id, _)` wyciąga pierwsze pole do zmiennej `id` i pomija drugie."
+    },
+    {
+      "id": "underscore-vs-name",
+      "prompt": "`found` ma typ `Option<String>`. Po której wersji `found` nadal da się użyć?",
+      "code": "// wersja 1\nif let Some(_) = found { println!(\"jest\"); }\n\n// wersja 2\nif let Some(_room) = found { println!(\"jest\"); }",
+      "options": [
+        "Po obu",
+        "Tylko po wersji 1",
+        "Tylko po wersji 2",
+        "Po żadnej, bo `if let` zawsze przenosi wartość"
+      ],
+      "correct": ["B"],
+      "explanation": "`_` niczego nie wiąże, więc `String` w środku nie zostaje przeniesiony. `_room` to prawdziwa zmienna: podkreślnik tylko ucisza ostrzeżenie `unused variable`, a `String` przechodzi do niej, więc `found` po bloku jest nieważne."
+    },
+    {
+      "id": "match-on-reference",
+      "prompt": "Jaki typ ma `amount_cents` w pierwszej gałęzi?",
+      "code": "fn label(state: &OrderState) -> String {\n    match state {\n        OrderState::Paid { amount_cents } => format!(\"opłacone: {amount_cents}\"),\n        _ => \"inne\".to_string(),\n    }\n}",
+      "options": [
+        "`u64`",
+        "`&u64`",
+        "`&mut u64`",
+        "`Option<u64>`"
+      ],
+      "correct": ["B"],
+      "explanation": "`state` jest referencją, więc kompilator przełącza wiązania w tryb pożyczki (default binding modes): pola wariantu dostajesz jako referencje, a oryginał zostaje nietknięty. Przy `match` na wartości własnej pole zostałoby przeniesione, a przy `&mut` byłoby `&mut u64`. Liczbę spod referencji kopiuje `*amount_cents`."
+    },
+    {
+      "id": "refutable-let",
+      "prompt": "Dlaczego druga linia się nie kompiluje i co ją naprawia?",
+      "code": "let found: Option<Reservation> = repo.find(42);\nlet Some(reservation) = found;",
+      "options": [
+        "Zwykłe `let` przyjmuje tylko wzorzec, który pasuje zawsze, a `let Some(reservation) = found else { return Err(ApiError::NotFound); };` obsługuje `None`",
+        "Brakuje adnotacji typu, a `let Some(reservation): Reservation = found;` wystarczy",
+        "`Some` trzeba najpierw zaimportować przez `use`",
+        "Wystarczy dopisać `mut`: `let mut Some(reservation) = found;`"
+      ],
+      "correct": ["A"],
+      "explanation": "`Some(x)` to wzorzec obalalny (refutable): nie pasuje, gdy wartość to `None`. Kompilator zgłasza `E0005 refutable pattern in local binding` i podpowiada `let else`. Blok `else` musi opuścić bieżące miejsce: `return`, `break`, `continue` albo `panic!`."
+    },
+    {
+      "id": "tracing-fields",
+      "prompt": "Które zdania o tych wywołaniach są prawdziwe?",
+      "code": "tracing::error!(error = ?inner, \"repository failure\");\ntracing::warn!(%user_id, \"seat limit reached\");",
+      "options": [
+        "`error = ?inner` tworzy pole o nazwie `error` i formatuje `inner` przez `Debug`",
+        "`?` przed `inner` przekazuje błąd w górę, tak jak operator `?` przy `Result`",
+        "`%user_id` tworzy pole `user_id` i formatuje wartość przez `Display`",
+        "Komunikat na końcu może mieć szablon jak w `format!`"
+      ],
+      "correct": ["A", "C", "D"],
+      "explanation": "`?` i `%` przed wartością to osobny zapis w języku makr `tracing`: `?` znaczy `Debug`, `%` znaczy `Display`. Z operatorem `?` przy `Result` nie mają nic wspólnego. Dlatego `error = ?inner` loguje pełną strukturę błędu z wariantem i źródłem."
+    },
+    {
+      "id": "outer-inner-attribute",
+      "prompt": "Czego dotyczy każdy z tych trzech atrybutów?",
+      "code": "#![forbid(unsafe_code)]   // pierwsza linia main.rs\n\n#[derive(Debug, Clone)]\npub struct Reservation {\n    #[allow(dead_code)]\n    internal_note: String,\n    seats: u32,\n}",
+      "options": [
+        "`#![forbid]` całego crate, `#[derive]` struktury `Reservation`, `#[allow]` tylko pola `internal_note`",
+        "`#![forbid]` tylko następnego elementu, `#[derive]` struktury, `#[allow]` całej struktury",
+        "Wszystkie trzy dotyczą struktury `Reservation`, a `!` tylko podnosi ważność atrybutu",
+        "`#![forbid]` wykonuje się w czasie działania programu, a pozostałe przy kompilacji"
+      ],
+      "correct": ["A"],
+      "explanation": "Zewnętrzny `#[...]` dotyczy elementu, który stoi zaraz pod nim. Wewnętrzny `#![...]` dotyczy elementu, w którego środku stoi: na górze `main.rs` lub `lib.rs` całego crate, na górze pliku modułu całego modułu. Atrybut sam nie wykonuje się w czasie działania programu."
+    },
+    {
+      "id": "format-inline-capture",
+      "prompt": "Wewnątrz metody z `&self` masz zmienną `id` i liczbę całkowitą `price`. Które wywołania się skompilują?",
+      "options": [
+        "`println!(\"{id}\");`",
+        "`println!(\"{}\", self.id);`",
+        "`println!(\"{self.id}\");`",
+        "`println!(\"{total:.2}\", total = price as f64 / 100.0);`"
+      ],
+      "correct": ["A", "B", "D"],
+      "explanation": "W klamrach szablonu może stać tylko sama nazwa zmiennej (inline capture). Pole, wywołanie metody albo działanie podajesz jako argument po przecinku albo jako argument nazwany (`total = ...`). `:.2` ustala dwie cyfry po przecinku."
+    },
+    {
+      "id": "longest-signature",
+      "prompt": "Co ta sygnatura mówi o wyniku?",
+      "code": "fn longest<'a>(a: &'a str, b: &'a str) -> &'a str",
+      "options": [
+        "Wynik żyje przez cały program, tak jak literał tekstowy",
+        "Wynik nie może żyć dłużej niż krótszy z dwóch argumentów",
+        "`'a` przedłuża życie `a` i `b` do końca funkcji wołającej",
+        "`'a` każe programowi sprawdzać w działaniu, czy pożyczka jest jeszcze ważna"
+      ],
+      "correct": ["B"],
+      "explanation": "`<'a>` deklaruje parametr lifetime, a to samo `'a` przy obu argumentach i wyniku znaczy „wynik pożycza z któregoś z nich”. Kompilator przyjmuje za `'a` krótszy z dwóch czasów życia. Lifetime niczego nie przedłuża i znika po kompilacji. Bez `'a` ta sygnatura daje `E0106 missing lifetime specifier`."
+    },
+    {
+      "id": "static-two-meanings",
+      "prompt": "Które zdania o `'static` są prawdziwe?",
+      "options": [
+        "`&'static str` to pożyczka ważna przez cały program, i taki typ ma literał `\"Sala A\"`",
+        "`F: 'static` w sygnaturze `tokio::spawn` znaczy, że typ nie trzyma żadnej krótkiej pożyczki",
+        "`T: 'static` znaczy, że wartość musi istnieć do końca działania programu",
+        "`String`, `Vec<Ticket>` i `Arc<Pool>` spełniają ograniczenie `'static`"
+      ],
+      "correct": ["A", "B", "D"],
+      "explanation": "`'static` ma dwa znaczenia. W typie referencji `&'static T` ta konkretna pożyczka jest ważna do końca programu. Jako ograniczenie `T: 'static` mówi, że typ posiada swoje dane, więc sama wartość może zniknąć wcześniej. Nie spełnia go wartość, która trzyma `&reservation` z lokalnej zmiennej, bo zadanie może przeżyć funkcję, która je uruchomiła."
+    },
+    {
+      "id": "return-local-reference",
+      "prompt": "Ten kod daje `E0515 cannot return reference to local variable`. Która poprawka jest typowa?",
+      "code": "fn label(r: &Reservation) -> &str {\n    let text = format!(\"#{} {}\", r.id, r.room);\n    &text\n}",
+      "options": [
+        "Dopisać lifetime: `fn label<'a>(r: &'a Reservation) -> &'a str`",
+        "Zwrócić własną wartość: `fn label(r: &Reservation) -> String` z `format!(...)` jako ostatnim wyrażeniem",
+        "Zamienić `&text` na `&'static text`",
+        "Zadeklarować `text` jako `let mut text`"
+      ],
+      "correct": ["B"],
+      "explanation": "`text` to lokalny `String`, który znika na końcu funkcji, więc żaden lifetime nie uratuje pożyczki z niego. Według reguły elizji 2 sygnatura i tak obiecuje, że wynik pożycza z `r`. Wywołujący dostaje `String` na własność, a koszt to jedna alokacja tekstu."
+    },
+    {
+      "id": "cargo-double-dash",
+      "prompt": "Co robi `--` w tych dwóch poleceniach?",
+      "code": "cargo test -- --nocapture\ncargo run --bin migrate -- --dry-run",
+      "options": [
+        "Wszystko po `--` trafia do uruchamianego programu (testów albo binarki), a nie do samego `cargo`",
+        "`--` włącza build z optymalizacjami",
+        "`--` zaczyna komentarz, więc reszta linii jest pomijana",
+        "`--` przekazuje flagi prosto do kompilatora `rustc`"
+      ],
+      "correct": ["A"],
+      "explanation": "`--nocapture` trafia do programu uruchamiającego testy i pokazuje wyjście `println!` także z testów, które przeszły. `--dry-run` dostaje binarka z `src/bin/migrate.rs`. Build z optymalizacjami włącza `cargo build --release`."
+    },
+    {
+      "id": "cargo-manifest-facts",
+      "prompt": "Które zdania o Cargo są prawdziwe?",
+      "options": [
+        "`[dev-dependencies]` to zależności potrzebne tylko w testach i przykładach",
+        "`cargo check` sprawdza typy i pożyczki bez generowania programu, więc działa najszybciej",
+        "`Cargo.lock` zapisuje dokładne wersje zależności, a w aplikacji trafia do repozytorium",
+        "`cargo add tokio --features full` dopisuje `tokio` do `[dev-dependencies]`"
+      ],
+      "correct": ["A", "B", "C"],
+      "explanation": "`cargo add tokio --features full` dopisuje zależność do `[dependencies]` i włącza feature `full`. Do `[dev-dependencies]` dopisuje `cargo add mockall --dev`. `cargo test reserve` uruchamia tylko testy, których pełna nazwa zawiera `reserve`."
+    }
+  ]
+}

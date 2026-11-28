@@ -1,0 +1,356 @@
+---
+title: "Lifetimes: jak czytać 'a"
+type: note
+description: "Jak czytać 'a w sygnaturach: co znaczy lifetime, reguły elizji, struktura z referencją, dwa znaczenia 'static i typowe błędy pożyczek."
+tags: [rust, syntax, lifetimes, borrowing]
+created: 2026-11-28
+updated: 2026-11-28
+order: 8
+related: [syntax-symbols, variables-and-types, methods-and-self, generics-and-trait-bounds, closures-and-iterators, patterns-and-destructuring, ownership-and-borrowing, reading-compiler-errors, async-await, arc-clone-shared-state]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: The Rust Reference
+    url: https://doc.rust-lang.org/reference/
+    kind: docs
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+---
+
+## Co to jest `'a`
+
+Referencja (`&T`) pożycza wartość, której właścicielem jest ktoś inny (zob. [[ownership-and-borrowing]]). Pożyczka jest ważna tylko tak długo, jak długo żyje właściciel. Lifetime (czas życia) to nazwa dla tego okresu: "od tego miejsca w kodzie do tamtego ta referencja na pewno wskazuje na żywą wartość".
+
+```rust
+let room = String::from("Sala A");
+let view: &str = &room;
+println!("{view}");
+```
+
+`view` pożycza `room`. Kompilator wie, że `room` żyje do końca bloku, więc `view` też może być używane do końca bloku. W tym kodzie nie ma żadnego `'a`, bo kompilator sam wyznacza czasy życia wewnątrz funkcji. Ręcznie zapisujesz je tylko w sygnaturach, gdy kompilator nie może zgadnąć, jak wejściowe pożyczki łączą się z wyjściową.
+
+Trzy fakty, które trzeba mieć w głowie przy czytaniu:
+
+- Lifetime nie zmienia działania programu. To tylko opis sprawdzany w czasie kompilacji i po kompilacji znika, bez kosztu w działaniu.
+- Lifetime nie przedłuża życia wartości. Opisuje relację, która już istnieje, a kompilator sprawdza, czy kod jej nie łamie.
+- Nazwa zaczyna się od apostrofu: `'a`, `'b`, `'conn`. `'a` to tylko umowna nazwa, jak `T` w generykach.
+
+Ta notatka uczy czytania. Pisanie złożonych lifetimes jest rzadko potrzebne w kodzie backendowym i [[rust-80-20-map]] odkłada je na później.
+
+## Jak czytać `&'a str`
+
+| Zapis | Czytaj | Przykład |
+| --- | --- | --- |
+| `&str` | pożyczony tekst, czas życia wyznacza kompilator | `fn len(s: &str)` |
+| `&'a str` | pożyczony tekst, ważny co najmniej przez `'a` | `fn first<'a>(s: &'a str) -> &'a str` |
+| `&'a mut Order` | mutowalna pożyczka zamówienia, ważna przez `'a` | `fn edit<'a>(o: &'a mut Order)` |
+| `&'static str` | pożyczony tekst ważny przez cały program | `"seat is not available"` |
+| `'_` | "jest tu lifetime, niech kompilator go wyznaczy" | `fmt::Formatter<'_>` |
+
+Lifetime stoi zaraz po `&`, przed `mut` i przed typem. `&'a mut Order` czyta się: referencja, z czasem życia `'a`, mutowalna, do `Order`.
+
+## `fn longest<'a>` słowo po słowie
+
+```rust
+fn longest<'a>(a: &'a str, b: &'a str) -> &'a str {
+    if a.len() >= b.len() { a } else { b }
+}
+```
+
+| Fragment | Znaczenie |
+| --- | --- |
+| `fn longest` | definicja funkcji o nazwie `longest` |
+| `<'a>` | deklaracja parametru lifetime o nazwie `'a`, w tym samym miejscu co parametry generyczne `<T>` |
+| `a: &'a str` | parametr `a` to pożyczony tekst, ważny co najmniej przez `'a` |
+| `b: &'a str` | parametr `b` też, z tym samym `'a` |
+| `-> &'a str` | wynik to pożyczony tekst, ważny przez `'a` |
+
+Całość czyta się: "dla jakiegoś okresu `'a`, w którym żyją oba argumenty, wynik też żyje przez `'a`". W praktyce kompilator przyjmie za `'a` krótszy z dwóch czasów życia, bo tylko w nim oba argumenty są na pewno ważne. Wynik nie może więc żyć dłużej niż krótszy z argumentów.
+
+### Dlaczego sygnatura potrzebuje `'a`
+
+```rust
+fn longest(a: &str, b: &str) -> &str {
+    if a.len() >= b.len() { a } else { b }
+}
+```
+
+```text
+error[E0106]: missing lifetime specifier
+ --> src/main.rs:1:33
+  |
+1 | fn longest(a: &str, b: &str) -> &str {
+  |               ----     ----     ^ expected named lifetime parameter
+  |
+  = help: this function's return type contains a borrowed value, but the signature
+          does not say whether it is borrowed from `a` or `b`
+help: consider introducing a named lifetime parameter
+  |
+1 | fn longest<'a>(a: &'a str, b: &'a str) -> &'a str {
+  |           ++++     ++          ++          ++
+```
+
+- Komunikat jest w skróconej postaci. `E0106` to kod błędu "brakuje oznaczenia lifetime".
+- Kreski `----` pod `&str` pokazują dwie wejściowe pożyczki, a `^` wskazuje wynik.
+- `help` mówi wprost, czego brakuje: sygnatura nie mówi, czy wynik pożycza z `a`, czy z `b`.
+- Druga podpowiedź pokazuje gotową poprawkę, a plusy `++` zaznaczają dopisane znaki.
+
+Kompilator sprawdza każdą funkcję osobno i przy wywołaniu patrzy tylko na sygnaturę, nie na ciało. Dlatego sygnatura musi powiedzieć, z którego argumentu pochodzi zwracana pożyczka.
+
+### Co sprawdza kompilator przy wywołaniu
+
+```rust
+let a = String::from("Sala A");
+let result;
+{
+    let b = String::from("Sala konferencyjna B");
+    result = longest(a.as_str(), b.as_str());
+}
+println!("{result}");
+```
+
+```text
+error[E0597]: `b` does not live long enough
+ --> src/main.rs:5:34
+  |
+4 |     let b = String::from("Sala konferencyjna B");
+  |         - binding `b` declared here
+5 |     result = longest(a.as_str(), b.as_str());
+  |                                  ^ borrowed value does not live long enough
+6 | }
+  | - `b` dropped here while still borrowed
+7 | println!("{result}");
+  |           -------- borrow later used here
+```
+
+Komunikat w skróconej postaci ma cztery etykiety, które razem opowiadają historię pożyczki:
+
+| Etykieta | Co mówi |
+| --- | --- |
+| `binding b declared here` | tu powstaje właściciel |
+| `borrowed value does not live long enough` | tu powstaje pożyczka, która musi żyć dłużej niż właściciel |
+| `b dropped here while still borrowed` | tu właściciel znika (koniec bloku `}`) |
+| `borrow later used here` | tu pożyczka jest jeszcze potrzebna |
+
+`.as_str()` pożycza `&str` z `String`.
+
+Sygnatura `longest` mówi, że `result` może pochodzić z `b`. `b` znika na końcu wewnętrznego bloku, a `result` jest używane po nim, więc kompilator odrzuca kod, choć w tym konkretnym przypadku dłuższy jest tekst w `b`. Poprawka to przeniesienie `println!` do środka bloku albo przechowanie wyniku jako własnego `String`: zadeklaruj `let result: String;` i w bloku napisz `result = longest(a.as_str(), b.as_str()).to_string();`. Więcej o czytaniu takich komunikatów jest w [[reading-compiler-errors]].
+
+### Różne lifetimes dla różnych argumentów
+
+```rust
+fn seat_label<'a, 'b>(room: &'a str, prefix: &'b str) -> &'a str {
+    println!("{prefix}");
+    room
+}
+```
+
+`<'a, 'b>` deklaruje dwa niezależne lifetimes. Wynik ma `'a`, więc zależy tylko od `room`. `prefix` może zniknąć zaraz po wywołaniu i nikogo to nie obchodzi. Gdyby funkcja próbowała zwrócić `prefix`, kompilator odrzuciłby ciało, bo `'b` nie musi być tak długie jak `'a`.
+
+## Reguły elizji: dlaczego zwykle nie ma `'a`
+
+Większość sygnatur z referencjami nie ma żadnego `'a`, bo kompilator stosuje trzy reguły elizji (lifetime elision) i sam dopisuje brakujące nazwy.
+
+| Reguła | Treść | Przykład bez `'a` | Co kompilator widzi |
+| --- | --- | --- | --- |
+| 1 | każda wejściowa referencja dostaje własny lifetime | `fn log(a: &str, b: &str)` | `fn log<'a, 'b>(a: &'a str, b: &'b str)` |
+| 2 | jeśli jest dokładnie jedna wejściowa referencja, wynik dostaje jej lifetime | `fn first_word(s: &str) -> &str` | `fn first_word<'a>(s: &'a str) -> &'a str` |
+| 3 | jeśli jednym z wejść jest `&self` lub `&mut self`, wynik dostaje lifetime `self` | `fn room(&self) -> &str` | `fn room<'a>(&'a self) -> &'a str` |
+
+Gdy po zastosowaniu reguł wynik nadal nie ma przypisanego lifetime, kompilator zgłasza `E0106` jak przy `longest`. Tak jest w funkcji z dwiema wejściowymi referencjami bez `self`, a także w funkcji bez żadnej wejściowej referencji, która zwraca referencję.
+
+### Reguła 3 w praktyce
+
+```rust
+impl Reservation {
+    pub fn room(&self) -> &str {
+        &self.room
+    }
+}
+
+let r = Reservation::new(7, "Sala A", 4);
+let room = r.room();
+drop(r);
+// println!("{room}"); // błąd: r zniknęło, a room je pożycza
+```
+
+`room(&self) -> &str` dzięki regule 3 znaczy "zwracany tekst pożycza z rezerwacji". `drop(r)` niszczy `r` od razu, przed końcem bloku. Dlatego po `drop(r)` nie da się już użyć `room`. Metody i `self` opisuje [[methods-and-self]].
+
+## Struktura z referencją
+
+```rust
+struct ReservationView<'a> {
+    room: &'a str,
+    seats: u32,
+}
+
+impl<'a> ReservationView<'a> {
+    fn room(&self) -> &'a str {
+        self.room
+    }
+}
+```
+
+- `struct ReservationView<'a>` deklaruje, że struktura ma parametr lifetime `'a`.
+- `room: &'a str` mówi, że pole pożycza tekst ważny przez `'a`. Każde pole z referencją wymaga lifetime w definicji struktury, tu elizja nie działa.
+- Czytaj całość jako: "`ReservationView` nie może żyć dłużej niż tekst, który pożycza".
+- `impl<'a> ReservationView<'a>` ma `'a` dwa razy z tego samego powodu co `impl<T> Wrapper<T>`: pierwsze deklaruje parametr, drugie go używa (zob. [[generics-and-trait-bounds]]).
+- `fn room(&self) -> &'a str` zwraca pożyczkę z oryginalnego tekstu, a nie z widoku, więc wynik może przeżyć sam `ReservationView`.
+
+Gdy nazwa lifetime nie jest potrzebna, piszesz `'_`:
+
+```rust
+impl ReservationView<'_> {
+    fn seats(&self) -> u32 {
+        self.seats
+    }
+}
+
+impl fmt::Display for ReservationView<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} x{}", self.room, self.seats)
+    }
+}
+```
+
+`ReservationView<'_>` czyta się "dla dowolnego lifetime, którego nazwa mnie tu nie interesuje". Ten sam zapis widzisz w `fmt::Formatter<'_>` w każdej implementacji `Display`.
+
+<Callout tone="advice" title="W typach domenowych trzymaj własne dane">
+Struktura z `&'a str` wiąże swoje życie z cudzą wartością i ten lifetime rozlewa się na każdą funkcję, która ją przyjmuje lub zwraca. W backendzie typ domenowy (`Reservation`, `Order`, `Ticket`) zwykle trzyma `String` i `Vec`, a dzielenie danych między wątkami idzie przez `Arc` (zob. [[arc-clone-shared-state]]). Struktury z referencją zostaw na krótkie widoki, parsery i iteratory.
+</Callout>
+
+## `'static`: dwa znaczenia
+
+### `&'static T`: referencja ważna przez cały program
+
+```rust
+const NOT_AVAILABLE: &str = "seat is not available";
+
+fn default_room() -> &'static str {
+    "Sala A"
+}
+```
+
+Literał tekstowy (`"Sala A"`) jest zapisany w pliku wykonywalnym, więc istnieje przez cały czas działania programu. Jego typ to `&'static str`. Funkcja może go zwrócić bez żadnego argumentu, bo nie pożycza niczego, co mogłoby zniknąć. W `const` i `static` lifetime `'static` jest domyślny, więc `&str` w tej pozycji znaczy `&'static str`.
+
+### `T: 'static`: typ, który nie trzyma krótkiej pożyczki
+
+```rust
+pub fn spawn<F>(future: F) -> JoinHandle<F::Output>
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+```
+
+To uproszczona sygnatura `tokio::spawn`. `F::Output` to typ, który zwraca future (typ powiązany, zob. [[traits-and-impl]]), a `JoinHandle` to uchwyt do wyniku zadania. `F: 'static` w klauzuli `where` jest ograniczeniem (bound): "typ `F` nie zawiera żadnej pożyczki krótszej niż cały program". Nie znaczy to, że wartość musi żyć wiecznie. `String`, `u64`, `Vec<Ticket>` i `Arc<Pool>` spełniają `'static`, bo są właścicielami swoich danych. Nie spełnia go wartość, która trzyma `&reservation` pożyczone z lokalnej zmiennej.
+
+| Zapis | Gdzie stoi | Znaczenie |
+| --- | --- | --- |
+| `&'static str` | typ referencji | ta konkretna pożyczka jest ważna do końca programu |
+| `T: 'static` | ograniczenie w `<>` lub `where` | typ `T` posiada swoje dane i nie trzyma krótkiej pożyczki |
+
+Powód ograniczenia: zadanie uruchomione przez `tokio::spawn` może działać dłużej niż funkcja, która je uruchomiła. Gdyby trzymało pożyczkę z jej zmiennej lokalnej, po powrocie z funkcji wskazywałoby na nieistniejącą wartość.
+
+### Typowy błąd przy spawn
+
+```rust
+async fn notify_all(tickets: Vec<Ticket>) {
+    for ticket in &tickets {
+        tokio::spawn(async move {
+            send_email(ticket).await;
+        });
+    }
+}
+```
+
+```text
+error[E0597]: `tickets` does not live long enough
+  |
+1 | async fn notify_all(tickets: Vec<Ticket>) {
+  |                     ------- binding `tickets` declared here
+2 |     for ticket in &tickets {
+  |                   ^^^^^^^^ borrowed value does not live long enough
+3 | /         tokio::spawn(async move {
+4 | |             send_email(ticket).await;
+5 | |         });
+  | |__________- argument requires that `tickets` is borrowed for `'static`
+6 |       }
+7 |   }
+  |   - `tickets` dropped here while still borrowed
+```
+
+Komunikat jest w skróconej postaci. Kluczowa linia to `argument requires that tickets is borrowed for 'static`. `async move` przenosi `ticket` do zadania, ale `ticket` ma typ `&Ticket`, czyli jest tylko pożyczką z `tickets`, a `spawn` wymaga `'static`. Bez `move` kompilator zgłosiłby wcześniej inny błąd (`E0373`, blok `async` może przeżyć funkcję), z podpowiedzią dopisania `move`. Poprawka polega na tym, żeby zadanie posiadało swoje dane:
+
+```rust
+async fn notify_all(tickets: Vec<Ticket>) {
+    for ticket in tickets {
+        tokio::spawn(async move {
+            send_email(&ticket).await;
+        });
+    }
+}
+```
+
+- `for ticket in tickets` (bez `&`) przenosi każdy bilet z wektora, więc `ticket` ma typ `Ticket`, a nie `&Ticket`.
+- `async move` przenosi `ticket` do wnętrza zadania. Tym razem przenosi cały bilet, więc zadanie jest właścicielem i spełnia `'static`.
+- Wewnątrz zadania `&ticket` pożycza z biletu, którego właścicielem jest zadanie, co jest bezpieczne.
+
+Gdy wiele zadań potrzebuje tej samej wartości, każde dostaje własny `Arc::clone(&shared)` przed `async move`. Mechanizm `async` opisuje [[async-await]].
+
+## Zwracaj własną wartość zamiast pożyczki
+
+Najczęstszy błąd z lifetimes w kodzie aplikacyjnym to próba zwrócenia referencji do czegoś, co funkcja sama stworzyła.
+
+```rust
+fn label(r: &Reservation) -> &str {
+    let text = format!("#{} {}", r.id, r.room);
+    &text
+}
+```
+
+```text
+error[E0515]: cannot return reference to local variable `text`
+ --> src/lib.rs:3:5
+  |
+3 |     &text
+  |     ^^^^^ returns a reference to data owned by the current function
+```
+
+`text` to lokalny `String`, który znika na końcu funkcji. Według reguły 2 sygnatura obiecuje, że wynik pożycza z `r`, a `&text` pożycza z wartości, której po powrocie już nie będzie. Poprawka to zwrot własnej wartości:
+
+```rust
+fn label(r: &Reservation) -> String {
+    format!("#{} {}", r.id, r.room)
+}
+```
+
+Wywołujący dostaje `String` na własność i może go trzymać, jak długo chce. Koszt to jedna alokacja tekstu, co w kodzie obsługującym żądanie _HTTP_ prawie nigdy nie ma znaczenia. Ta sama poprawka działa przy `E0597`: gdy pożyczka nie żyje wystarczająco długo, zrób z niej własną wartość (`.to_string()`, `.clone()`, `.to_owned()`).
+
+| Komunikat | Co się stało | Typowa poprawka |
+| --- | --- | --- |
+| `E0106 missing lifetime specifier` | sygnatura nie mówi, z którego wejścia pochodzi zwracana pożyczka | dodaj `<'a>` jak w podpowiedzi albo zwróć własny typ |
+| `E0597 does not live long enough` | właściciel znika, zanim przestaniesz używać pożyczki | przesuń użycie wcześniej albo zrób własną kopię |
+| `E0515 cannot return reference to local variable` | funkcja zwraca pożyczkę z własnej zmiennej lokalnej | zwróć `String`, `Vec` lub inny typ własny |
+| `borrowed for 'static` | `tokio::spawn` lub wątek dostaje pożyczkę | `async move` z wartością własną albo `Arc` |
+
+## Lifetimes obok generyków
+
+```rust
+fn find_by_room<'a, T>(items: &'a [T], room: &str) -> Option<&'a T>
+where
+    T: HasRoom,
+{
+    items.iter().find(|item| item.room() == room)
+}
+```
+
+- `<'a, T>` deklaruje jednocześnie lifetime `'a` i typ generyczny `T`. Lifetimes zawsze stoją na początku listy.
+- `items: &'a [T]` to pożyczony wycinek elementów typu `T`.
+- `room: &str` nie ma nazwy, więc dostaje własny lifetime z reguły 1 i nie jest związany z wynikiem.
+- `Option<&'a T>` mówi, że znaleziony element pożycza z `items`, a nie z `room`.
+- `items.iter().find(|item| ...)` przechodzi po elementach i zwraca pierwszy, dla którego domknięcie `|item| ...` da `true`, jako `Option<&T>` (zob. [[closures-and-iterators]]).
+- `where T: HasRoom` to zwykłe ograniczenie traitu (zob. [[generics-and-trait-bounds]]).
+
+Spotkasz też zapis `T: 'a`, który znaczy "wszystkie pożyczki wewnątrz `T` żyją co najmniej przez `'a`". Kompilator zwykle wnioskuje go sam, więc w czytanym kodzie pojawia się rzadko. Wszystkie symbole z apostrofem i nawiasami ostrymi zbiera [[syntax-symbols]].

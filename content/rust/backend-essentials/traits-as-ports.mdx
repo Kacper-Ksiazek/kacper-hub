@@ -4,15 +4,18 @@ type: note
 description: Jak trait oddziela serwis od bazy, kiedy wybrać generyk, a kiedy Arc<dyn Trait>, i po co async_trait oraz Send i Sync.
 tags: [rust, traits, ports-and-adapters, dyn, async-trait]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 8
-related: [rust-80-20-map, arc-clone-shared-state, async-await, testing-with-port-mocks, sqlx-queries-and-transactions, rust-backend-quiz]
+related: [rust-80-20-map, arc-clone-shared-state, async-await, testing-with-port-mocks, sqlx-queries-and-transactions, traits-and-impl, generics-and-trait-bounds, macros-and-attributes, methods-and-self, expressions-and-control-flow, lifetimes-reading, syntax-symbols, rust-backend-quiz]
 references:
   - title: The Rust Programming Language
     url: https://doc.rust-lang.org/book/
     kind: book
   - title: Rust by Example
     url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+  - title: async-trait documentation
+    url: https://docs.rs/async-trait/latest/async_trait/
     kind: docs
 ---
 
@@ -63,6 +66,75 @@ impl ReservationService {
 
 Serwis zna tylko trait. Zmiana bazy to nowy `impl` w adapterze, a logika serwisu zostaje nietknięta. Ta sama własność pozwala wstawić w teście pamięciową atrapę, o czym jest [[testing-with-port-mocks]].
 
+### Importy i atrybut
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `use async_trait::async_trait;` | Import makra atrybutowego `async_trait` z crate'a o tej samej nazwie. Pierwsza część ścieżki to crate, druga to nazwa w nim. W `Cargo.toml` crate nazywa się `async-trait`, a w kodzie myślnik zamienia się na podkreślenie ([[cargo-basics]]). |
+| `use std::sync::Arc;` | Import typu `Arc` z modułu `sync` biblioteki standardowej. Bez tego trzeba by pisać pełne `std::sync::Arc` w każdym miejscu. |
+| `#[async_trait]` | Atrybut stosowany do elementu tuż pod nim. To makro przepisuje każdą metodę `async fn` w tym traicie na zwykłą metodę zwracającą `Future` w `Box`. Atrybut musi stać zarówno nad traitem, jak i nad każdym jego `impl`, bo obie strony muszą mieć tę samą przepisaną sygnaturę. Rodzaje atrybutów opisuje [[macros-and-attributes]]. |
+
+### Trait słowo po słowie
+
+`pub trait ReservationStore: Send + Sync { ... }` rozbija się tak:
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `pub` | Trait jest widoczny poza swoim modułem ([[modules-and-visibility]]). |
+| `trait` | Definiuje kontrakt: listę metod, które typ obiecuje mieć. Najbliższy odpowiednik w _TS_ to `interface`, z tą różnicą, że typ deklaruje zgodność osobnym blokiem `impl`. Pełny opis jest w [[traits-and-impl]]. |
+| `ReservationStore` | Nazwa traitu, w konwencji `UpperCamelCase` jak typy. |
+| `: Send + Sync` | Supertraity. Dwukropek po nazwie traitu znaczy "każdy, kto implementuje ten trait, musi też implementować to, co po dwukropku". `+` łączy kilka wymagań. |
+| `Send` | Wartość można przenieść do innego wątku. |
+| `Sync` | Wartość można współdzielić między wątkami przez pożyczkę `&`. |
+| `async fn save(&self, r: &Reservation) -> Result<(), StoreError>;` | Metoda wymagana. Średnik na końcu zamiast ciała w klamrach znaczy "tylko sygnatura". `&self` to pożyczka adaptera, `r: &Reservation` pożyczka rezerwacji, a `Result<(), StoreError>` mówi, że sukces nie niesie wartości (`()`), a porażka niesie `StoreError`. |
+| `Result<Option<Reservation>, StoreError>` | Zapytanie mogło się nie udać (`Result`), a jeśli się udało, wiersza mogło nie być (`Option`), zob. [[option]]. |
+| `Result<Vec<Reservation>, StoreError>` | `Vec<T>` to rosnąca lista elementów typu `T` na stercie, odpowiednik tablicy z _TS_. |
+
+### impl ReservationStore for SqlStore
+
+`impl ReservationStore for SqlStore { ... }` czytaj słowo po słowie: `impl` znaczy "oto implementacja", `ReservationStore` mówi, którego kontraktu, a `for SqlStore` wskazuje typ, który ten kontrakt spełnia. Całe zdanie: "oto jak `SqlStore` spełnia kontrakt `ReservationStore`". Słowo `for` ma tu inne znaczenie niż w pętli `for x in items`: wskazuje typ, który dostaje implementację. Różnicę między `impl SqlStore { ... }` (własne metody typu) a `impl Trait for Type { ... }` (spełnienie kontraktu) opisuje [[traits-and-impl]].
+
+Reguły, które sprawdza kompilator w takim bloku:
+
+- Blok musi zawierać każdą wymaganą metodę traitu. Brak `list` to błąd kompilacji `not all trait items implemented`.
+- Sygnatury muszą się zgadzać z traitem co do typów parametrów i wyniku.
+- Kolejność metod nie ma znaczenia. W snippecie `find` stoi przed `save`, choć w traicie jest odwrotnie.
+- `pub struct SqlStore { pool: DbPool }` ma pole bez `pub`, więc kod spoza modułu nie dotknie puli połączeń. Widzi tylko metody traitu.
+
+`todo!()` to makro, które w czasie działania kończy program paniką z komunikatem `not yet implemented`. Kompilator je akceptuje w miejscu dowolnego typu, bo jego typ to `!` (never type, "to wyrażenie nigdy nie zwraca wartości"), który pasuje wszędzie ([[expressions-and-control-flow]]). Dzięki temu szkielet adaptera kompiluje się, zanim napiszesz zapytania. Kompilator może jeszcze ostrzec o nieużywanych zmiennych i o polu `pool`, którego nic nie czyta.
+
+### Arc, dyn i wywołanie
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `dyn ReservationStore` | Obiekt traitu: "jakiś typ, który implementuje `ReservationStore`, ale nie wiadomo w kompilacji jaki". Metody woła się przez tablicę wskaźników do metod (vtable). |
+| `Arc<...>` | Wskaźnik ze współdzieloną własnością i licznikiem referencji (Atomically Reference Counted). `dyn` zawsze stoi za wskaźnikiem, bo rozmiar nieznanego typu jest nieznany. Szczegóły w [[generics-and-trait-bounds]] i [[arc-clone-shared-state]]. |
+| `store: Arc<dyn ReservationStore>,` | Pole serwisu. Serwis nie wie, czy pod spodem jest `SqlStore`, czy atrapa z testu. |
+| `impl ReservationService { ... }` | Własne metody serwisu, bez traitu i bez `for` ([[methods-and-self]]). |
+| `self.store.find(id)` | Wywołanie metody traitu przez `Arc`. Kropka sama sięga przez wskaźnik do obiektu w środku. |
+| `.await?` | Czeka na wynik, potem `?` przy `Err` zwraca błąd (z konwersją `StoreError` na `ServiceError` przez `From`), a przy `Ok` daje `Option<Reservation>` ([[result-and-question-mark]]). |
+| `.ok_or(ServiceError::NotFound)` | Zamienia `None` na błąd domenowy. Brak średnika: to wynik funkcji. |
+
+### Konstruktory
+
+`main` niżej woła `SqlStore::new(pool)` i `ReservationService::new(store)`. Te funkcje nie są częścią traitu, więc stoją w zwykłych blokach `impl` (kształt):
+
+```rust
+impl SqlStore {
+    pub fn new(pool: DbPool) -> Self {
+        Self { pool }
+    }
+}
+
+impl ReservationService {
+    pub fn new(store: Arc<dyn ReservationStore>) -> Self {
+        Self { store }
+    }
+}
+```
+
+`new` nie ma parametru `self`, więc to funkcja powiązana (associated function), wołana przez `::` na typie, a nie przez kropkę na wartości. `-> Self` zwraca typ, w którego bloku `impl` stoi funkcja. `Self { pool }` to skrót od `Self { pool: pool }`, gdy zmienna nazywa się tak samo jak pole. Rust nie ma specjalnego konstruktora, a nazwa `new` to tylko konwencja ([[methods-and-self]]).
+
 ## Generyk kontra dyn
 
 <Compare>
@@ -76,11 +148,51 @@ Serwis zna tylko trait. Zmiana bazy to nowy `impl` w adapterze, a logika serwisu
 
 W backendzie z bazą zwykle wygrywa `Arc<dyn Trait>`. Generyk ma sens, gdy wywołanie jest na gorącej ścieżce _CPU_ albo gdy parametr i tak zostaje wewnątrz jednego modułu.
 
+### Ten sam serwis jako generyk
+
+Dla porównania wersja generyczna serwisu z tymi samymi metodami:
+
+```rust
+pub struct ReservationService<S: ReservationStore> {
+    store: S,
+}
+
+impl<S: ReservationStore> ReservationService<S> {
+    pub async fn get(&self, id: u64) -> Result<Reservation, ServiceError> {
+        self.store.find(id).await?.ok_or(ServiceError::NotFound)
+    }
+}
+```
+
+`<S: ReservationStore>` deklaruje parametr typu `S` z ograniczeniem: w miejsce `S` wolno wstawić tylko typ implementujący `ReservationStore`. W `impl<S: ReservationStore> ReservationService<S>` pierwsze `<S: ...>` deklaruje parametr dla całego bloku, a drugie `<S>` mówi, dla jakiego typu ten blok jest. Kompilator generuje osobną kopię kodu dla każdego użytego `S` (monomorfizacja), dlatego wywołanie jest bezpośrednie. Ciało metody jest identyczne, różni się tylko typ pola. Mechanizm opisuje [[generics-and-trait-bounds]].
+
 ## async_trait, Send i Sync
 
 <Callout tone="fact">
 Metoda `async` w trait objectcie (`dyn Trait`) nie jest obsługiwana wprost, bo każda taka metoda zwraca `Future` o innym, nieznanym typie. Makro `async_trait` zamienia ją na metodę zwracającą `Future` w `Box`, i dopiero wtedy `dyn` działa. Implementacja musi być `Send` i `Sync`, bo serwis trafia między taski, które runtime może przenosić między wątkami. Dlatego trait deklaruje `Send + Sync` jako supertrait, a kompilator odrzuci adapter, który trzyma np. `Rc` lub niezsynchronizowaną komórkę.
 </Callout>
+
+### Co generuje async_trait
+
+Metoda `async fn find(&self, id: u64) -> Result<Option<Reservation>, StoreError>` po przepisaniu przez makro ma mniej więcej taki kształt:
+
+```rust
+fn find<'a>(
+    &'a self,
+    id: u64,
+) -> Pin<Box<dyn Future<Output = Result<Option<Reservation>, StoreError>> + Send + 'a>>;
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `<'a>` i `&'a self` | Parametr czasu życia: przyszłość pożycza `self`, więc nie może żyć dłużej niż ta pożyczka ([[lifetimes-reading]]). |
+| `dyn Future<Output = ...>` | Obiekt traitu `Future`. `Output = ...` podaje typ skojarzony, czyli to, co da `.await`. |
+| `Box<...>` | Przyszłość trafia na stertę, więc każda implementacja zwraca ten sam typ: pudełko. Właśnie to pozwala użyć `dyn ReservationStore`. Koszt to jedna alokacja na wywołanie, pomijalna przy zapytaniu do bazy. |
+| `Pin<...>` | Gwarancja, że przyszłość nie zmieni adresu w pamięci, czego wymaga `.await`. Na poziomie czytania wystarczy wiedzieć, że stoi przy każdej przyszłości w pudełku. |
+| `+ Send` | Przyszłość można przenieść do innego wątku, więc runtime Tokio może ją wznowić na dowolnym wątku. |
+| `+ 'a` | Przyszłość trzyma pożyczkę `self`, więc żyje najwyżej tyle co ona. |
+
+Od Rust 1.75 `async fn` w traicie działa bez makra, ale tylko przy generykach (`S: ReservationStore`). Dla `dyn ReservationStore` nadal potrzebne jest `async_trait` albo ręczne pudełkowanie jak wyżej.
 
 ## Składanie zależności raz
 
@@ -100,3 +212,32 @@ async fn main() {
 ```
 
 Podmiana bazy albo atrapy dotyczy tylko linii z `Arc::new(SqlStore::new(pool))`. Reszta programu widzi trait.
+
+### Składnia krok po kroku
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `#[tokio::main]` | Atrybut z crate'a `tokio`. Zwykły `main` nie może być `async`, więc makro przepisuje go na synchroniczny `main`, który uruchamia runtime Tokio i w nim wykonuje twoje ciało. |
+| `async fn main()` | Ciało, które makro uruchomi w runtime. Brak `->` znaczy, że funkcja zwraca `()`. |
+| `DbPool::connect("...")` | Funkcja powiązana typu `DbPool` (wywołanie przez `::`), która otwiera pulę połączeń. Typ jest wymyślony i stoi w miejscu na przykład `PgPool` z `sqlx`. |
+| `.await.unwrap()` | Czeka na wynik, a potem `unwrap` wyciąga wartość z `Ok` albo kończy program paniką przy `Err`. Przy starcie procesu to świadoma decyzja: bez bazy serwer i tak nie ma sensu ([[result-and-question-mark]]). |
+| `let store: Arc<dyn ReservationStore> = ...;` | Adnotacja robi koercję jawnie, w tym miejscu. `Arc::new(SqlStore::new(pool))` ma typ `Arc<SqlStore>`, a adnotacja każe kompilatorowi zamienić go na `Arc<dyn ReservationStore>` (koercja do obiektu traitu). Bez niej `store` byłby `Arc<SqlStore>`, a koercja zaszłaby dopiero przy przekazaniu do `ReservationService::new(store)`. |
+| `Arc::new(...)` | Przenosi wartość na stertę i tworzy pierwszy licznik referencji. |
+| `let service = Arc::new(ReservationService::new(store));` | `store` jest przenoszony (move) do serwisu, a serwis do kolejnego `Arc`, żeby handlery mogły go dzielić. |
+| `build_router(service)` i `serve(app).await` | Wymyślone funkcje pomocnicze: budowa routera z serwisem w stanie i uruchomienie serwera, które czeka do zamknięcia procesu. |
+
+Rozwinięcie `#[tokio::main]` ma mniej więcej taki kształt:
+
+```rust
+fn main() {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            // ciało twojego async fn main
+        })
+}
+```
+
+`new_multi_thread()` tworzy runtime z pulą wątków, `enable_all()` włącza zegar i obsługę sieci, a `block_on(async { ... })` uruchamia blok `async` i blokuje wątek `main`, aż blok się skończy. `async { ... }` to blok, którego wartością jest przyszłość, opisany w [[async-await]].

@@ -1,0 +1,363 @@
+---
+title: Wyrażenia i sterowanie
+type: note
+description: "Wyrażenie a instrukcja, reguła średnika, funkcje i return, if, loop, while i for jako wyrażenia, zakresy, etykiety pętli, match i typ never."
+tags: [rust, syntax, expressions, control-flow, functions]
+created: 2026-11-28
+updated: 2026-11-28
+order: 2
+related: [syntax-symbols, variables-and-types, patterns-and-destructuring, closures-and-iterators, result-and-question-mark, structs-enums-and-matching, reading-compiler-errors, macros-and-attributes, async-await]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+  - title: The Rust Reference
+    url: https://doc.rust-lang.org/reference/
+    kind: docs
+---
+
+## Wyrażenie a instrukcja
+
+W Ruście prawie wszystko jest wyrażeniem, czyli kodem, który daje wartość: `2 + 3`, wywołanie funkcji, blok w klamrach, `if`, `match`, a nawet `loop`. Instrukcja (statement) wykonuje coś i wartości nie daje. Instrukcji jest mało:
+
+- deklaracja zmiennej `let ...;`,
+- deklaracja elementu, na przykład `fn`, `struct` czy `use` wewnątrz funkcji,
+- wyrażenie zakończone średnikiem `expr;`, które wylicza wartość i ją wyrzuca.
+
+```rust
+let seats = 4;            // instrukcja let
+let total = seats * 250;  // po prawej stronie wyrażenie `seats * 250`
+send_receipt(total);      // wyrażenie (wywołanie) zamienione średnikiem w instrukcję
+```
+
+Konsekwencja, którą widać od pierwszego dnia: `let` nie jest wyrażeniem, więc `let a = (let b = 5);` się nie skompiluje. Przypisanie `x = 5` jest wyrażeniem, ale jego wartość to zawsze `()`, więc łańcuch `a = b = 5` z _TS_ też nie przejdzie.
+
+## Reguła średnika
+
+Blok w klamrach to ciąg instrukcji, po którym może stać jedno wyrażenie bez średnika. To ostatnie wyrażenie jest wartością całego bloku.
+
+```rust
+let fee_cents = {
+    let base = 500;
+    let vip_discount = 200;
+    base - vip_discount
+};
+```
+
+Dwie pierwsze linie w bloku kończą się średnikiem, więc są instrukcjami. `base - vip_discount` nie ma średnika, więc blok ma wartość `300` i ta wartość trafia do `fee_cents`. Średnik po klamrze zamykającej kończy instrukcję `let`.
+
+Dopisanie średnika po ostatnim wyrażeniu zmienia jego znaczenie: wartość zostaje wyliczona i wyrzucona, a blok dostaje wartość `()`.
+
+```rust
+let fee_cents = {
+    let base = 500;
+    base - 200;   // średnik: blok ma teraz wartość ()
+};
+// fee_cents: ()
+```
+
+<Callout tone="warning" title="Średnik decyduje o wartości">
+Ostatnia linia funkcji bez średnika to wartość, którą funkcja zwraca. Ta sama linia ze średnikiem nic nie zwraca, a kompilator zgłasza `mismatched types` z typem `()` po stronie „found”. To najczęstszy błąd pierwszego tygodnia z Rustem.
+</Callout>
+
+### Jak wygląda ten błąd
+
+```rust
+fn total(price_cents: u64, seats: u64) -> u64 {
+    price_cents * seats;
+}
+```
+
+Kompilator odpowiada w przybliżeniu tak:
+
+```text
+error[E0308]: mismatched types
+ --> src/pricing.rs:1:43
+  |
+1 | fn total(price_cents: u64, seats: u64) -> u64 {
+  |    -----                                  ^^^ expected `u64`, found `()`
+  |    |
+  |    implicitly returns `()` as its body has no tail or `return` expression
+2 |     price_cents * seats;
+  |                        - help: remove this semicolon to return this value
+```
+
+`expected u64` to typ z sygnatury, `found ()` to wartość bloku po średniku. Wiersz `help` wskazuje dokładnie znak do usunięcia. Czytanie takich komunikatów krok po kroku opisuje [[reading-compiler-errors]].
+
+## Funkcje
+
+### Sygnatura słowo po słowie
+
+```rust
+fn reserve(event_id: u64, seats: u32) -> Result<Reservation, ReservationError> {
+    // ciało funkcji
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `fn` | deklaracja funkcji |
+| `reserve` | nazwa w `snake_case` |
+| `(event_id: u64, seats: u32)` | parametry: każdy to `nazwa: typ`, oddzielone przecinkami |
+| `->` | „zwraca” |
+| `Result<Reservation, ReservationError>` | typ wartości zwracanej: sukces z rezerwacją albo błąd |
+| `{ ... }` | ciało, czyli blok, którego wartość jest wynikiem funkcji |
+
+Typy parametrów i typ zwracany są obowiązkowe, nawet gdy kompilator mógłby je zgadnąć. Kolejność funkcji w pliku nie ma znaczenia: funkcja może wołać inną, zdefiniowaną niżej.
+
+### Wartość zwracana bez return
+
+```rust
+fn total_cents(price_cents: u64, seats: u32) -> u64 {
+    price_cents * seats as u64
+}
+```
+
+Ciało to blok, a ostatnie wyrażenie bez średnika jest jego wartością, więc tu nie ma słowa `return`. Tak wygląda większość funkcji w Ruście. `return` zostaje na wcześniejsze wyjście.
+
+### Funkcja bez wartości
+
+```rust
+fn log_reservation(r: &Reservation) {
+    println!("reserved {} seats", r.seats);
+}
+```
+
+Brak `->` znaczy `-> ()`. Ostatnia linia ma średnik, a blok ma wartość `()`, co zgadza się z sygnaturą. `println!` to makro wypisujące tekst, `{}` to miejsce na kolejny argument ([[macros-and-attributes]]), a `&Reservation` to pożyczka zamiast przejęcia ([[ownership-and-borrowing]]).
+
+### return do wcześniejszego wyjścia
+
+```rust
+fn validate(seats: u32) -> Result<u32, ReservationError> {
+    if seats == 0 {
+        return Err(ReservationError::NoSeats);
+    }
+    if seats > MAX_SEATS {
+        return Err(ReservationError::TooMany(seats));
+    }
+    Ok(seats)
+}
+```
+
+`return` kończy funkcję natychmiast z podaną wartością. Zwykle używa się go na górze funkcji dla przypadków brzegowych, a szczęśliwa ścieżka kończy się ostatnim wyrażeniem `Ok(seats)`. Operator `?` jest skrótem dla najczęstszego `return Err(...)`: przy błędzie wychodzi z funkcji tak samo (opis w [[result-and-question-mark]]). `ReservationError::NoSeats` to wariant `NoSeats` enuma `ReservationError` (`::` prowadzi do wnętrza typu), a `MAX_SEATS` to stała `const` zdefiniowana poza funkcją ([[variables-and-types]]).
+
+## Blok jako wyrażenie
+
+Każde `{ ... }` otwiera nowy zasięg. Zmienne zadeklarowane w środku znikają po klamrze zamykającej, a sam blok może zwrócić wartość.
+
+```rust
+let summary = {
+    let order = repo.find(order_id).await?;
+    let lines = order.lines.len();
+    format!("#{} ({} pozycji)", order.id, lines)
+};
+// `order` i `lines` już nie istnieją, zostaje tylko `summary`
+```
+
+`.await` czeka na wynik operacji asynchronicznej, a `?` przekazuje błąd w górę ([[async-await]], [[result-and-question-mark]]).
+
+`format!` działa jak `println!`, ale zamiast wypisywać, zwraca gotowy `String`, a każde `{}` wypełnia kolejny argument ([[macros-and-attributes]]).
+
+Ten zapis porządkuje funkcję: pomocnicze zmienne nie wyciekają dalej, a koniec bloku zwalnia też ich zasoby. Na tej samej zasadzie krótki blok zwalnia blokadę `Mutex` przed `.await`, co opisuje [[arc-clone-shared-state]].
+
+## if jako wyrażenie
+
+```rust
+let fee_cents = if customer.is_vip { 0 } else { 500 };
+```
+
+`if` zwraca wartość gałęzi, która się wykonała, więc Rust nie potrzebuje operatora `? :` z _TS_. Trzy zasady:
+
+1. Warunek nie ma nawiasów i musi być typu `bool`. `if seats { ... }` dla liczby się nie skompiluje.
+2. Obie gałęzie muszą mieć ten sam typ. `if vip { 0 } else { "brak" }` to błąd `mismatched types`.
+3. `if` bez `else` ma wartość `()`, więc przypisanie `let x = if vip { 0 };` się nie skompiluje (`if may be missing an else clause`).
+
+```rust
+let label = if seats == 0 {
+    "brak miejsc"
+} else if seats < 5 {
+    "ostatnie miejsca"
+} else {
+    "dostępne"
+};
+```
+
+`else if` to łańcuch kolejnych warunków. Każda gałąź kończy się wyrażeniem typu `&str` bez średnika, a cała konstrukcja jest wartością przypisaną do `label`.
+
+## loop i break z wartością
+
+`loop` kręci się bez końca, aż trafi na `break` albo `return`. `break` może zwrócić wartość, która staje się wartością całej pętli.
+
+```rust
+let mut attempt = 0;
+let reservation = loop {
+    attempt += 1;
+    match try_reserve(&cmd).await {
+        Ok(r) => break r,
+        Err(e) if attempt < 3 => tracing::warn!(error = %e, attempt, "retry"),
+        Err(e) => return Err(e),
+    }
+};
+```
+
+Pętla próbuje zarezerwować miejsce do trzech razy. `break r` kończy pętlę i oddaje `r` do zmiennej `reservation`. Ramię z `if attempt < 3` to strażnik wzorca: pasuje tylko, gdy warunek jest prawdziwy (opis w [[patterns-and-destructuring]]). Trzecia porażka wychodzi z całej funkcji przez `return`. W `tracing::warn!` zapis `error = %e` loguje błąd przez `Display`, a samo `attempt` to pole o tej samej nazwie co zmienna (opis w [[macros-and-attributes]]). Pętla `loop` bez żadnego `break` ma typ `!`, opisany niżej.
+
+## while i while let
+
+```rust
+let mut free = 3;
+while free > 0 {
+    assign_next_seat();
+    free -= 1;
+}
+```
+
+`while` sprawdza warunek przed każdym obrotem. Nie zwraca wartości, bo pętla może nie wykonać się ani razu, więc jej typ to zawsze `()`.
+
+```rust
+let mut queue = vec![order_a, order_b];
+while let Some(order) = queue.pop() {
+    process(order);
+}
+```
+
+`vec![...]` to makro, które buduje `Vec` z podanych elementów. `while let` łączy pętlę z wzorcem: `queue.pop()` zwraca `Option<Order>`, a pętla działa, dopóki wynik pasuje do `Some(order)`. Pierwsze `None` kończy pętlę.
+
+## for i zakresy
+
+### for po kolekcji
+
+```rust
+for ticket in &tickets {
+    println!("{}", ticket.id);
+}
+```
+
+`for x in coś` bierze kolejne elementy z iteratora. To, co stoi po `in`, decyduje o własności:
+
+| Zapis | Element ma typ | Co dzieje się z kolekcją |
+| --- | --- | --- |
+| `for t in tickets` | `Ticket` | zostaje zużyta (przeniesiona), po pętli jej nie ma |
+| `for t in &tickets` | `&Ticket` | pożyczona do odczytu, dalej dostępna |
+| `for t in &mut tickets` | `&mut Ticket` | pożyczona do zmiany, możesz edytować elementy |
+| `for t in tickets.iter()` | `&Ticket` | to samo co `&tickets`, zapisane metodą |
+
+Najczęstszy wybór to `&tickets`, bo kolekcja jest potrzebna dalej. Pierwszy wiersz zaskakuje: zwykłe `for t in tickets` zabiera wektor i późniejsze `tickets.len()` daje błąd `borrow of moved value`. Mechanizm przeniesienia opisuje [[ownership-and-borrowing]].
+
+### Indeks i element naraz
+
+```rust
+for (i, ticket) in tickets.iter().enumerate() {
+    println!("{}. {}", i + 1, ticket.title);
+}
+```
+
+`enumerate()` zamienia każdy element w krotkę `(usize, &Ticket)`, a wzorzec `(i, ticket)` po `for` rozbiera ją na dwie zmienne. Pętle `for` w Ruście nie mają formy `for (let i = 0; i < n; i++)`, bo te same rzeczy robią zakresy i metody iteratorów (więcej w [[closures-and-iterators]]).
+
+### Zakresy
+
+```rust
+for seat in 1..5 { }      // 1, 2, 3, 4
+for seat in 1..=5 { }     // 1, 2, 3, 4, 5
+for seat in (1..=5).rev() { }        // 5, 4, 3, 2, 1
+for seat in (0..10).step_by(2) { }   // 0, 2, 4, 6, 8
+```
+
+`a..b` to zakres od `a` do `b` bez `b`, a `a..=b` z `b` włącznie. Zakres jest zwykłą wartością (typu `Range`, a dla `..=` typu `RangeInclusive`), dlatego ma metody `rev()` i `step_by()`, a nawias przy `(1..=5)` jest potrzebny, żeby metoda dotyczyła całego zakresu. Te same zapisy wracają w indeksowaniu slice'a (`&v[1..3]`) i we wzorcach `match` (`1..=9 =>`).
+
+## Etykiety pętli
+
+W zagnieżdżonych pętlach `break` i `continue` dotyczą najbliższej pętli. Etykieta pozwala wskazać zewnętrzną.
+
+```rust
+'rows: for row in 'A'..='F' {
+    for number in 1..=20 {
+        if is_free(row, number) {
+            println!("pierwsze wolne: {row}{number}");
+            break 'rows;
+        }
+    }
+}
+```
+
+`'rows:` przed `for` nadaje pętli nazwę, a `break 'rows` kończy obie pętle naraz. Etykieta zaczyna się apostrofem, tak jak lifetime w `&'a str`, ale to inna rzecz: lifetime pojawia się w typach, a etykieta tylko przed pętlą lub blokiem i po `break` lub `continue`. Zakres `'A'..='F'` działa też na znakach `char`.
+
+## match jako wyrażenie
+
+`match` porównuje wartość z kolejnymi wzorcami i wykonuje pierwsze pasujące ramię. Jak `if`, zwraca wartość.
+
+```rust
+let fee_cents = match ticket.kind {
+    TicketKind::Standard => 500,
+    TicketKind::Vip => 0,
+    TicketKind::Group(people) if people >= 10 => 200,
+    TicketKind::Group(_) => 300,
+};
+```
+
+Każde ramię ma kształt `wzorzec => wyrażenie,`. Wszystkie ramiona muszą mieć ten sam typ (tu liczba), a lista musi pokryć każdy możliwy wariant, inaczej kompilacja się nie uda. `Group(people)` wyciąga liczbę osób, a `Group(_)` ją pomija. Pełny opis wzorców jest w [[patterns-and-destructuring]], a modelowanie stanów przez enum w [[structs-enums-and-matching]].
+
+Ramię może też być blokiem, gdy potrzeba kilku linii:
+
+```rust
+match result {
+    Ok(r) => {
+        tracing::info!(id = r.id, "reserved");
+        notify(&r);
+    }
+    Err(e) => tracing::error!(error = %e, "failed"),
+}
+```
+
+Ramię z blokiem `{ ... }` nie potrzebuje przecinka po klamrze. Tutaj oba ramiona mają wartość `()`, więc cały `match` jest instrukcją.
+
+## if let i let else
+
+Gdy interesuje cię jeden wzorzec, pełny `match` jest za długi. Dwa krótsze zapisy wracają codziennie.
+
+```rust
+if let Some(email) = customer.email.as_deref() {
+    send_receipt(email, &order);
+}
+
+let Some(event) = repo.find_event(event_id).await? else {
+    return Err(ReservationError::EventNotFound(event_id));
+};
+// tutaj `event` jest dostępne bez zagnieżdżenia
+```
+
+`if let` wchodzi do bloku tylko wtedy, gdy wzorzec pasuje. `let ... else` wiąże zmienną, a gdy wzorzec nie pasuje, wykonuje blok `else`, który musi wyjść z funkcji lub pętli (`return`, `break`, `continue` albo panika). Porównanie trzech form jest w [[structs-enums-and-matching]]. `customer.email.as_deref()` zamienia `&Option<String>` na `Option<&str>`, czyli pożycza tekst ze środka bez zabierania go klientowi (opis w [[option]]).
+
+## Typ never: !
+
+Niektóre wyrażenia nigdy nie dają wartości, bo przerywają normalny przepływ. Ich typ to `!` (never).
+
+| Wyrażenie | Dlaczego nie wraca |
+| --- | --- |
+| `return x` | wychodzi z funkcji |
+| `break`, `continue` | wychodzą z obrotu pętli |
+| `panic!("...")` | kończy wątek błędem |
+| `todo!()`, `unimplemented!()`, `unreachable!()` | to też panika, z innym komunikatem |
+| `loop { }` bez `break` | kręci się bez końca |
+
+`!` pasuje do każdego innego typu. Dzięki temu ramię `match` może zwrócić liczbę, a sąsiednie ramię wyjść z funkcji:
+
+```rust
+let seats: u32 = match input.parse() {
+    Ok(n) => n,
+    Err(_) => return Err(ApiError::BadRequest),
+};
+```
+
+Pierwsze ramię ma typ `u32`, drugie `!`, a całość ma typ `u32`. Ta sama zasada pozwala napisać szkic funkcji, która się kompiluje, zanim powstanie ciało:
+
+```rust
+fn cancel(id: u64) -> Result<(), ReservationError> {
+    todo!()
+}
+```
+
+`todo!()` ma typ `!`, więc pasuje do `Result<(), ReservationError>`. Wywołanie takiej funkcji w działaniu kończy się paniką `not yet implemented`. Funkcja, która z założenia nigdy nie wraca, może mieć `!` w sygnaturze, na przykład pętla główna workera `fn run_worker() -> !`. Same makra opisuje [[macros-and-attributes]].

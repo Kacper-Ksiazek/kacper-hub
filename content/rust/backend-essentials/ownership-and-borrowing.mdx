@@ -4,9 +4,9 @@ type: note
 description: Kto jest właścicielem wartości, kiedy funkcja ją przejmuje, a kiedy pożycza przez &T i &mut T, oraz jak czytać błędy borrow checkera.
 tags: [rust, ownership, borrowing, borrow-checker]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 3
-related: [rust-80-20-map, structs-enums-and-matching, async-await, reading-compiler-errors, rust-backend-quiz]
+related: [rust-80-20-map, syntax-symbols, variables-and-types, expressions-and-control-flow, methods-and-self, lifetimes-reading, structs-enums-and-matching, closures-and-iterators, async-await, reading-compiler-errors, rust-backend-quiz]
 references:
   - title: The Rust Programming Language
     url: https://doc.rust-lang.org/book/
@@ -28,6 +28,34 @@ fn main() {
 ```
 
 Kompilator odrzuca ostatnią linię. `order` oddało tekst, więc nie ma już czego czytać. Ten sam mechanizm działa przy wywołaniu funkcji: `archive(order)` przenosi wartość do środka, a po wywołaniu zmiennej nie da się użyć.
+
+### Składnia pierwszego przykładu
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `fn main() { ... }` | Funkcja `main`, punkt startu programu. `fn` zaczyna definicję funkcji, `()` to pusta lista argumentów, klamry otaczają ciało. |
+| `let order = ...;` | Nowa zmienna `order`. Bez `mut` nie wolno jej potem przypisać innej wartości. Średnik `;` kończy instrukcję. Więcej w [[variables-and-types]]. |
+| `String::from("order-1042")` | Funkcja asocjowana `from` typu `String`: buduje tekst na stercie z literału. `::` sięga do funkcji należącej do typu. |
+| `"order-1042"` | Literał tekstowy typu `&str`: pożyczony widok tekstu zapisanego w samym programie. |
+| `let archived = order;` | Przypisanie bez `&` przenosi wartość (move). Od tej linii właścicielem tekstu jest `archived`. |
+| `// ...` | Komentarz do końca linii. |
+| `println!("{}", order)` | Makro wypisujące tekst. `{}` to miejsce na kolejny argument, formatowany przez trait `Display`. Makro tylko pożycza `order`, ale nawet pożyczka jest zabroniona po move. |
+
+### Kopia zamiast move: typy Copy
+
+Nie każde przypisanie przenosi wartość. Małe typy, które w całości leżą na stosie (liczby, `bool`, `char`, krotki i tablice z nich), implementują trait `Copy`, więc przypisanie robi kopię bitów, a stara zmienna dalej działa.
+
+```rust
+let seats: u32 = 4;
+let reserved = seats; // kopia, bo `u32` jest `Copy`
+println!("{seats} {reserved}"); // działa: obie zmienne są ważne
+
+let note = String::from("okno");
+let copy = note.clone(); // jawna kopia całego tekstu
+println!("{note} {copy}"); // działa, bo `note` nie oddało wartości
+```
+
+`String`, `Vec<T>` i każda struktura, która trzyma dane na stercie, nie są `Copy`, bo kopia bitów dałaby dwóch właścicieli tej samej pamięci. Dla nich jest `.clone()`, które jawnie robi głęboką kopię. Zapis `let seats: u32 = 4;` ma adnotację typu po dwukropku, a `{seats}` w makrze wstawia zmienną po nazwie. Traity `Copy` i `Clone` opisuje [[traits-and-impl]].
 
 ## Trzy sposoby przekazania
 
@@ -68,6 +96,59 @@ fn add_item(order: &mut Order, item: Item) {
 
 Reguła jest jedna: w danej chwili albo wiele pożyczek `&T`, albo jedna `&mut T`. Dzięki temu kompilator wyklucza wyścigi danych bez kosztu w czasie działania.
 
+### Składnia trzech sygnatur
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `fn archive(order: Order) -> ArchivedOrder` | Argument `order` typu `Order`. Brak `&` przed typem znaczy "przez wartość", więc funkcja przejmuje własność. Po `->` stoi typ zwracany. |
+| `ArchivedOrder { id: order.id }` | Literał struktury: buduje `ArchivedOrder`, ustawiając pole `id` na wartość pola `id` z `order`. Brak średnika na końcu czyni z tej linii wartość zwracaną przez funkcję (reguła z [[expressions-and-control-flow]]). |
+| `items: &[Item]` | `&` przed typem to pożyczka do odczytu. `[Item]` to slice, ciąg elementów `Item` o nieznanej z góry długości, więc zawsze występuje za wskaźnikiem, tu za `&`. |
+| `-> u32` | Funkcja zwraca liczbę bez znaku, 32 bity. |
+| `items.iter()` | Iterator, który pożycza kolejne elementy (`&Item`), niczego nie przejmując. |
+| `.map(\|i\| i.qty)` | `\|i\| i.qty` to closure, czyli funkcja bez nazwy: dla argumentu `i` zwróć pole `qty`. Pionowe kreski otaczają listę argumentów. Więcej w [[closures-and-iterators]]. |
+| `.sum()` | Dodaje wszystkie wartości z iteratora. Typ wyniku (`u32`) kompilator bierze z sygnatury funkcji. |
+| `order: &mut Order` | Pożyczka z prawem zapisu. `mut` po `&` znaczy, że przez tę referencję można zmieniać wartość. |
+| `order.items.push(item)` | Kropka sięga do pola `items`, a potem woła metodę `push` na `Vec`. Rust sam traktuje `order` jak wartość, choć to referencja, więc nie trzeba pisać `(*order).items`. |
+
+Po stronie wołającego pożyczkę widać w wywołaniu, a nie tylko w sygnaturze. To różni Rusta od TypeScript, gdzie obiekt zawsze przekazuje się przez referencję i nic tego nie zdradza:
+
+```rust
+let mut order = Order::default();     // `mut`, bo będzie `&mut order`
+add_item(&mut order, item);           // pożyczka do zapisu, wraca po wywołaniu
+let sum = total(&order.items);        // `&Vec<Item>` zamienia się w `&[Item]`
+let archived = archive(order);        // move: od tej linii `order` jest nieważne
+```
+
+`&mut order` wymaga, żeby sama zmienna była zadeklarowana jako `let mut`. `&order.items` daje `&Vec<Item>`, a kompilator sam zamienia je na `&[Item]` (deref coercion), dlatego funkcja z argumentem slice przyjmuje też wektor. `Order::default()` to funkcja z traitu `Default`, która buduje wartość z domyślnymi polami.
+
+### Gwiazdka: wyłuskanie referencji
+
+`*` przed referencją sięga do wartości, na którą ona wskazuje. Przy polach i metodach kropka robi to sama, ale przy prostych typach `*` bywa potrzebne jawnie.
+
+```rust
+fn bump(seats: &mut u32) {
+    *seats += 1; // zmień liczbę, na którą wskazuje referencja
+}
+
+fn is_large(seats: &u32) -> bool {
+    *seats > 10 // skopiuj `u32` spod referencji i porównaj
+}
+```
+
+Bez gwiazdki `seats += 1` próbowałoby dodać liczbę do samej referencji, a kompilator zgłosi brak takiej operacji dla `&mut u32`. Pełną listę znaczeń `&`, `&mut` i `*` zbiera [[syntax-symbols]].
+
+### self w metodach to te same trzy sposoby
+
+W `impl` pierwszy argument metody mówi, jak metoda dostaje wartość, na której ją wołasz.
+
+| Zapis | Odpowiada | Po wywołaniu |
+| --- | --- | --- |
+| `fn summary(&self)` | `self: &Self` | Wartość dalej jest u właściciela, metoda tylko czyta. |
+| `fn confirm(&mut self)` | `self: &mut Self` | Wartość jest u właściciela, metoda ją zmieniła. Zmienna musi być `let mut`. |
+| `fn into_archive(self)` | `self: Self` | Wartość przeszła do metody. Zmiennej nie da się już użyć. |
+
+`Self` to nazwa typu, dla którego jest blok `impl`. Jak to się łączy z wywołaniem `order.confirm()`, opisuje [[methods-and-self]].
+
 ## String, &str, Vec i slice
 
 Większość typów ma parę: właściciel i widok pożyczony. Pole struktury zwykle trzyma wersję własną, a argument funkcji przyjmuje wersję pożyczoną.
@@ -79,6 +160,20 @@ Większość typów ma parę: właściciel i widok pożyczony. Pole struktury zw
 | `PathBuf` | `&Path` | `PathBuf` | `&Path` | `p.as_path()`, `PathBuf::from("a/b")` |
 
 Funkcja z argumentem `&str` przyjmie zarówno `&String`, jak i literał, więc nie wymusza alokacji u wołającego. Dlatego `&str` i `&[T]` pojawiają się w sygnaturach częściej niż `String` i `Vec<T>`.
+
+### Składnia konwersji z tabeli
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `"abc".to_string()` | Metoda na literale `&str`, która alokuje nowy `String` z tą samą treścią. |
+| `"abc".into()` | Konwersja przez trait `Into`. Docelowy typ kompilator bierze z kontekstu, na przykład z typu pola albo adnotacji `let s: String = "abc".into();`. |
+| `s.as_str()` | Pożyczony widok `&str` na cały `String`, bez kopiowania. |
+| `v.as_slice()` | To samo dla wektora: `&[T]` na wszystkie elementy. |
+| `&v[1..]` | Slice od indeksu `1` do końca. `1..` to zakres otwarty z prawej, `[...]` to indeksowanie, a `&` bierze pożyczkę fragmentu. `&v[..2]` dałoby dwa pierwsze elementy. |
+| `p.as_path()` | Pożyczony widok `&Path` na cały `PathBuf`, bez kopiowania, jak `as_str` dla `String`. |
+| `PathBuf::from("a/b")` | Funkcja asocjowana `from` z traitu `From`: buduje własną ścieżkę z literału. |
+
+Literał `"abc"` ma pełny typ `&'static str`. `'static` to czas życia: tekst jest zapisany w pliku programu, więc pożyczka jest ważna do końca działania. Funkcja, która zwraca `&str` wzięte z argumentu, czasem potrzebuje takiej nazwy czasu życia w sygnaturze (`'a`). Jak ją czytać, opisuje [[lifetimes-reading]].
 
 ## Kiedy kompilator się sprzeciwia
 
@@ -101,6 +196,8 @@ let name = {
 };
 order.items.clear(); // pożyczka `first` już nie żyje
 ```
+
+  Zapis `let name = { ... };` przypisuje do zmiennej wynik bloku. Ostatnia linia bloku, `first.name.clone()`, nie ma średnika, więc jest wartością całego bloku. `&order.items[0]` to pożyczka pierwszego elementu wektora (`[0]` to indeks), a `.clone()` robi własną kopię nazwy, która nie zależy już od `order`. Gdy blok się kończy, `first` znika, więc `order.items.clear()` może dostać `&mut` do wektora.
 
   </Step>
   <Step title="Sklonuj">

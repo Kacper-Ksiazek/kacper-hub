@@ -4,9 +4,9 @@ type: note
 description: "Jak derive(Serialize, Deserialize) i atrybuty serde opisują kształt JSON, w tym tagowane enumy i pola opcjonalne."
 tags: [rust, serde, json, derive]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 12
-related: [rust-80-20-map, structs-enums-and-matching, http-request-path, rust-backend-quiz]
+related: [rust-80-20-map, structs-enums-and-matching, http-request-path, rust-backend-quiz, macros-and-attributes, traits-and-impl, generics-and-trait-bounds, syntax-symbols, variables-and-types, cargo-basics, patterns-and-destructuring]
 references:
   - title: Serde
     url: https://serde.rs/
@@ -47,6 +47,50 @@ fn main() -> Result<(), serde_json::Error> {
 
 Obie funkcje zwracają `Result`, bo tekst może nie pasować do typu: brakuje pola, liczba ma zły rodzaj, składnia jest zepsuta. Błąd `serde_json::Error` trafia dalej przez `?`, tak jak opisuje [[result-and-question-mark]]. Każde pole musi samo implementować `Serialize` i `Deserialize`. `String`, liczby, `Vec<T>` i `Option<T>` już to robią, a własne typy dostają to przez kolejny `derive`.
 
+### Składnia krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `use serde::{Deserialize, Serialize};` | Import dwóch nazw z crate `serde` w jednej linii. Klamry grupują kilka nazw z tej samej ścieżki, jak `import { A, B } from "serde"` w _TS_. Kolejność w klamrach nie ma znaczenia, `cargo fmt` sortuje je alfabetycznie. |
+| `#[derive(...)]` | Atrybut: `#` i nawiasy kwadratowe nad elementem, którego dotyczy (tu struktury pod spodem). `derive` każe makru wygenerować implementację traitu dla tego typu, więc piszesz jedną linię zamiast `impl Serialize for BookingResponse { ... }`. Mechanizm opisuje [[macros-and-attributes]]. |
+| `Debug, Serialize, Deserialize` | Trzy traity naraz, rozdzielone przecinkami. `Debug` pochodzi z biblioteki standardowej i pozwala wypisać wartość przez `{:?}`. `Serialize` i `Deserialize` pochodzą z importu wyżej. Czym jest trait, opisuje [[traits-and-impl]]. |
+| `pub struct BookingResponse { ... }` | Struktura z nazwanymi polami. `pub` przy strukturze i przy polach udostępnia je poza modułem. Nazwy pól stają się kluczami _JSON_. |
+| `fn main() -> Result<(), serde_json::Error>` | `main` może zwracać `Result`. `()` (unit, pusta krotka) to "brak wartości przy sukcesie". `serde_json::Error` to typ błędu z crate `serde_json` (ścieżka przez `::`, bez osobnego `use`). Gdy `main` zwróci `Err`, program wypisze błąd przez `Debug` i zakończy się kodem różnym od zera. |
+| `BookingResponse { booking_id: 7, ... }` | Literał struktury: budowa wartości z podaniem każdego pola po nazwie. |
+| `"Ada".to_string()` | Literał `"Ada"` ma typ `&str` (tekst wpisany w program, pożyczony). Pole ma typ `String` (własny tekst), więc `.to_string()` robi kopię. `String::from("Ada")` znaczy to samo ([[variables-and-types]]). |
+| `serde_json::to_string(&booking)` | Funkcja z crate `serde_json`. `&booking` pożycza strukturę, bo do zapisu wystarczy odczyt. Po tej linii `booking` wciąż jest dostępna. |
+| `?` na końcu | Przy `Ok(x)` daje `x`, przy `Err(e)` od razu kończy `main` i zwraca ten błąd. Działa tylko w funkcji, która sama zwraca `Result`, dlatego `main` ma taki typ. |
+| `// ...` | Komentarz do końca linii. Tu pokazuje tekst, który powstaje. |
+| `let back: BookingResponse = ...` | Adnotacja typu po dwukropku. `from_str` jest generyczne i może zbudować dowolny typ z `Deserialize`, więc kompilator musi wiedzieć, który. Wyczytuje to z adnotacji. |
+| `serde_json::from_str(&text)` | Parsuje tekst. `&text` pożycza `String` jako `&str`. |
+| `println!("{:?}", back)` | `{:?}` formatuje przez `Debug`, stąd `Debug` w `derive`. Bez niego ta linia się nie skompiluje. |
+| `Ok(())` | Ostatnie wyrażenie bez `;`: wynik `main`. `Ok` opakowuje wartość sukcesu, a ta wartość to `()`, stąd podwójne nawiasy. |
+
+### Adnotacja kontra turbofish
+
+Typ docelowy deserializacji można podać na dwa sposoby. Oba dają ten sam kod:
+
+```rust
+let back: BookingResponse = serde_json::from_str(&text)?;
+let back = serde_json::from_str::<BookingResponse>(&text)?;
+```
+
+Pierwszy zapis podaje typ przy zmiennej, a kompilator przenosi go wstecz do wywołania. Drugi (turbofish `::<T>`) podaje parametr generyczny wprost przy funkcji. Turbofish przydaje się, gdy wynik nie trafia do zmiennej z typem, na przykład od razu do innej funkcji. Bez żadnego z nich kompilator zgłosi `type annotations needed`. Parametry generyczne opisuje [[generics-and-trait-bounds]].
+
+To jest duża różnica względem `JSON.parse` z _TS_: tam wynik ma typ `any`, a kształtu nikt nie sprawdza. Tu typ w adnotacji decyduje, jaki kod parsujący się uruchomi, i brak pola kończy się `Err` już przy parsowaniu.
+
+### Zależność w Cargo.toml
+
+Makra `derive` z `serde` są za flagą funkcji. Bez niej `#[derive(Serialize)]` daje błąd o nieznanym makrze:
+
+```toml
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+```
+
+Sekcję `[dependencies]` i flagi `features` opisuje [[cargo-basics]].
+
 ## Atrybuty, które wracają
 
 Domyślny kształt _JSON_ pochodzi wprost z nazw w Ruscie. Atrybuty `#[serde(...)]` zmieniają go bez ręcznego kodu. Poniższe sześć pokrywa większość przypadków w backendzie.
@@ -76,6 +120,19 @@ pub struct BookingView {
 
 Przy `Option<T>` wczytywanie samo traktuje brak pola jak `None`, bez dodatkowego `default`. Więcej o samym `Option` w [[option]].
 
+### Jak czytać atrybuty serde
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| dwa atrybuty nad `struct` | Atrybuty się sumują. Każdy `#[...]` dotyczy najbliższego elementu pod nim, więc oba dotyczą struktury. `derive` stoi pierwszy: atrybut `serde` nad `derive`, który go wprowadza, daje ostrzeżenie kompilatora. |
+| `#[serde(...)]` nad strukturą | Atrybut kontenera: zmienia całą strukturę albo cały enum (`rename_all`, `tag`, `deny_unknown_fields`). |
+| `#[serde(...)]` nad polem | Atrybut pola: zmienia tylko to jedno pole (`default`, `rename`, `skip_serializing_if`, `flatten`). Stoi w tej samej linii co pole albo linię nad nim. |
+| `serde(...)` | `serde` to nazwa przestrzeni atrybutu. Odczytuje go makro `derive(Serialize, Deserialize)`, a sam kompilator go nie rozumie. Bez tego `derive` atrybut `#[serde]` daje błąd. |
+| `rename_all = "camelCase"` | Para klucz i wartość. Wartość jest zawsze w cudzysłowie, także wtedy, gdy oznacza kod. |
+| `"Option::is_none"` | Ścieżka do funkcji zapisana jako tekst. Makro wkleja ją do generowanego kodu i woła z referencją do pola, czyli `Option::is_none(&self.coupon_code)`. Można tu wpisać własną funkcję typu `fn(&T) -> bool`. |
+| `#[serde(default)]` bez `=` | Flaga bez wartości: brak pola daje `Default::default()` dla typu pola, przy `Vec` pusty wektor. Wersja `default = "path"` woła wskazaną funkcję. |
+| pola bez `pub` | Tu pola są prywatne. `serde` i tak je widzi, bo kod z `derive` powstaje w tym samym module co struktura. |
+
 ## Enum z tagiem
 
 Enum w _JSON_ nie ma oczywistej postaci, więc `serde` pozwala ją wybrać. `#[serde(tag = "...")]` dodaje do obiektu pole z nazwą wariantu, a reszta pól wariantu leży obok. Wymyślony enum zdarzeń biletowych:
@@ -97,6 +154,65 @@ pub enum TicketEvent {
 ```
 
 Przy deserializacji `serde` czyta najpierw pole `type`, wybiera wariant i dopiero potem szuka jego pól. Nieznana wartość `type` kończy się błędem, więc nowy wariant w Ruście trzeba najpierw dodać do enuma. Samo rozbieranie wariantów po stronie kodu opisuje [[structs-enums-and-matching]].
+
+### Składnia krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `pub enum TicketEvent { ... }` | Enum: typ, którego wartość to dokładnie jeden z wymienionych wariantów. Każdy wariant może nieść własne dane. |
+| `Issued { ticket_id: u64, seat: String }` | Wariant strukturalny: pola z nazwami w klamrach, jak w `struct`. Nazwy pól stają się kluczami _JSON_ obok `type`. |
+| `tag = "type", rename_all = "snake_case"` | Dwie opcje w jednym atrybucie, rozdzielone przecinkiem. `rename_all` na enumie zmienia nazwy wariantów (`Issued` na `issued`), a nie pól. |
+| przecinek po ostatnim wariancie | Dozwolony i zwykle pisany. Dopisanie kolejnego wariantu zmienia wtedy jedną linię. |
+| dlaczego nie wariant `Issued(u64)` | Tagowanie wewnętrzne (`tag = "..."`) wymaga, żeby wariant był obiektem. Wariant krotkowy z jedną liczbą nie ma gdzie położyć pola `type`, więc `serde` odrzuci go przy zapisie. Kształty wariantów porównuje [[patterns-and-destructuring]]. |
+
+Po stronie kodu taki enum rozbiera się przez `match`, a wzorzec ma kształt definicji wariantu:
+
+```rust
+fn describe(event: &TicketEvent) -> String {
+    match event {
+        TicketEvent::Issued { ticket_id, seat } => format!("bilet {ticket_id} na {seat}"),
+        TicketEvent::Cancelled { ticket_id, .. } => format!("bilet {ticket_id} anulowany"),
+        TicketEvent::Scanned { ticket_id } => format!("bilet {ticket_id} zeskanowany"),
+    }
+}
+```
+
+`TicketEvent::Issued` to ścieżka do wariantu przez `::`. `{ ticket_id, seat }` wyciąga pola do zmiennych o tych samych nazwach, a `..` pomija resztę pól (tu `reason`). Ponieważ `event` jest referencją, zmienne `ticket_id` i `seat` też są referencjami, co do formatowania wystarcza. `=>` oddziela wzorzec od wyniku gałęzi. `format!` to makro, które buduje `String` z szablonu, a `{ticket_id}` wstawia zmienną o tej nazwie przez `Display` ([[macros-and-attributes]]).
+
+## JSON bez struktury: json!
+
+Gdy kształt jest jednorazowy albo nieznany z góry (test, szybka odpowiedź, przekazanie dalej), `serde_json` daje typ `Value` i makro `json!`:
+
+```rust
+use serde_json::{json, Value};
+
+fn main() {
+    let seats = vec!["A1", "A2"];
+    let body: Value = json!({
+        "booking_id": 7,
+        "guest": { "name": "Ada" },
+        "seats": seats,
+        "coupon": null
+    });
+
+    println!("{}", body["guest"]["name"]); // "Ada"
+    println!("{}", body["missing"]);       // null
+    println!("{:?}", body["booking_id"].as_u64()); // Some(7)
+    println!("{body}");
+}
+```
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `use serde_json::{json, Value};` | Import makra `json` i typu `Value`. Makro importuje się bez wykrzyknika, a woła z nim. |
+| `vec!["A1", "A2"]` | Makro, które buduje `Vec` z podanych elementów, tu `Vec<&str>`. |
+| `json!({ ... })` | Makro przyjmuje składnię prawie identyczną z _JSON_. Wartości mogą być literałami albo zmiennymi Rusta (`seats`), które implementują `Serialize`. `null` jest tu słowem z _JSON_, a nie z Rusta. |
+| `let body: Value` | `Value` to enum ze wszystkimi kształtami _JSON_: `Null`, `Bool`, `Number`, `String`, `Array`, `Object`. Adnotacja jest tu opcjonalna, bo `json!` zawsze zwraca `Value`. |
+| `body["guest"]["name"]` | Indeks po kluczu. Brak klucza nie panikuje, tylko daje `Value::Null`. |
+| `.as_u64()` | Próba odczytu liczby. Zwraca `Option<u64>`, bo w tym miejscu może stać coś innego niż liczba. |
+| `{body}` | `{body}` wstawia zmienną `body` przez `Display`, a `Value` implementuje `Display`, które wypisuje zwarty tekst _JSON_. |
+
+`Value` nie sprawdza kształtu, więc przy każdym odczycie wracasz do `Option` i sprawdzania typu. Do żądań i odpowiedzi _API_ lepsza jest struktura z `derive`, a `json!` zostaje dla testów i kształtów naprawdę dowolnych.
 
 ## Osobne typy na wejście i wyjście
 

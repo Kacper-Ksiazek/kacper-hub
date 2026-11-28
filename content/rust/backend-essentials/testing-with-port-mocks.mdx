@@ -4,9 +4,9 @@ type: note
 description: Gdzie leżą testy jednostkowe i integracyjne w Ruście oraz jak pamięciowa implementacja traita pozwala testować serwis bez bazy.
 tags: [rust, testing, mocks, integration-tests]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 15
-related: [rust-80-20-map, traits-as-ports, http-request-path, sqlx-queries-and-transactions, rust-backend-quiz]
+related: [rust-80-20-map, traits-as-ports, http-request-path, sqlx-queries-and-transactions, rust-backend-quiz, macros-and-attributes, traits-and-impl, generics-and-trait-bounds, patterns-and-destructuring, closures-and-iterators, modules-and-visibility, arc-clone-shared-state, cargo-basics, syntax-symbols]
 references:
   - title: The Rust Programming Language
     url: https://doc.rust-lang.org/book/
@@ -22,6 +22,35 @@ references:
   Każdy plik w `tests/` jest osobnym crate'em, który widzi tylko publiczne _API_ pakietu, tak jak widziałby je zewnętrzny użytkownik. Tu uruchamiasz router, wysyłasz żądanie i sprawdzasz status oraz _JSON_. Elementy `pub(crate)` są tu niewidoczne, więc typy potrzebne w tych testach muszą być `pub`.
   </Side>
 </Compare>
+
+### Składnia modułu testów
+
+Szkielet modułu testów wygląda zawsze tak samo. Poniższy plik `service.rs` jest wymyślony.
+
+```rust
+// src/service.rs
+fn validate_seats(seats: u32) -> bool { seats > 0 } // funkcja prywatna
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zero_seats_are_invalid() {
+        assert!(!validate_seats(0));
+    }
+}
+```
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `#[cfg(test)]` | Atrybut kompilacji warunkowej. Element pod nim istnieje tylko wtedy, gdy kompilator buduje testy (`cargo test`). W `cargo build` cały moduł znika, więc kod testowy nie trafia do binarki, zob. [[macros-and-attributes]]. |
+| `mod tests { ... }` | Moduł zdefiniowany w miejscu, w klamrach, zamiast w osobnym pliku. Nazwa `tests` to konwencja, a nie słowo kluczowe. |
+| `use super::*;` | `super` to moduł nadrzędny (tutaj `service`), a `*` importuje wszystkie jego nazwy naraz. Dzięki temu test pisze `validate_seats(0)` zamiast `super::validate_seats(0)`. Moduł potomny widzi elementy prywatne rodzica, więc import obejmuje też funkcje bez `pub`, zob. [[modules-and-visibility]]. |
+| `#[test]` | Oznacza zwykłą (synchroniczną) funkcję jako test. `cargo test` znajduje i uruchamia każdą taką funkcję. |
+| `assert!(!validate_seats(0));` | `assert!` to makro, które przerywa test paniką, gdy warunek jest fałszywy. Pierwszy `!` należy do nazwy makra, drugi to logiczne „nie”, zob. [[syntax-symbols]]. |
+
+Test przechodzi, gdy funkcja skończy się bez paniki. Panika (z `assert!`, `unwrap` albo `panic!`) to czerwony wynik tego jednego testu, a pozostałe testy działają dalej.
 
 ## Pamięciowa atrapa portu
 
@@ -65,6 +94,46 @@ impl ReservationRepo for InMemoryRepo {
 
 Blokada `Mutex` żyje tylko do końca wyrażenia lub bloku i nigdy nie przechodzi przez `.await`, więc future zostaje `Send`. `unwrap` na `lock()` jest tu na miejscu, bo to kod testowy. Atrapa jest zwykłą implementacją traita, więc kompilator pilnuje, żeby miała te same metody co adapter z bazą.
 
+### Składnia atrapy krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `#[derive(Debug, Clone, PartialEq)]` | Kompilator generuje trzy implementacje: `Debug` (wypisanie, potrzebne `assert_eq!` do komunikatu), `Clone` (potrzebne `.cloned()` w `find`) i `PartialEq` (porównanie `==`, potrzebne `assert_eq!`), zob. [[traits-and-impl]]. |
+| `pub id: u64,` | `pub` przy polu udostępnia samo pole. Struktura może być publiczna, a pola prywatne. |
+| `#[async_trait]` | Makro atrybutowe, które pozwala pisać `async fn` w traicie i jego `impl`. Musi stać nad obydwoma, zob. [[traits-as-ports]]. |
+| `pub trait ReservationRepo: Send + Sync` | Definicja traita z supertraitami. Dwukropek po nazwie znaczy „każdy, kto implementuje ten trait, musi też być `Send` i `Sync`”, czyli dać się bezpiecznie przekazać i współdzielić między wątkami. |
+| `async fn save(&self, r: Reservation) -> ...;` | Sygnatura bez ciała, zakończona średnikiem: metoda wymagana, którą każdy `impl` musi dostarczyć. |
+| `#[derive(Default)]` | Generuje `InMemoryRepo::default()`, które buduje strukturę z wartości domyślnych każdego pola. `Mutex<Vec<_>>` ma wartość domyślną (pusty wektor w nowym zamku), więc atrapa startuje pusta. |
+| `struct InMemoryRepo` (bez `pub`) | Atrapa jest prywatna dla modułu. Testy w `mod tests` i tak ją widzą przez `use super::*`. |
+| `impl ReservationRepo for InMemoryRepo` | „Oto implementacja kontraktu `ReservationRepo` dla typu `InMemoryRepo`”. Ta sama linia z `SqlStore` zamiast `InMemoryRepo` to adapter produkcyjny. |
+| `Ok(())` | Sukces bez wartości. `()` to typ jednostkowy, czyli „nic”. |
+
+### `self.rows.lock().unwrap().push(r)` po kolei
+
+Każde wywołanie w łańcuchu działa na wyniku poprzedniego.
+
+| Krok | Typ po tym kroku | Co się dzieje |
+| --- | --- | --- |
+| `self.rows` | `&Mutex<Vec<Reservation>>` | Dostęp do pola przez pożyczone `self`. |
+| `.lock()` | `Result<MutexGuard<Vec<Reservation>>, PoisonError<...>>` | Czeka na zamek i zwraca strażnika (guard). Błąd pojawia się tylko wtedy, gdy inny wątek spanikował, trzymając zamek. |
+| `.unwrap()` | `MutexGuard<Vec<Reservation>>` | Wyjmuje strażnika z `Ok` albo panikuje przy `Err`. |
+| `.push(r)` | `()` | Strażnik zachowuje się jak `&mut Vec`, więc można wywołać metodę wektora. `r` przechodzi na własność wektora. |
+| `;` | | Koniec instrukcji. Tymczasowy strażnik znika i zamek się zwalnia. |
+
+W `find` strażnik trafia do zmiennej `rows`, więc żyje do końca bloku funkcji, a nie do końca linii. To nadal przed jakimkolwiek `.await`, bo w tej metodzie nie ma żadnego.
+
+### `.find(|r| r.id == id).cloned()`
+
+| Krok | Typ po tym kroku | Co się dzieje |
+| --- | --- | --- |
+| `rows.iter()` | iterator po `&Reservation` | Przechodzi po elementach bez zabierania ich wektorowi. |
+| `.find(\|r\| r.id == id)` | `Option<&Reservation>` | Zwraca pierwszy element, dla którego closure daje `true`, albo `None`. |
+| `.cloned()` | `Option<Reservation>` | Zamienia pożyczkę w środku `Option` na własną kopię przez `Clone`. |
+
+`|r| r.id == id` to closure: parametry stoją między kreskami, a za nimi wyrażenie, które jest wynikiem. Closure widzi zmienną `id` z otaczającej funkcji. `r` ma typ `&&Reservation` (`find` pożycza każdy element iteratora, a ten już jest `&Reservation`). Kropka sama przechodzi przez obie referencje, więc wystarczy `r.id`, zob. [[closures-and-iterators]].
+
+`.cloned()` jest potrzebne, bo `Option<&Reservation>` wskazuje na dane w środku zamka. Po wyjściu z funkcji strażnik znika, więc pożyczka nie może wyjść na zewnątrz. Kopia jest własną wartością i może.
+
 ## Test serwisu
 
 Serwis dostaje atrapę przez `Arc<dyn ReservationRepo>`, tak jak w produkcji dostaje adapter. Test jest `async`, więc potrzebuje atrybutu runtime'u, a zwraca `Result`, żeby wewnątrz dało się użyć `?`.
@@ -102,6 +171,74 @@ mod tests {
 ```
 
 Pierwszy test sprawdza ścieżkę sukcesu, drugi błąd domenowy: `matches!` porównuje wariant bez wymagania `PartialEq` na całym enumie błędu. `unwrap_err` w drugim teście jest dopuszczalny z tego samego powodu co wyżej: panika w teście to po prostu czerwony wynik.
+
+### Składnia testów krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `fn service() -> ReservationService` | Zwykła funkcja pomocnicza bez `#[test]`, więc `cargo test` jej nie uruchamia. Każdy test woła ją i dostaje świeży serwis z pustą atrapą. |
+| `Arc::new(InMemoryRepo::default())` | `InMemoryRepo::default()` buduje pustą atrapę (z `#[derive(Default)]`), a `Arc::new` pakuje ją we współdzielony wskaźnik. `ReservationService::new` przyjmuje `Arc<dyn ReservationRepo>`, a kompilator sam zamienia `Arc<InMemoryRepo>` na `Arc<dyn ReservationRepo>`, bo `InMemoryRepo` implementuje ten trait, zob. [[generics-and-trait-bounds]]. |
+| `#[tokio::test]` | Odpowiednik `#[test]` dla funkcji `async`. Tworzy runtime Tokio dla tego jednego testu i uruchamia w nim ciało. Zwykły `#[test]` na `async fn` się nie skompiluje. |
+| `-> Result<(), ServiceError>` | Test może zwracać `Result`. `Ok(())` to zielony wynik, `Err(e)` to czerwony, z wypisanym błędem. Wymaga `Debug` na typie błędu. |
+| `svc.reserve("concert", 2).await?` | `?` w teście działa jak w zwykłej funkcji: przy błędzie test kończy się od razu zwróconym `Err`. |
+| `assert_eq!(found, created);` | Makro porównuje dwie wartości przez `==`. Przy różnicy panikuje i wypisuje obie (`left` i `right`) przez `Debug`, dlatego typ potrzebuje `PartialEq` i `Debug`. |
+| `.await.unwrap_err()` | Odwrotność `unwrap`: z `Err(e)` wyjmuje `e`, a przy `Ok` panikuje, czyli test pada, gdy serwis niespodziewanie się zgodzi. |
+| `matches!(err, ServiceError::InvalidSeats)` | Makro zwraca `true`, gdy wartość pasuje do wzorca po przecinku, i `false` w przeciwnym razie. Wzorzec może pomijać dane, np. `ServiceError::NotFound(_)`, zob. [[patterns-and-destructuring]]. |
+| `assert!(...)` | Przerywa test, gdy wyrażenie w środku jest `false`. |
+
+`assert!(matches!(err, ServiceError::InvalidSeats))` jest skrótem dłuższego `match`:
+
+```rust
+match err {
+    ServiceError::InvalidSeats => {}                              // oczekiwany wariant: test idzie dalej
+    other => panic!("expected InvalidSeats, got {other:?}"),      // każdy inny: test pada
+}
+```
+
+Wersja z `match` daje czytelniejszy komunikat, bo wypisuje, jaki błąd przyszedł naprawdę (`{other:?}` formatuje wartość przez `Debug`). Wersja z `matches!` jest krótsza i wystarcza, gdy wariant mówi wszystko. `assert_eq!(err, ServiceError::InvalidSeats)` zadziałałby tylko wtedy, gdy enum błędu ma `PartialEq`, a błędy przenoszące `sqlx::Error` zwykle go nie mają.
+
+## Uruchamianie testów
+
+Wszystkie testy pakietu, jednostkowe i integracyjne, uruchamia jedno polecenie.
+
+```bash
+cargo test
+```
+
+Argument po `test` to filtr: uruchomi się każdy test, którego pełna nazwa zawiera ten tekst.
+
+```bash
+cargo test rejects_zero_seats
+```
+
+`--exact` wymaga pełnej ścieżki modułu i dopasowuje dokładnie jeden test. Wszystko po `--` trafia do programu testów, a nie do `cargo`.
+
+```bash
+cargo test service::tests::rejects_zero_seats -- --exact
+```
+
+`--nocapture` pokazuje `println!` z testów, które domyślnie są ukrywane dla testów zielonych.
+
+```bash
+cargo test rejects_zero_seats -- --nocapture
+```
+
+`--test` z nazwą pliku z katalogu `tests/` (bez `.rs`) uruchamia tylko ten crate integracyjny.
+
+```bash
+cargo test --test reservations_api
+```
+
+Wynik filtrowanego uruchomienia wygląda mniej więcej tak (nazwa modułu zależy od pliku, w którym leży test):
+
+```text
+running 1 test
+test service::tests::rejects_zero_seats ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+```
+
+`filtered out` liczy testy pominięte przez filtr. Pozostałe polecenia `cargo` opisuje [[cargo-basics]].
 
 ## Co testować gdzie
 

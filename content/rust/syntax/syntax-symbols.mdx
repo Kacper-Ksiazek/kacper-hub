@@ -1,0 +1,206 @@
+---
+title: Symbole składni Rusta
+type: cheatsheet
+description: "Każdy symbol i słowo kluczowe, które początkujący spotyka w kodzie Rusta, z nazwą, znaczeniem, mini przykładem i notatką, która je tłumaczy."
+tags: [rust, syntax, cheatsheet, keywords]
+created: 2026-11-28
+updated: 2026-11-28
+order: 0
+related: [variables-and-types, expressions-and-control-flow, methods-and-self, traits-and-impl, generics-and-trait-bounds, patterns-and-destructuring, macros-and-attributes, lifetimes-reading, cargo-basics, rust-80-20-map]
+references:
+  - title: The Rust Reference
+    url: https://doc.rust-lang.org/reference/
+    kind: docs
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+---
+
+## Jak czytać tę ściągę
+
+Każdy wiersz to jeden symbol albo jedno słowo kluczowe: jak się go nazywa po polsku, co robi, najkrótszy przykład i notatka, która opisuje mechanizm w całości. Ten sam znak potrafi mieć w Ruście dwa lub trzy znaczenia zależnie od miejsca (na przykład `!`, `_`, `..`, `for`, `self`), więc takie symbole mają osobny wiersz na każde znaczenie. Przykłady używają tej samej domeny co reszta notatek: rezerwacje, bilety, zamówienia.
+
+## Interpunkcja i operatory
+
+| Symbol | Nazwa | Znaczenie | Przykład | Notatka |
+| --- | --- | --- | --- | --- |
+| `::` | separator ścieżki | Wchodzi w głąb: moduł, typ, wariant enuma, funkcja asocjowana. Czytaj jako „z wnętrza”. | `std::fs::read`, `Reservation::new(1)`, `OrderState::Draft` | [[modules-and-visibility]], [[methods-and-self]] |
+| `.` | kropka | Pole albo metoda konkretnej wartości. | `r.seats`, `r.summary()` | [[methods-and-self]] |
+| `.0`, `.1` | indeks pola krotki | Pole krotki lub krotkowej struktury po pozycji, liczone od zera. | `pair.0`, `order_id.0` | [[variables-and-types]] |
+| `;` | średnik | Kończy instrukcję. Po ostatnim wyrażeniu bloku zamienia jego wartość w `()`. | `let x = 5;` | [[expressions-and-control-flow]] |
+| `,` | przecinek | Oddziela argumenty, pola, elementy listy i ramiona `match`. Końcowy przecinek jest dozwolony. | `f(a, b)`, `Some(x) => x,` | [[expressions-and-control-flow]] |
+| `{ }` | klamry | Blok kodu (który jest wyrażeniem), ciało funkcji, pola `struct`. W `format!` miejsce na wartość. | `{ let a = 1; a + 1 }` | [[expressions-and-control-flow]] |
+| `( )` | nawiasy okrągłe | Wywołanie, grupowanie, krotka, pusty typ `()` (unit). | `(1, "a")`, `reserve(cmd)` | [[variables-and-types]] |
+| `[ ]` | nawiasy kwadratowe | Tablica, typ tablicy lub slice, indeksowanie. | `[0u8; 4]`, `v[0]`, `&[u64]` | [[variables-and-types]] |
+| `< >` | nawiasy ostre | Lista parametrów generycznych i lifetime'ów. | `Vec<u64>`, `fn f<T>(x: T)` | [[generics-and-trait-bounds]] |
+| `::<T>` | turbofish | Podaje typ generyczny jawnie w miejscu wywołania. | `"42".parse::<u64>()` | [[variables-and-types]] |
+| `:` | dwukropek | Oddziela nazwę od typu, a przy generyku typ od jego ograniczeń. | `let x: u64`, `T: Clone` | [[variables-and-types]] |
+| `->` | strzałka | Typ zwracany funkcji lub domknięcia. | `fn total() -> u64` | [[expressions-and-control-flow]] |
+| `=>` | gruba strzałka | Oddziela wzorzec od kodu w ramieniu `match`. | `None => 0,` | [[patterns-and-destructuring]] |
+| `=` | przypisanie | Wiąże wartość z nazwą albo nadpisuje zmienną `mut`. | `let seats = 4;` | [[variables-and-types]] |
+| `+=`, `-=` | przypisanie złożone | Zmienia zmienną `mut` w miejscu. | `total += price;` | [[variables-and-types]] |
+| `==`, `!=` | porównanie | Równość przez trait `PartialEq`, wynik to `bool`. | `a == b` | [[traits-and-impl]] |
+| `<`, `<=`, `>`, `>=` | porządek | Porównanie przez trait `PartialOrd`. | `seats <= 10` | [[traits-and-impl]] |
+| `&&`, `\|\|` | i, lub | Logika na `bool`. Prawa strona liczy się tylko wtedy, gdy jest potrzebna. | `paid && !cancelled` | [[expressions-and-control-flow]] |
+| `!` przed wartością | negacja | Odwraca `bool` (na liczbach całkowitych odwraca bity). | `!r.confirmed` | [[expressions-and-control-flow]] |
+| `!` po nazwie | wywołanie makra | Woła makro, czyli kod, który generuje kod przy kompilacji. | `println!("{}", x)`, `vec![1, 2]` | [[macros-and-attributes]] |
+| `!` jako typ | never | Typ wyrażenia, które nigdy nie wraca: `panic!`, `return`, `loop` bez `break`. | `fn fail() -> !` | [[expressions-and-control-flow]] |
+| `?` | operator znaku zapytania | Przy `Err` lub `None` kończy funkcję i zwraca błąd (z konwersją przez `From`). Przy `Ok` lub `Some` wyciąga wartość. | `let r = repo.find(id).await?;` | [[result-and-question-mark]] |
+| `#[...]` | atrybut zewnętrzny | Metadane dla następnego elementu (struct, funkcji, pola). | `#[derive(Debug)]` | [[macros-and-attributes]] |
+| `#![...]` | atrybut wewnętrzny | Metadane dla otaczającego modułu albo całego crate. | `#![allow(dead_code)]` | [[macros-and-attributes]] |
+| `'a` | lifetime | Nazwa na „jak długo ta pożyczka jest ważna”, sprawdzana przy kompilacji. | `&'a str` | [[lifetimes-reading]] |
+| `'static` | lifetime statyczny | Pożyczka ważna przez cały program albo typ, który nie trzyma krótkich pożyczek. | `&'static str` | [[lifetimes-reading]] |
+| `'x'` | literał znaku | Jeden znak `char` w apostrofach. Łatwo pomylić z lifetime, ale ma zamykający apostrof. | `let c = 'A';` | [[variables-and-types]] |
+| `"..."` | literał tekstu | Tekst wpisany w kod, typu `&'static str`. | `"seat is taken"` | [[variables-and-types]] |
+| `\|x\|` | domknięcie | Anonimowa funkcja, parametry między kreskami. | `\|t\| t.id` | [[closures-and-iterators]] |
+| `\|\|` (bez parametrów) | domknięcie bez argumentów | Domknięcie, które niczego nie przyjmuje. | `\|\| Uuid::new_v4()` | [[closures-and-iterators]] |
+| `_` we wzorcu | dzika karta | Dopasowuje jedną wartość i jej nie wiąże. | `Err(_) => 0` | [[patterns-and-destructuring]] |
+| `_` w typie | typ do wywnioskowania | „Kompilatorze, dopisz typ sam”. | `collect::<Vec<_>>()` | [[generics-and-trait-bounds]] |
+| `_` w liczbie | separator cyfr | Tylko dla czytelności, kompilator go pomija. | `1_000_000u64` | [[variables-and-types]] |
+| `_name` | nazwa z podkreślnikiem | Wiąże wartość, ale wycisza ostrzeżenie o nieużywanej zmiennej. | `let _guard = lock();` | [[patterns-and-destructuring]] |
+| `..` w zakresie | zakres półotwarty | Od początku do końca, bez ostatniej wartości. | `0..10` | [[expressions-and-control-flow]] |
+| `..=` | zakres domknięty | Od początku do końca włącznie. | `1..=9` | [[expressions-and-control-flow]] |
+| `..` we wzorcu | reszta | Pomiń pozostałe pola albo elementy. | `SeatTaken { .. }`, `(first, ..)` | [[patterns-and-destructuring]] |
+| `..other` | aktualizacja struktury | Resztę pól skopiuj lub przenieś z `other`. | `Self { seats: 2, ..base }` | [[methods-and-self]] |
+| `@` | wiązanie z testem | Sprawdź wzorzec i jednocześnie zwiąż wartość z nazwą. | `n @ 1..=9 => ...` | [[patterns-and-destructuring]] |
+| `\|` we wzorcu | alternatywa | Ramię pasuje do jednego z kilku wzorców. | `State::Draft \| State::Cancelled => ...` | [[patterns-and-destructuring]] |
+| `as` | rzutowanie | Jawna konwersja liczbowa (może obciąć wartość). | `seats as f64` | [[variables-and-types]] |
+| `//` | komentarz | Do końca linii, dla czytelnika kodu. | `// limit miejsc` | [[variables-and-types]] |
+| `///` | komentarz dokumentacyjny | Opis następnego elementu, trafia do `cargo doc`. | `/// Zwraca rezerwację.` | [[cargo-basics]] |
+| `//!` | komentarz dokumentacyjny modułu | Opis otaczającego modułu albo crate. | `//! Warstwa repozytoriów.` | [[cargo-basics]] |
+
+## Referencje i wskaźniki
+
+| Symbol | Nazwa | Znaczenie | Przykład | Notatka |
+| --- | --- | --- | --- | --- |
+| `&x` | pożyczka współdzielona | Referencja tylko do odczytu, właściciel zostaje ten sam. Wiele naraz jest dozwolonych. | `print_summary(&r)` | [[ownership-and-borrowing]] |
+| `&T` w typie | typ referencji | Parametr przyjmuje pożyczkę zamiast własności. | `fn show(r: &Reservation)` | [[ownership-and-borrowing]] |
+| `&mut x` | pożyczka mutowalna | Referencja z prawem zmiany. W danej chwili tylko jedna i żadnej `&` obok. | `confirm(&mut r)` | [[ownership-and-borrowing]] |
+| `*x` | dereferencja | „Wartość pod tą referencją”: odczyt, zapis albo kopia. | `*count += 1;` | [[ownership-and-borrowing]] |
+| `&mut *x` | ponowna pożyczka | Wyłuskaj wartość i od razu pożycz ją mutowalnie jeszcze raz, na krótko. | `.execute(&mut *tx)` | [[sqlx-queries-and-transactions]] |
+| `&self` | pożyczony odbiorca | Metoda czyta wartość, na której ją wołasz. | `fn summary(&self)` | [[methods-and-self]] |
+| `&mut self` | mutowalny odbiorca | Metoda zmienia wartość, na której ją wołasz. | `fn confirm(&mut self)` | [[methods-and-self]] |
+| `self` | odbiorca przez wartość | Metoda zabiera wartość na własność (po wywołaniu oryginał jest nieważny). | `fn into_response(self)` | [[methods-and-self]] |
+| `ref`, `ref mut` | pożyczka we wzorcu | We wzorcu pożycz pole zamiast je przenieść. | `Some(ref name) => ...` | [[patterns-and-destructuring]] |
+| `&x` we wzorcu | zdjęcie referencji | Wzorzec dopasowuje referencję i wiąże wartość pod nią (dla typów `Copy`). | `.filter(\|&n\| n > 2)` | [[patterns-and-destructuring]] |
+| `Box<T>` | pudełko | Wartość na stercie z jednym właścicielem. | `Box<dyn Error>` | [[generics-and-trait-bounds]] |
+| `Arc<T>` | licznik referencji między wątkami | Wspólna własność, `clone` zwiększa licznik zamiast kopiować dane. | `Arc<dyn ReservationRepo>` | [[arc-clone-shared-state]] |
+
+## Zmienne, stałe i typy
+
+| Słowo | Nazwa | Znaczenie | Przykład | Notatka |
+| --- | --- | --- | --- | --- |
+| `let` | wiązanie | Nadaje nazwę wartości. Domyślnie bez prawa zmiany. | `let id = 7;` | [[variables-and-types]] |
+| `let mut` | wiązanie mutowalne | Nazwa, której wartość wolno zmieniać. | `let mut total = 0;` | [[variables-and-types]] |
+| `let` po raz drugi | cieniowanie (shadowing) | Nowa zmienna o tej samej nazwie przykrywa starą, może mieć inny typ. | `let id: u64 = id.parse()?;` | [[variables-and-types]] |
+| `const` | stała | Wartość znana przy kompilacji, wklejana w miejsce użycia. Typ obowiązkowy. | `const MAX_SEATS: u32 = 10;` | [[variables-and-types]] |
+| `static` | zmienna statyczna | Jedna wartość pod stałym adresem przez cały program. | `static NAME: &str = "hub";` | [[variables-and-types]] |
+| `type` | alias typu | Krótsza nazwa dla istniejącego typu, bez tworzenia nowego. | `type Result<T> = std::result::Result<T, AppError>;` | [[variables-and-types]] |
+| `type Item` w traicie | typ asocjowany | Trait każe implementacji wybrać konkretny typ. | `type Item = Ticket;` | [[traits-and-impl]] |
+
+## Elementy: funkcje, typy, moduły
+
+| Słowo | Nazwa | Znaczenie | Przykład | Notatka |
+| --- | --- | --- | --- | --- |
+| `fn` | funkcja | Deklaruje funkcję lub metodę. Typy parametrów są obowiązkowe. | `fn total(a: u64) -> u64` | [[expressions-and-control-flow]] |
+| `struct` | struktura | Typ z kilkoma polami naraz. | `struct Ticket { id: u64 }` | [[structs-enums-and-matching]] |
+| `enum` | typ wyliczeniowy | Typ, który jest jednym z wariantów, każdy z własnymi danymi. | `enum State { Draft, Paid(u64) }` | [[structs-enums-and-matching]] |
+| `impl Type` | blok implementacji | Metody i funkcje asocjowane dla własnego typu. | `impl Reservation { ... }` | [[methods-and-self]] |
+| `trait` | trait | Nazwany zestaw zachowań, który typ obiecuje spełnić. | `trait Repo { fn find(&self); }` | [[traits-and-impl]] |
+| `impl Trait for Type` | implementacja traitu | „Oto jak `Type` spełnia kontrakt `Trait`”. | `impl Display for Ticket` | [[traits-and-impl]] |
+| `pub` | publiczny | Element widoczny poza swoim modułem. | `pub fn new()` | [[modules-and-visibility]] |
+| `pub(crate)` | publiczny w crate | Widoczny w całym crate, ale nie dla zewnętrznych użytkowników. | `pub(crate) fn helper()` | [[modules-and-visibility]] |
+| `mod` | moduł | Deklaruje moduł w pliku albo w bloku. | `mod repo;` | [[modules-and-visibility]] |
+| `use` | import | Skraca ścieżkę, wprowadza nazwę (także trait) do zasięgu. | `use std::sync::Arc;` | [[modules-and-visibility]] |
+| `use ... as` | import pod inną nazwą | Zmienia lokalną nazwę importu. | `use std::fmt::Result as FmtResult;` | [[modules-and-visibility]] |
+| `crate` | korzeń crate | Początek ścieżki absolutnej w bieżącym crate. | `use crate::domain::Ticket;` | [[modules-and-visibility]] |
+| `super` | moduł nadrzędny | Ścieżka o jeden poziom w górę. | `use super::*;` | [[modules-and-visibility]] |
+| `self` w ścieżce | bieżący moduł | Ścieżka względem obecnego modułu. | `use self::models::Order;` | [[modules-and-visibility]] |
+| `self` w metodzie | odbiorca | Wartość, na której wołasz metodę. | `self.id` | [[methods-and-self]] |
+| `Self` | bieżący typ | Wewnątrz `impl` lub `trait` alias na typ, dla którego piszesz kod. | `fn new() -> Self` | [[methods-and-self]] |
+| `extern crate` | stary import crate | Sprzed edycji 2018, dziś prawie nigdy niepotrzebny. | `extern crate serde;` | [[cargo-basics]] |
+
+## Sterowanie przepływem
+
+| Słowo | Nazwa | Znaczenie | Przykład | Notatka |
+| --- | --- | --- | --- | --- |
+| `if` / `else` | warunek | Wyrażenie, które zwraca wartość. Warunek musi być `bool`. | `let fee = if vip { 0 } else { 5 };` | [[expressions-and-control-flow]] |
+| `match` | dopasowanie | Wybiera ramię po wzorcu, wymaga obsłużenia wszystkich przypadków. | `match state { State::Draft => 0, _ => 1 }` | [[patterns-and-destructuring]] |
+| `if let` | warunek z wzorcem | Wejdź do bloku tylko, gdy wzorzec pasuje. | `if let Some(t) = found { ... }` | [[patterns-and-destructuring]] |
+| `let ... else` | wzorzec albo wyjście | Zwiąż albo wyjdź z funkcji lub pętli. | `let Some(t) = found else { return; };` | [[patterns-and-destructuring]] |
+| `while let` | pętla z wzorcem | Kręć pętlą, dopóki wzorzec pasuje. | `while let Some(job) = queue.pop() { ... }` | [[expressions-and-control-flow]] |
+| `loop` | pętla nieskończona | Kręci się, aż trafi na `break` albo `return`. | `loop { ... }` | [[expressions-and-control-flow]] |
+| `while` | pętla z warunkiem | Kręci się, dopóki warunek jest `true`. | `while attempts < 3 { ... }` | [[expressions-and-control-flow]] |
+| `for ... in` | pętla po iteratorze | Bierze kolejne elementy kolekcji lub zakresu. | `for t in &tickets { ... }` | [[expressions-and-control-flow]] |
+| `break` | przerwij | Wychodzi z pętli. W `loop` może zwrócić wartość. | `break id;` | [[expressions-and-control-flow]] |
+| `continue` | dalej | Przeskakuje do następnego obrotu pętli. | `continue;` | [[expressions-and-control-flow]] |
+| `'outer:` | etykieta pętli | Nazwa pętli, do której odnosi się `break` lub `continue`. | `break 'outer;` | [[expressions-and-control-flow]] |
+| `return` | powrót | Wcześniejsze wyjście z funkcji z wartością. | `return Err(e);` | [[expressions-and-control-flow]] |
+| `matches!` | makro dopasowania | Zwraca `bool`: czy wartość pasuje do wzorca. | `matches!(s, State::Paid(_))` | [[patterns-and-destructuring]] |
+
+## Generyki i traity
+
+| Symbol | Nazwa | Znaczenie | Przykład | Notatka |
+| --- | --- | --- | --- | --- |
+| `<T>` | parametr typu | Deklaruje typ, który wypełni wołający. | `struct Page<T> { items: Vec<T> }` | [[generics-and-trait-bounds]] |
+| `impl<T>` | generyczny blok `impl` | Pierwsze `<T>` deklaruje parametr, drugie go używa. | `impl<T> Page<T> { ... }` | [[generics-and-trait-bounds]] |
+| `T: Trait` | ograniczenie | `T` musi implementować dany trait. | `fn log<T: Debug>(x: T)` | [[generics-and-trait-bounds]] |
+| `+` w ograniczeniu | kilka traitów | Typ musi spełniać wszystkie wymienione. | `T: Clone + Send` | [[generics-and-trait-bounds]] |
+| `where` | klauzula ograniczeń | Te same ograniczenia, przeniesione za sygnaturę dla czytelności. | `where R: Repo + Send` | [[generics-and-trait-bounds]] |
+| `impl Trait` w argumencie | dowolny typ z traitem | Skrót na generyk. | `fn new(name: impl Into<String>)` | [[generics-and-trait-bounds]] |
+| `impl Trait` w zwracanym typie | ukryty konkretny typ | Funkcja zwraca jeden konkretny typ, którego nazwy nie podaje. | `fn ids() -> impl Iterator<Item = u64>` | [[generics-and-trait-bounds]] |
+| `dyn Trait` | obiekt traitu | Dowolny typ z traitem, wybierany w czasie działania, zawsze za wskaźnikiem. | `Arc<dyn ReservationRepo>` | [[generics-and-trait-bounds]] |
+| `for` w pętli | pętla | Iteracja: „dla każdego elementu”. | `for id in ids { ... }` | [[expressions-and-control-flow]] |
+| `for` w `impl` | dla typu | Wskazuje typ, dla którego piszesz implementację traitu. | `impl From<Row> for Reservation` | [[traits-and-impl]] |
+| `trait A: B` | supertrait | Kto implementuje `A`, musi też implementować `B`. | `trait Store: Send + Sync` | [[traits-and-impl]] |
+| `Trait::method(x)` | pełna ścieżka metody | Wywołanie metody traitu jak zwykłej funkcji. | `Clone::clone(&r)` | [[traits-and-impl]] |
+| `derive` | wygenerowane `impl` | Atrybut, który pisze implementację traitu za ciebie. | `#[derive(Debug, Clone)]` | [[macros-and-attributes]] |
+
+## Asynchroniczność i domknięcia
+
+| Słowo | Nazwa | Znaczenie | Przykład | Notatka |
+| --- | --- | --- | --- | --- |
+| `async fn` | funkcja asynchroniczna | Wywołanie zwraca future, które trzeba dopiero poczekać. | `async fn find(&self, id: u64)` | [[async-await]] |
+| `.await` | czekanie | Wstrzymuje bieżące zadanie, aż future skończy pracę. | `repo.find(id).await` | [[async-await]] |
+| `.await?` | czekanie i propagacja | Najpierw poczekaj na wynik, potem przekaż błąd w górę. | `repo.find(id).await?` | [[result-and-question-mark]] |
+| `async move` | blok async przejmujący | Blok async, który zabiera użyte zmienne na własność. | `tokio::spawn(async move { ... })` | [[async-await]] |
+| `move` | domknięcie przejmujące | Domknięcie zabiera zmienne zamiast je pożyczać. | `move \|\| repo.count()` | [[closures-and-iterators]] |
+
+## Jeden snippet symbol po symbolu
+
+Poniższy handler jest wymyślony i pokazuje, ile symboli z tabel wyżej mieści się w kilku liniach zwykłego backendu.
+
+```rust
+use std::sync::Arc;
+
+pub async fn reserve(
+    repo: Arc<dyn ReservationRepo>,
+    cmd: ReserveCommand,
+) -> Result<Reservation, ApiError> {
+    let seats: u32 = cmd.seats.parse::<u32>().map_err(|_| ApiError::BadRequest)?;
+    let Some(event) = repo.find_event(cmd.event_id).await? else {
+        return Err(ApiError::NotFound);
+    };
+    Ok(Reservation::new(event.id, seats))
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `use std::sync::Arc;` | Wprowadź `Arc` z modułu `sync` z biblioteki `std`, żeby nie pisać pełnej ścieżki. |
+| `pub async fn` | Publiczna funkcja asynchroniczna: wywołanie zwraca future. |
+| `repo: Arc<dyn ReservationRepo>` | Parametr `repo` to współdzielony wskaźnik do dowolnego typu, który implementuje trait `ReservationRepo`. |
+| `-> Result<Reservation, ApiError>` | Zwraca albo `Ok(Reservation)`, albo `Err(ApiError)`. |
+| `let seats: u32 =` | Nowa zmienna z jawnym typem. |
+| `.parse::<u32>()` | Metoda na tekście z turbofishem: parsuj do `u32`. |
+| `.map_err(\|_\| ApiError::BadRequest)` | Zamień błąd parsowania na wariant `BadRequest`; `\|_\|` to domknięcie, które ignoruje swój argument. |
+| `?` na końcu linii | Przy błędzie zakończ funkcję i zwróć `Err`, przy sukcesie daj liczbę. |
+| `let Some(event) = ... else { ... };` | Jeśli wynik to `Some`, zwiąż `event`. Jeśli `None`, wykonaj blok `else`, który musi wyjść z funkcji. |
+| `.await?` | Poczekaj na zapytanie, potem przekaż błąd repozytorium w górę. |
+| `return Err(ApiError::NotFound);` | Wczesne wyjście z wariantem błędu, ścieżka `::` prowadzi do wariantu w enumie. |
+| `Ok(Reservation::new(...))` | Ostatnie wyrażenie bez średnika to wartość funkcji. `::` woła funkcję asocjowaną `new`. |
+
+Druga linia z `?` wymaga, żeby błąd repozytorium dało się zamienić na `ApiError` przez `From`. Ten mechanizm opisuje [[error-layers-with-thiserror]].
