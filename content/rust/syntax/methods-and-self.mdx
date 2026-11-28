@@ -1,0 +1,415 @@
+---
+title: "Metody, self i Self"
+type: note
+description: "Jak blok impl dokleja do typu funkcje i metody, co robią self, &self, &mut self i mut self oraz czym różni się Type::new() od value.method()."
+tags: [rust, syntax, methods, impl, self]
+created: 2026-11-28
+order: 3
+related: [syntax-symbols, variables-and-types, expressions-and-control-flow, traits-and-impl, generics-and-trait-bounds, patterns-and-destructuring, ownership-and-borrowing, structs-enums-and-matching, option, macros-and-attributes, modules-and-visibility, result-and-question-mark]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: The Rust Reference
+    url: https://doc.rust-lang.org/reference/
+    kind: docs
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+---
+
+## Dane osobno, zachowanie osobno
+
+W Rust typ i jego funkcje zapisuje się w dwóch miejscach. `struct` (albo `enum`) opisuje tylko dane, czyli pola. Blok `impl` dokleja do tego typu funkcje. W TypeScript klasa trzyma pola i metody w jednym nawiasie, a `this` pojawia się w metodzie sam. W Rust nie ma klas, a odpowiednik `this` trzeba napisać jawnie jako pierwszy parametr.
+
+```rust
+pub struct Reservation {
+    id: u64,
+    resource: String,
+    seats: u32,
+    confirmed: bool,
+}
+
+impl Reservation {
+    pub fn seats(&self) -> u32 {
+        self.seats
+    }
+}
+```
+
+Pierwszy blok to definicja danych: cztery pola, każde z nazwą i typem po dwukropku. Drugi blok mówi: „oto funkcje należące do `Reservation`”. Taki blok nazywa się _inherent impl_ (własny blok typu), w odróżnieniu od `impl Trait for Type`, który spełnia kontrakt traitu i ma własną notatkę [[traits-and-impl]].
+
+### Składnia krok po kroku
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `impl Reservation` | „tu są implementacje dla typu `Reservation`”. Po `impl` stoi nazwa typu, bez słowa `for`. |
+| `{ ... }` | ciało bloku. W środku tylko definicje funkcji, stałych i (w traitach) typów. |
+| `pub fn` | funkcja publiczna. Bez `pub` widać ją tylko w tym samym module, zob. [[modules-and-visibility]]. |
+| `seats(&self)` | nazwa metody i jej pierwszy parametr. `&self` znaczy „pożyczam wartość, na której mnie wywołano, tylko do odczytu”. |
+| `-> u32` | typ zwracany. Strzałka `->` oddziela parametry od wyniku. |
+| `self.seats` | dostęp do pola przez kropkę. Brak `;` na końcu sprawia, że to wyrażenie jest wynikiem funkcji, zob. [[expressions-and-control-flow]]. |
+
+Metoda `seats()` i pole `seats` mogą mieć tę samą nazwę. Nawiasy rozstrzygają, o co chodzi: `r.seats` czyta pole, a `r.seats()` woła metodę. Konwencja Rusta każe nazywać getter samą nazwą pola, bez przedrostka `get_`.
+
+## Funkcja asocjowana i metoda
+
+Wszystko, co stoi w bloku `impl`, jest _asocjowane_ z typem. Różnica między dwoma rodzajami funkcji leży w pierwszym parametrze.
+
+```rust
+impl Reservation {
+    pub fn new(id: u64, resource: impl Into<String>, seats: u32) -> Self {
+        Self { id, resource: resource.into(), seats, confirmed: false }
+    }
+
+    pub fn summary(&self) -> String {
+        format!("#{} {} x{}", self.id, self.resource, self.seats)
+    }
+}
+```
+
+`new` nie ma `self`, więc to funkcja asocjowana. Nie potrzebuje istniejącej rezerwacji, bo jej zadaniem jest dopiero ją zbudować. `summary` ma `&self`, więc to metoda: działa na konkretnej wartości. Nazwa `new` jest tylko konwencją, Rust nie ma słowa kluczowego `new` ani specjalnego konstruktora. Typ może mieć kilka takich funkcji, na przykład `new`, `with_seats` albo `from_row`.
+
+`format!` to makro (wykrzyknik), które składa `String`; każde `{}` zastępuje kolejny argument. `println!` robi to samo i wypisuje wynik, zob. [[macros-and-attributes]].
+
+### Wywołanie przez :: i przez kropkę
+
+```rust
+let r = Reservation::new(7, "sala A", 2);
+let text = r.summary();
+```
+
+| Zapis | Kiedy | Co znaczy |
+| --- | --- | --- |
+| `Reservation::new(...)` | funkcja asocjowana, bez `self` | `::` to ścieżka: „funkcja `new` z przestrzeni nazw typu `Reservation`”. Tak samo wołasz `String::from("x")` albo `Vec::new()`. |
+| `r.summary()` | metoda, z `self` | `.` bierze wartość po lewej i podaje ją jako pierwszy argument `self`. |
+
+W TypeScript odpowiednikiem `Reservation::new` jest metoda statyczna `Reservation.create(...)`, a odpowiednikiem `r.summary()` zwykła metoda instancji. W Rust dwukropki `::` oznaczają ścieżkę (typ, moduł, wariant enuma), a kropka oznacza wartość.
+
+### Argument impl Into dla tekstu
+
+`resource: impl Into<String>` przyjmuje wszystko, co da się zamienić na `String`: literał `"sala A"` (typ `&str`) albo gotowy `String`. W ciele `resource.into()` robi tę zamianę. Mechanizm `Into` opisuje [[traits-and-impl]], a zapis `impl Trait` w argumencie [[generics-and-trait-bounds]].
+
+## Self z wielkiej litery
+
+Wewnątrz bloku `impl` słowo `Self` jest aliasem typu, dla którego piszesz blok. W `impl Reservation` zapis `Self` znaczy dokładnie `Reservation`.
+
+```rust
+impl Reservation {
+    pub const MAX_SEATS: u32 = 10;
+
+    pub fn new(id: u64, resource: impl Into<String>, seats: u32) -> Self {
+        let seats = seats.min(Self::MAX_SEATS);
+        Self { id, resource: resource.into(), seats, confirmed: false }
+    }
+}
+```
+
+`-> Self` to typ zwracany, `Self::MAX_SEATS` czyta stałą asocjowaną, a `Self { ... }` buduje wartość literałem struktury. Gdy typ zmieni nazwę, ciało bloku zostaje bez zmian. `Self` ma największy sens w traitach, gdzie nie wiadomo z góry, jaki typ będzie implementował kontrakt, zob. [[traits-and-impl]].
+
+| Zapis | Wielkość litery | Co to jest |
+| --- | --- | --- |
+| `self` | mała | wartość, na której wywołano metodę (parametr) |
+| `Self` | wielka | typ, dla którego jest blok `impl` (alias typu) |
+
+`const MAX_SEATS: u32 = 10;` to stała asocjowana: wartość znana w kompilacji, przypisana do typu, a nie do jednej rezerwacji. Wołasz ją przez `Reservation::MAX_SEATS` albo `Self::MAX_SEATS`.
+
+## Cztery formy self
+
+Pierwszy parametr metody decyduje, co metoda robi z własnością wartości. Zasady własności opisuje [[ownership-and-borrowing]]. Tu wystarczy wiedzieć, że wartość ma jednego właściciela, a inni mogą ją pożyczać.
+
+| Zapis | Pełna forma | Co metoda dostaje | Co zostaje u wołającego | Typowe użycie |
+| --- | --- | --- | --- | --- |
+| `&self` | `self: &Self` | pożyczkę tylko do odczytu | wartość, bez zmian | gettery, `summary`, walidacja |
+| `&mut self` | `self: &mut Self` | pożyczkę z prawem zmiany | wartość, już zmieniona | `confirm`, `add_seat` |
+| `self` | `self: Self` | całą wartość na własność | nic, wartość została przeniesiona | zamiana w inny typ: `into_ticket` |
+| `mut self` | `mut self: Self` | całą wartość na własność, z prawem zmiany jej pól w ciele metody | nic | builder: zmień pole i zwróć `self` |
+
+Kolumna „pełna forma” pokazuje, że `&self` to skrót. Kompilator przyjmuje też zapis długi, a `Self` w nim to ten sam alias typu co wyżej.
+
+### &self: odczyt
+
+```rust
+impl Reservation {
+    pub fn is_large(&self) -> bool {
+        self.seats > 4
+    }
+}
+
+let r = Reservation::new(1, "sala A", 6);
+println!("{}", r.is_large());
+println!("{}", r.summary());
+```
+
+`&` przed `self` oznacza referencję, czyli pożyczkę. Metoda nie może zmienić pól ani zabrać `String` z `resource`. Po wywołaniu `r` dalej należy do wołającego, więc druga linia `println!` działa.
+
+### &mut self: zmiana stanu
+
+```rust
+impl Reservation {
+    pub fn confirm(&mut self) {
+        self.confirmed = true;
+    }
+}
+
+let mut r = Reservation::new(1, "sala A", 2);
+r.confirm();
+```
+
+`&mut` to pożyczka wyłączna z prawem zapisu. Metoda nie ma `->`, więc zwraca `()` (pusty typ, „nic”). Wołający musi zadeklarować zmienną jako `let mut`, bo bez `mut` nie da się z niej pożyczyć do zapisu. Bez `mut` kompilator zgłasza:
+
+```text
+error[E0596]: cannot borrow `r` as mutable, as it is not declared as mutable
+```
+
+Poprawka to `let mut r`. Komunikat mówi wprost, czego brakuje.
+
+### self: przejęcie wartości
+
+```rust
+pub struct Ticket {
+    reservation_id: u64,
+    code: String,
+}
+
+impl Reservation {
+    pub fn into_ticket(self) -> Ticket {
+        Ticket { reservation_id: self.id, code: format!("T-{}", self.id) }
+    }
+}
+
+let r = Reservation::new(3, "sala B", 1);
+let ticket = r.into_ticket();
+// println!("{}", r.summary()); // błąd: r już nie istnieje
+```
+
+`self` bez `&` przenosi całą rezerwację do metody. Po wywołaniu zmienna `r` jest pusta i kompilator nie pozwoli jej użyć:
+
+```text
+error[E0382]: borrow of moved value: `r`
+```
+
+Przedrostek `into_` w nazwie to konwencja: metoda zjada wartość i oddaje inną. Tak działa `String::into_bytes` i `Vec::into_iter`. Przejęcie ma sens, gdy stara wartość nie powinna istnieć dalej, na przykład rezerwacja zamieniona w bilet.
+
+### mut self: builder
+
+```rust
+pub struct OrderBuilder {
+    customer: String,
+    note: Option<String>,
+    express: bool,
+}
+
+impl OrderBuilder {
+    pub fn new(customer: impl Into<String>) -> Self {
+        Self { customer: customer.into(), note: None, express: false }
+    }
+
+    pub fn note(mut self, note: impl Into<String>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+
+    pub fn express(mut self) -> Self {
+        self.express = true;
+        self
+    }
+}
+
+let order = OrderBuilder::new("Ala").note("bez cukru").express();
+```
+
+`Option<String>` to „tekst albo nic”: `None` znaczy brak notatki, `Some(...)` opakowuje wartość, zob. [[option]].
+
+`mut self` przejmuje wartość jak `self`, a `mut` pozwala zmienić jej pola w ciele metody. Ostatnia linia ciała, `self` bez średnika, oddaje zmienioną wartość. Dlatego wywołania można łączyć w łańcuch: każde bierze wynik poprzedniego. `mut` dotyczy tu tylko zmiennej wewnątrz metody, więc wołający nie potrzebuje `let mut`.
+
+## Co naprawdę robi kropka
+
+Wywołanie metody to cukier składniowy. Kompilator przepisuje zapis z kropką na zwykłe wywołanie funkcji asocjowanej i sam dokłada `&` albo `&mut`.
+
+```rust
+let mut r = Reservation::new(1, "sala A", 2);
+
+r.summary();                    // to samo co: Reservation::summary(&r)
+r.confirm();                    // to samo co: Reservation::confirm(&mut r)
+let t = r.into_ticket();        // to samo co: Reservation::into_ticket(r)
+```
+
+To _auto-referencing_: na podstawie sygnatury metody kompilator wie, czy podać `&r`, `&mut r`, czy samo `r`. Dzięki temu nie piszesz `(&r).summary()`.
+
+<Steps>
+  <Step title="Sprawdza typ po lewej">
+  Kompilator patrzy na typ wartości przed kropką, na przykład `Reservation`.
+  </Step>
+  <Step title="Szuka metody o tej nazwie">
+  Przegląda bloki `impl Reservation` i traity, które są w zasięgu (`use`). Bez `use` metoda traitu nie zostanie znaleziona, zob. [[traits-and-impl]].
+  </Step>
+  <Step title="Dopasowuje formę self">
+  Dla `&self` dokłada `&`, dla `&mut self` dokłada `&mut`, dla `self` przenosi wartość.
+  </Step>
+  <Step title="Rozwija wskaźniki, gdy trzeba">
+  Gdy po lewej stoi `&Reservation`, `Box<Reservation>` albo `Arc<Reservation>`, kompilator przechodzi przez wskaźnik (auto-deref), aż trafi na typ z metodą.
+  </Step>
+</Steps>
+
+Ostatni krok wyjaśnia, dlaczego w serwisie `self.store.find(id)` działa, choć `store` jest typu `Arc<dyn ReservationStore>`: kropka przechodzi przez `Arc` do obiektu w środku, zob. [[traits-as-ports]].
+
+```rust
+fn print(r: &Reservation) {
+    println!("{}", r.summary());
+}
+```
+
+Tu `r` już jest referencją `&Reservation`, a `summary` chce `&self`. Kompilator nie dokłada drugiego `&`, typ pasuje od razu.
+
+## Metody na enumach
+
+Blok `impl` działa tak samo dla `enum`. W metodzie `self` jest jednym z wariantów, więc ciało zwykle zaczyna się od `match self`.
+
+```rust
+pub enum OrderState {
+    Draft,
+    Paid { amount_cents: u64 },
+    Shipped { tracking: String },
+    Cancelled { reason: String },
+}
+
+impl OrderState {
+    pub fn is_final(&self) -> bool {
+        matches!(self, OrderState::Shipped { .. } | OrderState::Cancelled { .. })
+    }
+
+    pub fn amount(&self) -> Option<u64> {
+        match self {
+            OrderState::Paid { amount_cents } => Some(*amount_cents),
+            _ => None,
+        }
+    }
+}
+```
+
+`self` ma tu typ `&OrderState`, więc `match self` daje w gałęzi referencję `amount_cents: &u64`. Gwiazdka `*amount_cents` kopiuje liczbę spod referencji. `matches!` to makro, które zwraca `true`, gdy wartość pasuje do wzorca, a `{ .. }` pomija pola wariantu. Wzorce opisuje [[patterns-and-destructuring]], a modelowanie stanów [[structs-enums-and-matching]].
+
+## Kilka bloków impl dla jednego typu
+
+Typ może mieć dowolnie wiele bloków `impl`. Kompilator łączy je w jeden zestaw funkcji.
+
+```rust
+impl Reservation {
+    pub fn new(id: u64, resource: impl Into<String>, seats: u32) -> Self {
+        Self { id, resource: resource.into(), seats, confirmed: false }
+    }
+}
+
+impl Reservation {
+    pub fn confirm(&mut self) {
+        self.confirmed = true;
+    }
+}
+
+impl std::fmt::Display for Reservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "#{} {}", self.id, self.resource)
+    }
+}
+```
+
+Dwa pierwsze bloki to własne metody, trzeci to implementacja traitu `Display`. Podział na kilka bloków porządkuje kod: konstruktory osobno, zmiany stanu osobno, każdy trait w swoim bloku. Własny blok `impl Typ` wolno napisać tylko w tej samej skrzynce (crate), w której zdefiniowano typ. Dla `String` z biblioteki standardowej własnej metody tak nie dodasz. Drogę przez trait pokazuje [[traits-and-impl]].
+
+## Literał struktury
+
+### Skrót pól
+
+```rust
+pub fn new(id: u64, resource: impl Into<String>, seats: u32) -> Self {
+    let resource = resource.into();
+    Self { id, resource, seats, confirmed: false }
+}
+```
+
+`Self { id, ... }` to skrót od `Self { id: id, ... }`. Działa, gdy zmienna ma tę samą nazwę co pole. `confirmed: false` nie ma zmiennej o tej nazwie, więc trzeba podać pole i wartość. Kolejność pól w literale jest dowolna, ale każde pole musi się pojawić.
+
+### Uzupełnienie z innej wartości
+
+```rust
+let base = Reservation::new(1, "sala A", 2);
+let bigger = Reservation { id: 2, seats: 5, ..base };
+```
+
+`..base` na końcu literału znaczy: „pozostałe pola weź z `base`”. `bigger` dostaje własne `id` i `seats`, a `resource` i `confirmed` z `base`. Pola są przenoszone, a nie kopiowane, więc `String` z `resource` trafia do `bigger`, a `base` jest od tej chwili częściowo przeniesione i nie można go użyć w całości. Pola `Copy` (`u64`, `bool`) są kopiowane i zostają w `base`.
+
+Częsty wariant to `..Default::default()`, który bierze resztę pól z wartości domyślnej. Wymaga to, by typ implementował trait `Default`, zob. [[traits-and-impl]].
+
+<Callout tone="warning" title="Kropki w dwóch miejscach">
+`..base` w literale struktury uzupełnia brakujące pola. `..` we wzorcu (`SeatTaken { seat, .. }`) pomija pola przy rozbiorze. `0..10` to zakres. Ten sam symbol ma trzy znaczenia zależne od miejsca, zob. [[syntax-symbols]].
+</Callout>
+
+## Pełny przykład
+
+```rust
+#[derive(Debug, Clone)]
+pub struct Ticket {
+    id: u64,
+    event: String,
+    seat: Option<String>,
+    used: bool,
+}
+
+impl Ticket {
+    pub fn new(id: u64, event: impl Into<String>) -> Self {
+        Self { id, event: event.into(), seat: None, used: false }
+    }
+
+    pub fn with_seat(mut self, seat: impl Into<String>) -> Self {
+        self.seat = Some(seat.into());
+        self
+    }
+
+    pub fn label(&self) -> String {
+        match &self.seat {
+            Some(seat) => format!("{} / {}", self.event, seat),
+            None => format!("{} / wolne miejsce", self.event),
+        }
+    }
+
+    pub fn mark_used(&mut self) -> Result<(), String> {
+        if self.used {
+            return Err(format!("bilet {} już użyty", self.id));
+        }
+        self.used = true;
+        Ok(())
+    }
+
+    pub fn into_id(self) -> u64 {
+        self.id
+    }
+}
+
+fn main() {
+    let mut ticket = Ticket::new(42, "koncert").with_seat("A12");
+    println!("{}", ticket.label());
+    ticket.mark_used().unwrap();
+    let id = ticket.into_id();
+    println!("{id}");
+}
+```
+
+| Linia | Co się dzieje |
+| --- | --- |
+| `#[derive(Debug, Clone)]` | atrybut, który generuje implementacje traitów `Debug` (wypisanie przez `{:?}`) i `Clone` (`.clone()`), zob. [[traits-and-impl]] |
+| `Ticket::new(42, "koncert")` | funkcja asocjowana przez `::`, buduje bilet bez miejsca |
+| `.with_seat("A12")` | `mut self`: przejmuje bilet, ustawia miejsce, oddaje go dalej |
+| `let mut ticket` | `mut`, bo za chwilę `mark_used` pożyczy bilet do zapisu |
+| `ticket.label()` | `&self`: odczyt, `match &self.seat` pożycza `Option` zamiast go przenosić |
+| `ticket.mark_used()` | `&mut self`: zmiana pola `used`, wynik `Result` z [[result-and-question-mark]] |
+| `.unwrap()` | wyciąga `()` z `Ok` albo kończy program przy `Err`, wygodne w przykładzie, ryzykowne w serwisie |
+| `ticket.into_id()` | `self`: bilet znika, zostaje sama liczba |
+| `println!("{id}")` | wstawia zmienną `id` w tekst, zob. [[macros-and-attributes]] |
+
+`match &self.seat` ma `&`, bo w metodzie z `&self` nie wolno przenieść `String` z pola. Bez `&` kompilator zgłosi:
+
+```text
+error[E0507]: cannot move out of `self.seat` as enum variant `Some` which is behind a shared reference
+```
+
+Poprawka to `match &self.seat`, które pożycza `Option` i daje w gałęzi `seat: &String`.

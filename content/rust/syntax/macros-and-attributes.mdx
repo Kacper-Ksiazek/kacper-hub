@@ -1,0 +1,495 @@
+---
+title: "Makra i atrybuty"
+type: note
+description: "Co znaczy wykrzyknik w println! i vec!, jak czytać format stringi i pola tracing oraz co robią #[derive], #[tokio::main] i inne atrybuty."
+tags: [rust, syntax, macros, attributes]
+created: 2026-11-28
+updated: 2026-11-28
+order: 7
+related: [syntax-symbols, traits-and-impl, patterns-and-destructuring, expressions-and-control-flow, variables-and-types, cargo-basics, modules-and-visibility, error-layers-with-thiserror, serde-json, sqlx-queries-and-transactions, async-await, traits-as-ports, testing-with-port-mocks, structs-enums-and-matching]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: The Rust Reference
+    url: https://doc.rust-lang.org/reference/
+    kind: docs
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+  - title: std::fmt
+    url: https://doc.rust-lang.org/std/fmt/
+    kind: docs
+  - title: cargo-expand
+    url: https://github.com/dtolnay/cargo-expand
+    kind: tool
+---
+
+## Wykrzyknik oznacza makro
+
+```rust
+let id = 42;
+println!("rezerwacja #{id}");
+```
+
+`println` z wykrzyknikiem to wywołanie makra, a nie funkcji. Makro to kod, który pisze kod: kompilator przed właściwą kompilacją zamienia `println!(...)` na dłuższy, zwykły kod Rusta, a dopiero ten trafia do sprawdzania typów. Po rozwinięciu nie ma już żadnego makra, więc w czasie działania programu nic nie kosztuje.
+
+Rust potrzebuje makr tam, gdzie zwykła funkcja nie wystarcza:
+
+| Potrzeba | Dlaczego funkcja tego nie zrobi | Przykład |
+| --- | --- | --- |
+| zmienna liczba argumentów | funkcja w Rust ma stałą listę parametrów, bez `...args` znanego z _TS_ | `println!("{} {} {}", a, b, c)` |
+| sprawdzenie szablonu w czasie kompilacji | funkcja widzi tekst dopiero w działaniu | `format!("{}")` bez argumentu nie skompiluje się |
+| wygenerowanie całych bloków kodu | funkcja zwraca wartość, nie definicję | `#[derive(Debug)]` dopisuje `impl Debug` |
+| wczesne wyjście lub kod zależny od miejsca | funkcja nie zna pliku i linii wywołania | `panic!`, `dbg!` wypisują `src/main.rs:12` |
+
+### Trzy rodzaje nawiasów
+
+```rust
+let seats = vec![12, 13, 14];
+let body = serde_json::json!({ "id": 42 });
+println!("{seats:?}");
+```
+
+Makro można wywołać z `()`, `[]` albo `{}`, a znaczenie jest to samo. Konwencja: `vec![...]` z kwadratowymi, bo wygląda jak tablica, `json!({ ... })` z klamrami w środku, bo wygląda jak obiekt _JSON_, a reszta z okrągłymi. Po wywołaniu z `()` lub `[]` jako instrukcji stawia się średnik.
+
+### Trzy znaczenia `!`
+
+| Zapis | Gdzie stoi | Znaczenie |
+| --- | --- | --- |
+| `println!(...)` | zaraz po nazwie, przed nawiasem | wywołanie makra |
+| `!is_paid` | przed wyrażeniem | negacja logiczna, "nie" |
+| `fn fail() -> !` | w miejscu typu | typ never: funkcja nigdy nie wraca (zob. [[expressions-and-control-flow]]) |
+
+Wszystkie symbole języka z krótkim opisem zbiera [[syntax-symbols]].
+
+## Makra na co dzień
+
+| Makro | Co robi | Zwraca |
+| --- | --- | --- |
+| `println!` / `eprintln!` | wypisuje linię na stdout / stderr | `()` |
+| `format!` | składa tekst z szablonu | `String` |
+| `write!` / `writeln!` | pisze szablon do bufora lub formattera | `fmt::Result` lub `io::Result` |
+| `vec!` | tworzy `Vec` z elementów | `Vec<T>` |
+| `panic!` | przerywa wątek z komunikatem | `!` |
+| `todo!` | miejsce do napisania później, panika w działaniu | `!` |
+| `unimplemented!` | świadomie nieobsłużone, panika w działaniu | `!` |
+| `unreachable!` | "tu nigdy nie dojdziemy", panika gdy jednak tak | `!` |
+| `assert!` / `assert_eq!` / `assert_ne!` | sprawdza warunek, panika gdy fałsz | `()` |
+| `debug_assert!` | jak `assert!`, ale tylko w buildzie debug | `()` |
+| `matches!` | czy wartość pasuje do wzorca | `bool` |
+| `dbg!` | wypisuje wyrażenie z plikiem i linią, oddaje wartość | typ wyrażenia |
+| `serde_json::json!` | buduje `serde_json::Value` z zapisu podobnego do _JSON_ | `Value` |
+| `sqlx::query!` / `sqlx::query_as!` | zapytanie _SQL_ sprawdzane w czasie kompilacji | zapytanie do wykonania |
+| `tracing::info!` / `warn!` / `error!` / `debug!` | zdarzenie logu z polami | `()` |
+
+### format!, println! i write!
+
+```rust
+let label = format!("#{} {} x{}", id, room, seats);
+println!("{label}");
+eprintln!("nie udało się zapisać #{id}");
+```
+
+`format!` składa `String` i niczego nie wypisuje. `println!` wypisuje na standardowe wyjście i dodaje znak nowej linii, `eprintln!` robi to samo na stderr (tam idą błędy, więc nie mieszają się z wynikiem programu). Wszystkie trzy używają tego samego języka szablonów, opisanego w następnej sekcji.
+
+```rust
+use std::fmt;
+
+impl fmt::Display for Reservation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "#{} {} x{}", self.id, self.room, self.seats)
+    }
+}
+```
+
+`write!(f, ...)` pisze szablon do formattera `f` zamiast na ekran. Zwraca `fmt::Result`, a ponieważ stoi jako ostatnie wyrażenie bez średnika, staje się wartością zwracaną z `fmt`. `fmt::Formatter<'_>` to typ formattera, a `<'_>` to lifetime, którego nazwa nie jest potrzebna (zob. [[lifetimes-reading]]). Po tej implementacji działa `println!("{reservation}")` i `reservation.to_string()` (trait `Display` opisuje [[traits-and-impl]]).
+
+### panic!, todo!, unimplemented!, unreachable!
+
+```rust
+impl ReservationService {
+    fn cancel(&self, id: u64) -> Result<(), ServiceError> {
+        todo!()
+    }
+}
+
+fn price(tier: Tier) -> u64 {
+    match tier {
+        Tier::Standard => 100,
+        Tier::Vip => 250,
+        Tier::Legacy => unreachable!("legacy tier is migrated at startup"),
+    }
+}
+```
+
+Te cztery makra mają typ `!` (never), więc pasują w każdym miejscu, gdzie oczekiwany jest dowolny typ. Dzięki temu `todo!()` kompiluje się jako ciało funkcji zwracającej `Result`, a `unreachable!` jako gałąź `match` zwracającego `u64`. W działaniu każde z nich kończy wątek paniką z komunikatem. Różnią się intencją: `todo!` to "jeszcze nie napisane", `unimplemented!` to "celowo nieobsługiwane", `unreachable!` to "logika gwarantuje, że tu nie wejdziemy".
+
+<Callout tone="warning" title="Panika w handlerze to nie obsługa błędu">
+Spodziewana porażka (brak rezerwacji, zajęte miejsce, awaria bazy) idzie przez `Result` i `?`. `panic!` i `unwrap` zostaw na złamane założenia programu. W serwerze Axum panika w handlerze zrywa obsługę tego żądania, a klient nie dostaje sensownej odpowiedzi.
+</Callout>
+
+### assert! i assert_eq!
+
+```rust
+#[test]
+fn confirm_sets_flag() {
+    let mut r = Reservation::new(7, "Sala A", 4);
+    r.confirm();
+    assert!(r.is_confirmed());
+    assert_eq!(r.seats(), 4, "liczba miejsc nie powinna się zmienić");
+    assert!(matches!(r.state(), State::Confirmed { .. }));
+}
+```
+
+`assert!(warunek)` panikuje, gdy warunek jest fałszywy, a w teście panika oznacza porażkę testu. `assert_eq!(lewa, prawa)` porównuje przez `==` i przy porażce wypisuje obie wartości przez `Debug`, dlatego oba typy muszą implementować `PartialEq` i `Debug`. Opcjonalny trzeci argument to komunikat z tym samym językiem szablonów co `format!`. `matches!` zamienia wzorzec na `bool` (zob. [[patterns-and-destructuring]]).
+
+### dbg!
+
+```rust
+let total = dbg!(seats * price_cents);
+```
+
+```text
+[src/service.rs:31:13] seats * price_cents = 1200
+```
+
+`dbg!` wypisuje na stderr plik, linię, kolumnę, sam tekst wyrażenia i jego wartość przez `{:#?}`, a potem oddaje tę wartość. Można go więc wstawić w środek wyrażenia bez przepisywania kodu. Uwaga: `dbg!(x)` przejmuje `x` na własność, więc dla wartości, której potrzebujesz dalej, pisz `dbg!(&x)`. Przed commitem usuń te wywołania, bo to narzędzie do szybkiego podglądu, a nie logowanie.
+
+### vec! i json!
+
+```rust
+let seats: Vec<u32> = vec![12, 13, 14];
+let empty: Vec<u32> = vec![0; 40];
+
+let body = serde_json::json!({
+    "id": reservation.id,
+    "seats": seats,
+    "confirmed": false,
+});
+```
+
+`vec![a, b, c]` tworzy wektor z elementów, a `vec![wartość; n]` wektor z `n` kopii jednej wartości (tu 40 zer). `json!` przyjmuje zapis prawie identyczny z _JSON_, a w miejscu wartości może stać dowolne wyrażenie Rusta, które `serde` umie zserializować. Wynikiem jest `serde_json::Value`, a nie tekst (więcej w [[serde-json]]).
+
+### sqlx::query!
+
+```rust
+let row = sqlx::query!(
+    "SELECT id, seats FROM reservations WHERE id = $1",
+    reservation_id
+)
+.fetch_one(&pool)
+.await?;
+
+println!("{} {}", row.id, row.seats);
+```
+
+- `query!` to makro, które w czasie kompilacji łączy się z bazą wskazaną w zmiennej `DATABASE_URL` (albo czyta zapisane wcześniej metadane z katalogu `.sqlx`) i sprawdza zapytanie.
+- Literówka w nazwie kolumny albo zły typ argumentu `$1` to błąd kompilacji, a nie błąd w działaniu.
+- `row` to anonimowa struktura wygenerowana przez makro, z polami `id` i `seats` o typach odczytanych z bazy.
+- `query_as!(Reservation, "...")` robi to samo, ale wypełnia twoją strukturę.
+
+Szczegóły zapytań i transakcji są w [[sqlx-queries-and-transactions]].
+
+### tracing: pola zdarzenia
+
+```rust
+tracing::info!(reservation_id = id, seats, "reservation created");
+tracing::error!(error = ?inner, "repository failure");
+tracing::warn!(%user_id, "seat limit reached");
+```
+
+Makra `tracing` przyjmują najpierw pola (pary klucz i wartość), a na końcu komunikat. Każde pole ma jedną z kilku form:
+
+| Zapis | Nazwa pola | Jak sformatowana wartość |
+| --- | --- | --- |
+| `reservation_id = id` | `reservation_id` | jako wartość prosta (liczba, `bool`, `&str`) |
+| `seats` | `seats` (nazwa zmiennej) | jak wyżej, skrót dla `seats = seats` |
+| `error = ?inner` | `error` | przez `Debug` (`?` przed wartością) |
+| `?inner` | `inner` | przez `Debug`, skrót nazwy |
+| `id = %id` | `id` | przez `Display` (`%` przed wartością) |
+| `%user_id` | `user_id` | przez `Display`, skrót nazwy |
+
+`?` w polu `tracing` nie ma nic wspólnego z operatorem `?` przy `Result`. To osobny zapis w języku tego makra, który mówi "sformatuj przez `Debug`". Dlatego `error = ?inner` loguje pełną strukturę błędu z wariantem i źródłem. Komunikat na końcu (`"repository failure"`) też może mieć szablon jak w `format!`.
+
+## Język format stringów
+
+`println!`, `format!`, `write!`, `panic!`, `assert!` i komunikat `tracing` dzielą jeden język szablonów. Wszystko między `{` a `}` to miejsce na wartość.
+
+| Szablon | Wynik dla przykładu | Co znaczy |
+| --- | --- | --- |
+| `"{}"` z `seats` | `4` | `Display`: forma dla człowieka |
+| `"{:?}"` z `room` | `"Sala A"` | `Debug`: forma dla programisty, tekst w cudzysłowach |
+| `"{:#?}"` z `reservation` | struktura w wielu liniach | `Debug` z wcięciami |
+| `"{id}"` | `42` | zmienna `id` wzięta z otoczenia (inline capture) |
+| `"{id:?}"` | `42` | zmienna z otoczenia przez `Debug` |
+| `"{0} {0}"` z `id` | `42 42` | argument po numerze, można użyć dwa razy |
+| `"{price:.2}"` z `12.5` | `12.50` | dwie cyfry po przecinku |
+| `"{seat:>4}"` z `7` | `   7` | wyrównanie do prawej na 4 znaki |
+| `"{seat:04}"` z `7` | `0007` | dopełnienie zerami do 4 znaków |
+| `"{{id}}"` | `{id}` | podwójna klamra to dosłowna klamra |
+
+### Display i Debug
+
+```rust
+#[derive(Debug)]
+struct Ticket { id: u64, seat: String }
+
+let t = Ticket { id: 7, seat: "A12".into() };
+println!("{t:?}");
+println!("{t:#?}");
+// println!("{t}"); // błąd: Ticket nie implementuje Display
+```
+
+```text
+Ticket { id: 7, seat: "A12" }
+Ticket {
+    id: 7,
+    seat: "A12",
+}
+```
+
+`.into()` zamienia `&str` na `String`. `{:?}` działa dla typów z `Debug`, który zwykle dostajesz przez `#[derive(Debug)]`. `{}` wymaga `Display`. Biblioteka standardowa nie ma `derive(Display)`, bo tylko ty wiesz, jak typ ma wyglądać dla człowieka (thiserror generuje go z szablonu, który sam podajesz). Kompilator sprawdza to w kodzie po rozwinięciu makra, więc brak `Display` to błąd kompilacji z nazwą brakującego traita.
+
+### Inline capture ma granice
+
+```rust
+let id = 42;
+println!("{id}");               // działa: zwykła zmienna
+// println!("{self.id}");      // błąd: w klamrach tylko nazwa, nie wyrażenie
+println!("{}", self.id);        // poprawnie: wyrażenie jako argument
+println!("{total:.2}", total = price as f64 / 100.0);
+```
+
+W klamrach może stać tylko sama nazwa zmiennej. Pole (`self.id`), wywołanie metody albo działanie podajesz jako argument po przecinku. Ostatnia linia pokazuje argument nazwany: `total = ...` definiuje nazwę tylko dla tego szablonu, a `:.2` ustala dwie cyfry po przecinku. `as f64` zamienia liczbę całkowitą na zmiennoprzecinkową (zob. [[variables-and-types]]).
+
+## Atrybuty
+
+Atrybut to adnotacja w `#[...]`, która mówi kompilatorowi albo makru, jak potraktować fragment kodu. Sam nie wykonuje się w czasie działania programu.
+
+### Zewnętrzny `#[...]` i wewnętrzny `#![...]`
+
+```rust
+#![forbid(unsafe_code)]
+
+#[derive(Debug, Clone)]
+pub struct Reservation {
+    #[allow(dead_code)]
+    internal_note: String,
+    seats: u32,
+}
+```
+
+- `#[...]` (atrybut zewnętrzny) dotyczy elementu, który stoi zaraz pod nim: tu `derive` dotyczy struktury `Reservation`, a `allow(dead_code)` tylko pola `internal_note`.
+- `#![...]` (atrybut wewnętrzny, z wykrzyknikiem) dotyczy elementu, w którego środku stoi. Na samej górze `main.rs` lub `lib.rs` obejmuje cały crate, na górze pliku modułu cały ten moduł.
+- `forbid(unsafe_code)` zabrania bloków `unsafe` w całym crate.
+
+Atrybut może stać nad funkcją, strukturą, enumem, wariantem, polem, modułem, blokiem `impl`, a także nad pojedynczą instrukcją lub wyrażeniem w ograniczonym zakresie.
+
+### Atrybuty na co dzień
+
+| Atrybut | Gdzie stoi | Co robi |
+| --- | --- | --- |
+| `#[derive(Debug, Clone, PartialEq)]` | struct, enum | generuje `impl` tych traitów |
+| `#[cfg(test)]` | moduł, funkcja | kompiluje element tylko przy `cargo test` |
+| `#[test]` | funkcja | oznacza funkcję jako test |
+| `#[tokio::main]` | `async fn main` | tworzy runtime Tokio i uruchamia w nim `main` |
+| `#[tokio::test]` | `async fn` testu | jak `#[test]`, ale z runtime dla `async` |
+| `#[async_trait]` | `trait` i każdy jego `impl` | pozwala na `async fn` w traicie używanym przez `dyn` |
+| `#[serde(rename_all = "camelCase")]` | struct, enum | zmienia nazwy pól w _JSON_ |
+| `#[serde(default)]`, `#[serde(skip_serializing_if = "Option::is_none")]` | pole | brak pola daje wartość domyślną / `None` nie trafia do _JSON_ |
+| `#[error("...")]` | wariant enuma z `thiserror` | szablon komunikatu `Display` |
+| `#[from]` | pole wariantu z `thiserror` | generuje `impl From` dla tego pola |
+| `#[derive(sqlx::FromRow)]` | struct | buduje strukturę z wiersza zapytania |
+| `#[allow(dead_code)]`, `#[allow(unused)]` | dowolny element | wycisza ostrzeżenie lintera |
+| `#[must_use]` | funkcja, typ | ostrzega, gdy wynik zostanie zignorowany |
+| `#[deprecated]` | funkcja, typ | ostrzega przy każdym użyciu |
+
+### derive
+
+```rust
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct TicketId(u64);
+```
+
+`derive` to makro, które dla każdej nazwy w nawiasie dopisuje gotowy blok `impl Trait for TicketId`. Wygenerowana implementacja działa pole po polu, więc każde pole musi samo implementować dany trait. Gdy zachowanie ma być inne niż pole po polu (na przykład `PartialEq`, który porównuje tylko `id`), piszesz `impl` ręcznie i usuwasz tę nazwę z `derive`. Co dokładnie znaczy `impl Trait for Type`, wyjaśnia [[traits-and-impl]].
+
+### cfg(test) i test
+
+```rust
+pub fn total_cents(seats: u32, price_cents: u64) -> u64 {
+    seats as u64 * price_cents
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multiplies_seats_by_price() {
+        assert_eq!(total_cents(3, 400), 1200);
+    }
+}
+```
+
+- `#[cfg(test)]` to kompilacja warunkowa: moduł `tests` istnieje tylko wtedy, gdy uruchamiasz `cargo test`. W zwykłym buildzie znika, razem z jego zależnościami.
+- `mod tests { ... }` to moduł wewnątrz pliku. `use super::*;` importuje wszystko z modułu nadrzędnego, więc test widzi `total_cents` (zob. [[modules-and-visibility]]).
+- `#[test]` mówi `cargo test`, że tę funkcję trzeba uruchomić jako test.
+
+`cfg` ma też inne warunki, na przykład `#[cfg(feature = "postgres")]` dla funkcji crate albo `#[cfg(target_os = "linux")]`.
+
+### tokio::main i tokio::test
+
+```rust
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let pool = connect().await?;
+    serve(pool).await
+}
+```
+
+`anyhow::Result<()>` to `Result` z crate `anyhow`, którego błąd mieści dowolny typ błędu, więc `?` działa na błędach z różnych bibliotek. `()` oznacza, że sukces nie niesie wartości.
+
+`main` nie może być zwykłym `async fn`, bo ktoś musi uruchomić pętlę, która wykonuje futures. `#[tokio::main]` przepisuje funkcję mniej więcej na taki kod:
+
+```rust
+fn main() -> anyhow::Result<()> {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let pool = connect().await?;
+            serve(pool).await
+        })
+}
+```
+
+`#[tokio::test]` robi to samo dla pojedynczego testu, z runtime jednowątkowym, więc test może używać `.await`. Mechanizm `async` opisuje [[async-await]].
+
+### async_trait
+
+```rust
+use async_trait::async_trait;
+
+#[async_trait]
+pub trait ReservationRepo: Send + Sync {
+    async fn find(&self, id: u64) -> Result<Option<Reservation>, RepoError>;
+}
+
+#[async_trait]
+impl ReservationRepo for PgReservationRepo {
+    async fn find(&self, id: u64) -> Result<Option<Reservation>, RepoError> {
+        todo!()
+    }
+}
+```
+
+`#[async_trait]` przepisuje każde `async fn` w traicie na zwykłą funkcję zwracającą `Pin<Box<dyn Future<Output = ...> + Send>>`. Dzięki temu trait da się użyć jako `Arc<dyn ReservationRepo>`. Nowsze wersje Rusta pozwalają pisać `async fn` w traicie bez tego makra, ale taki trait nie działa za `dyn`, więc w portach backendu makro zostaje. Atrybut musi stać zarówno nad `trait`, jak i nad każdym `impl` (zob. [[traits-as-ports]]).
+
+### serde
+
+```rust
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateReservation {
+    pub event_id: u64,
+    pub seat_count: u32,
+    #[serde(default)]
+    pub notes: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub promo_code: Option<String>,
+}
+```
+
+Atrybuty `serde` nie są samodzielnymi makrami: czyta je makro `derive(Serialize, Deserialize)`, które stoi wyżej. `rename_all` nad strukturą dotyczy wszystkich pól (`event_id` w _JSON_ to `eventId`), a atrybut nad polem tylko tego pola. Pełny opis jest w [[serde-json]].
+
+### thiserror: error i from
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum ReservationRepoError {
+    #[error("reservation {0} not found")]
+    NotFound(u64),
+
+    #[error("database failure")]
+    Database(#[from] sqlx::Error),
+}
+```
+
+`#[error("...")]` nad wariantem to szablon dla `Display`: `{0}` wstawia pierwsze pole wariantu krotkowego, a `{seat}` pole nazwane. `#[from]` stoi wewnątrz nawiasu wariantu, przed typem pola, i każe wygenerować `impl From<sqlx::Error> for ReservationRepoError`. To ten `impl` pozwala operatorowi `?` zamienić błąd sterownika na wariant `Database` (zob. [[error-layers-with-thiserror]]).
+
+### must_use i allow
+
+```rust
+impl ReservationService {
+    #[must_use = "reservation is not saved until you call commit"]
+    pub fn draft(&self, seats: u32) -> Draft {
+        Draft::new(seats)
+    }
+}
+
+service.draft(4); // ostrzeżenie: unused return value
+```
+
+`#[must_use]` sprawia, że zignorowanie wyniku daje ostrzeżenie z twoim komunikatem. `Result` ma ten atrybut w bibliotece standardowej, dlatego wywołanie funkcji zwracającej `Result` bez `?`, `match` lub `let _ =` też ostrzega. `#[allow(...)]` działa odwrotnie: wycisza wskazane ostrzeżenie dla jednego elementu, a wersja wewnętrzna `#![allow(...)]` dla całego modułu.
+
+## Rodzaje makr
+
+Nie musisz umieć pisać makr, żeby budować backend, ale warto rozpoznać, z jakim rodzajem masz do czynienia, bo każde inaczej wygląda w kodzie.
+
+| Rodzaj | Jak wygląda wywołanie | Przykłady | Kto je definiuje |
+| --- | --- | --- | --- |
+| deklaratywne (`macro_rules!`) | `name!(...)` | `vec!`, `json!`, `matches!`, `assert_eq!` | reguły "dopasuj zapis i podstaw szablon" |
+| proceduralne derive | `#[derive(Name)]` | `Serialize`, `thiserror::Error`, `sqlx::FromRow` (wbudowane `Debug`, `Clone` dostarcza sam kompilator) | funkcja Rusta w osobnym crate |
+| proceduralne atrybutowe | `#[name]` nad elementem | `#[tokio::main]`, `#[async_trait]`, `#[tracing::instrument]` | funkcja Rusta w osobnym crate |
+| proceduralne funkcyjne | `name!(...)` | `sqlx::query!` | funkcja Rusta w osobnym crate |
+
+Makro deklaratywne wygląda tak, żeby dało się je rozpoznać w cudzym kodzie:
+
+```rust
+macro_rules! seat_list {
+    ($($seat:expr),*) => {
+        vec![$($seat.to_string()),*]
+    };
+}
+
+let seats = seat_list!("A1", "A2");
+```
+
+`$seat:expr` dopasowuje dowolne wyrażenie i nazywa je `$seat`. `$(...),*` znaczy "zero lub więcej powtórzeń oddzielonych przecinkami". Po prawej `=>` stoi szablon, w którym te same powtórzenia są podstawiane. `seat_list!("A1", "A2")` rozwija się do `vec!["A1".to_string(), "A2".to_string()]`.
+
+Makra proceduralne dostają kod jako strumień tokenów, analizują go zwykłym kodem Rusta i zwracają nowy kod. Dlatego `sqlx::query!` może połączyć się z bazą w czasie kompilacji, a `derive` może przejść po polach struktury.
+
+## Podgląd rozwinięcia: cargo expand
+
+```text
+cargo install cargo-expand
+cargo expand
+cargo expand domain::reservation
+```
+
+`cargo expand` pokazuje kod po rozwinięciu wszystkich makr i atrybutów. Działa na stable i wystarczy go raz zainstalować przez `cargo install cargo-expand`. Opcjonalne `rustup component add rustfmt` daje ładnie sformatowany wynik. Drugi argument zawęża wynik do jednego modułu. Komendy Cargo zbiera [[cargo-basics]].
+
+```rust
+#[derive(Debug)]
+struct Ticket {
+    id: u64,
+}
+```
+
+Po rozwinięciu `derive(Debug)` daje w przybliżeniu:
+
+```rust
+struct Ticket {
+    id: u64,
+}
+
+impl ::core::fmt::Debug for Ticket {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+        ::core::fmt::Formatter::debug_struct_field1_finish(f, "Ticket", "id", &&self.id)
+    }
+}
+```
+
+Widać, że `derive` to zwykły `impl Debug for Ticket`, który mógłbyś napisać sam. Ścieżki zaczynają się od `::core`, żeby działały niezależnie od tego, co zaimportowano w pliku. Ten sam podgląd wyjaśnia, co robi `#[tokio::main]`, `#[async_trait]` albo nieznany atrybut z cudzej biblioteki.

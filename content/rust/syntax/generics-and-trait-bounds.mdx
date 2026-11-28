@@ -1,0 +1,537 @@
+---
+title: "Generyki i ograniczenia traitów"
+type: note
+description: "Jak czytać <T>, impl<T>, T: Trait, where, impl Trait i dyn Trait, czym różni się wywołanie statyczne od dynamicznego i kiedy potrzebny jest turbofish."
+tags: [rust, syntax, generics, trait-bounds, dyn, impl-trait]
+created: 2026-11-28
+order: 5
+related: [syntax-symbols, variables-and-types, methods-and-self, traits-and-impl, lifetimes-reading, traits-as-ports, closures-and-iterators, option, result-and-question-mark, arc-clone-shared-state, async-await, macros-and-attributes]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: The Rust Reference
+    url: https://doc.rust-lang.org/reference/
+    kind: docs
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+  - title: Rust standard library
+    url: https://doc.rust-lang.org/std/
+    kind: docs
+---
+
+## Po co generyki
+
+Generyk to kod napisany raz dla wielu typów. Typ zastępuje się parametrem, zwykle nazwanym `T`, a konkretny typ podstawia się przy użyciu. W TypeScript zapis wygląda podobnie: `function first<T>(items: T[]): T | undefined`. Różnica leży w tym, co kompilator robi z generykiem i jak ogranicza `T`, o czym dalej.
+
+```rust
+fn first<T>(items: &[T]) -> Option<&T> {
+    items.get(0)
+}
+
+let ids = [10u64, 20, 30];
+let names = ["Ala".to_string(), "Olek".to_string()];
+
+let a: Option<&u64> = first(&ids);
+let b: Option<&String> = first(&names);
+```
+
+Jedna funkcja `first` działa dla tablicy liczb i tablicy napisów. Kompilator sam ustala `T` z argumentu: raz `u64`, raz `String`.
+
+### Składnia krok po kroku
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `fn first` | definicja funkcji o nazwie `first` |
+| `<T>` | lista parametrów typu: „ta funkcja ma parametr typu o nazwie `T`” |
+| `items: &[T]` | argument: pożyczony wycinek (slice) elementów typu `T` |
+| `-> Option<&T>` | wynik: może referencja do `T`, może nic, zob. [[option]] |
+| `items.get(0)` | metoda wycinka, zwraca `Some(&element)` albo `None` dla pustego |
+
+Nawiasy ostre `<...>` po nazwie funkcji, typu, traitu albo po `impl` dotyczą parametrów generycznych: typów i czasów życia (zob. niżej). W tych miejscach deklarują parametry. Po nazwie typu w użyciu (`Vec<u64>`, `Option<&T>`) podstawiają konkretny typ. Nazwa `T` jest tylko konwencją: wolno pisać `Item`, `S` albo `Store`.
+
+## Generyk na struct i enum
+
+```rust
+pub struct Page<T> {
+    pub items: Vec<T>,
+    pub total: u64,
+    pub page: u32,
+}
+
+let tickets: Page<Ticket> = Page { items: vec![], total: 0, page: 1 };
+let orders: Page<Order> = Page { items: vec![], total: 0, page: 1 };
+```
+
+`Page<T>` to jedna definicja strony wyników dla dowolnego typu. `Page<Ticket>` i `Page<Order>` są dla kompilatora dwoma różnymi typami: nie przypiszesz jednego do drugiego. `vec![]` to makro, które buduje `Vec` (tu pusty), zob. [[macros-and-attributes]].
+
+```rust
+pub enum Lookup<T> {
+    Found(T),
+    Missing,
+    Forbidden { reason: String },
+}
+```
+
+Enum z parametrem trzyma `T` w wybranych wariantach. Dokładnie tak zdefiniowane są dwa najczęstsze typy w Rust:
+
+```rust
+pub enum Option<T> {
+    Some(T),
+    None,
+}
+
+pub enum Result<T, E> {
+    Ok(T),
+    Err(E),
+}
+```
+
+`Option<T>` i `Result<T, E>` to zwykłe generyczne enumy z biblioteki standardowej, bez specjalnej obsługi w języku poza tym, że są w prelude (nie trzeba ich importować). `Result` ma dwa parametry rozdzielone przecinkiem: typ sukcesu i typ błędu. Ich użycie opisują [[option]] i [[result-and-question-mark]].
+
+### Typy generyczne z biblioteki standardowej
+
+| Typ | Parametry | Co trzyma | Przykład |
+| --- | --- | --- | --- |
+| `Option<T>` | `T` | wartość albo nic | `Option<Reservation>` |
+| `Result<T, E>` | sukces `T`, błąd `E` | wynik albo błąd | `Result<Ticket, TicketError>` |
+| `Vec<T>` | `T` | rosnącą listę na stercie | `Vec<OrderId>` |
+| `HashMap<K, V>` | klucz `K`, wartość `V` | mapę klucz do wartości | `HashMap<u64, Reservation>` |
+| `HashSet<T>` | `T` | zbiór bez powtórzeń | `HashSet<String>` |
+| `Box<T>` | `T` | jedną wartość na stercie | `Box<dyn Notifier>` |
+| `Arc<T>` | `T` | wartość współdzieloną przez wiele wątków | `Arc<ReservationService>`, zob. [[arc-clone-shared-state]] |
+| `Mutex<T>` | `T` | wartość chronioną blokadą | `Mutex<Vec<Ticket>>` |
+
+Typy można zagnieżdżać: `Result<Option<Reservation>, StoreError>` znaczy „albo błąd bazy, albo wynik wyszukiwania, który może być pusty”. Czytaj od zewnątrz do środka.
+
+## Blok impl z parametrem i podwójne T
+
+```rust
+impl<T> Page<T> {
+    pub fn new(items: Vec<T>, total: u64) -> Self {
+        Self { items, total, page: 1 }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub fn first(&self) -> Option<&T> {
+        self.items.first()
+    }
+}
+```
+
+| Fragment | Rola |
+| --- | --- |
+| `impl<T>` | deklaruje parametr: „w tym bloku istnieje typ o nazwie `T`” |
+| `Page<T>` | używa parametru: „blok dotyczy `Page` z tym `T`” |
+
+Pierwsze `<T>` wprowadza nazwę, drugie z niej korzysta. Bez `impl<T>` kompilator potraktowałby `T` w `Page<T>` jak nazwę istniejącego typu i zgłosił `cannot find type T in this scope`. To ta sama zasada co przy funkcji: `fn first<T>` deklaruje, `&[T]` używa.
+
+### Blok tylko dla jednego typu
+
+```rust
+impl Page<Ticket> {
+    pub fn used_count(&self) -> usize {
+        self.items.iter().filter(|t| t.used).count()
+    }
+}
+```
+
+Tu po `impl` nie ma `<T>`, bo nie ma parametru do zadeklarowania. Blok dotyczy wyłącznie `Page<Ticket>`. Metoda `used_count` istnieje na stronie biletów, a na `Page<Order>` jej nie ma, bo zamówienia nie mają pola `used`. `|t| t.used` to domknięcie (funkcja bez nazwy) z argumentem `t`; `.iter().filter(...).count()` liczy bilety z `used == true`, zob. [[closures-and-iterators]].
+
+## Ograniczenia: T: Trait
+
+Bez ograniczeń o `T` nie wiadomo nic, więc z wartością `T` nie da się zrobić prawie niczego: ani porównać, ani wypisać, ani sklonować.
+
+```rust
+fn largest<T>(items: &[T]) -> &T {
+    let mut best = &items[0];
+    for item in items {
+        if item > best {
+            best = item;
+        }
+    }
+    best
+}
+```
+
+Ten kod się nie kompiluje:
+
+```text
+error[E0369]: binary operation `>` cannot be applied to type `&T`
+help: consider restricting type parameter `T` with trait `PartialOrd`
+  |
+1 | fn largest<T: std::cmp::PartialOrd>(items: &[T]) -> &T {
+  |             ++++++++++++++++++++++
+```
+
+Kompilator nie zakłada, że każdy typ da się porównać. Podpowiedź dopisuje ograniczenie (_trait bound_): `T: PartialOrd` czytaj „`T` musi implementować `PartialOrd`”, czyli umieć `<` i `>`.
+
+```rust
+fn largest<T: PartialOrd>(items: &[T]) -> &T {
+    let mut best = &items[0];
+    for item in items {
+        if item > best {
+            best = item;
+        }
+    }
+    best
+}
+```
+
+`&items[0]` pożycza pierwszy element (indeks w nawiasach kwadratowych; przy pustym wycinku program kończy się paniką), a `let mut best` to zmienna, którą wolno nadpisać w pętli, zob. [[syntax-symbols]].
+
+Teraz funkcja przyjmie `&[u32]`, `&[String]` i każdy typ z `PartialOrd`, a odrzuci typ bez porównania. Ograniczenie to umowa w obie strony: wołający musi podać typ z traitem, a ciało funkcji może używać metod tego traitu. Same traity opisuje [[traits-and-impl]]. W TypeScript odpowiednikiem jest `<T extends Comparable>`.
+
+### Kilka ograniczeń naraz
+
+```rust
+use std::fmt::Display;
+
+fn announce<T: Display + Clone>(item: &T) -> (String, T) {
+    let text = format!("nowy wpis: {}", item);
+    (text, item.clone())
+}
+```
+
+`+` łączy wymagania: `T` musi mieć `Display` (dla `{}`) i `Clone` (dla `.clone()`). Funkcja zwraca krotkę `(String, T)`, czyli dwie wartości naraz, zob. [[variables-and-types]]. `format!` składa `String` z szablonu, a każde `{}` wypełnia kolejny argument, zob. [[macros-and-attributes]].
+
+### Klauzula where
+
+Gdy ograniczeń jest dużo, sygnatura robi się nieczytelna. `where` przenosi je za listę argumentów.
+
+```rust
+use std::collections::HashMap;
+use std::fmt::{Debug, Display};
+use std::hash::Hash;
+
+fn group_report<K, V>(groups: &HashMap<K, Vec<V>>) -> String
+where
+    K: Display + Eq + Hash,
+    V: Debug,
+{
+    let mut out = String::new();
+    for (key, values) in groups {
+        out.push_str(&format!("{key}: {values:?}\n"));
+    }
+    out
+}
+```
+
+`where` znaczy to samo co ograniczenie w nawiasach ostrych, tylko w innym miejscu. Lista po `where` kończy się przecinkiem albo nie, a ciało funkcji `{` zaczyna się w nowej linii. `for (key, values) in groups` rozbiera każdą parę z mapy wzorcem krotki, zob. [[patterns-and-destructuring]]. `{values:?}` wypisuje wektor przez `Debug`, dlatego `V: Debug`.
+
+`where` umie też coś, czego nie da się zapisać w `<...>`: ograniczenie na typ złożony, na przykład `where Vec<T>: Debug` albo `where Option<T>: Clone`. Ograniczenie z prostym parametrem po lewej, jak `U: From<T>`, da się zapisać w obu miejscach, a `where` wybierasz dla czytelności.
+
+### Ograniczenie na bloku impl
+
+```rust
+use std::fmt::Display;
+
+impl<T: Display> Page<T> {
+    pub fn render(&self) -> String {
+        let lines: Vec<String> = self.items.iter().map(|i| i.to_string()).collect();
+        format!("strona {}:\n{}", self.page, lines.join("\n"))
+    }
+}
+```
+
+`impl<T: Display> Page<T>` czytaj „dla każdego `T`, które ma `Display`, typ `Page<T>` dostaje te metody”. Metoda `render` istnieje na `Page<Reservation>`, jeśli `Reservation` implementuje `Display`. Na stronie typu bez `Display` wywołanie `render` się nie skompiluje, a reszta metod z bloku `impl<T> Page<T>` działa dalej.
+
+## impl Trait w argumencie
+
+```rust
+fn log_item(item: &impl Display) {
+    println!("{item}");
+}
+
+fn log_item_generic<T: Display>(item: &T) {
+    println!("{item}");
+}
+```
+
+Oba zapisy znaczą to samo. `impl Display` w miejscu typu argumentu to skrót: „jakiś typ z `Display`, wybiera wołający”. Kompilator zamienia go na ukryty parametr generyczny. Różnica jest jedna: przy wersji z `impl` nie da się podać typu jawnie turbofishem (`log_item::<String>` nie przejdzie). Typowe użycie to argumenty `impl Into<String>` w konstruktorach, zob. [[methods-and-self]]. `println!("{item}")` wypisuje wartość przez `Display`.
+
+```rust
+pub fn new(id: u64, resource: impl Into<String>, seats: u32) -> Self {
+    Self { id, resource: resource.into(), seats }
+}
+```
+
+Wołający poda `"sala A"` albo gotowy `String`, a `.into()` zrobi z tego `String`.
+
+## impl Trait w wyniku
+
+`impl Trait` w miejscu typu zwracanego ma inne znaczenie: „funkcja zwraca jeden konkretny typ, który implementuje ten trait, ale nie podaję jego nazwy”. Typ wybiera funkcja, a nie wołający.
+
+```rust
+fn seat_range(first: u32, count: u32) -> impl Iterator<Item = u32> {
+    first..first + count
+}
+
+fn open_seats(taken: Vec<u32>) -> impl Iterator<Item = u32> {
+    (1..=20).filter(move |s| !taken.contains(s))
+}
+
+for seat in open_seats(vec![3, 4, 10]) {
+    println!("{seat}");
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `-> impl Iterator<Item = u32>` | zwracam iterator po `u32`; dokładny typ zna tylko kompilator |
+| `Item = u32` | ustala typ asocjowany `Item` traitu `Iterator`, zob. [[traits-and-impl]] |
+| `first..first + count` | zakres liczb, typ `Range<u32>`, który implementuje `Iterator` |
+| `(1..=20).filter(...)` | zakres z prawym końcem włącznie, przefiltrowany; typ to `Filter<RangeInclusive<u32>, closure>` |
+| `move \|s\| ...` | domknięcie przejmuje `taken` na własność, bo iterator żyje dłużej niż funkcja. `!` neguje wynik `contains`, więc zostają miejsca spoza listy, zob. [[closures-and-iterators]] |
+
+Prawdziwy typ wyniku `open_seats` zawiera typ domknięcia, który nie ma nazwy i nie da się go zapisać. `impl Iterator` rozwiązuje ten problem. Tak samo zwraca się domknięcia: `fn min_seats(n: u32) -> impl Fn(&Ticket) -> bool`.
+
+### Jeden typ, nie dwa
+
+```rust
+fn seats(all: bool) -> impl Iterator<Item = u32> {
+    if all {
+        1..=20
+    } else {
+        (1..=20).filter(|s| s % 2 == 0)
+    }
+}
+```
+
+To się nie skompiluje: `if` i `else` zwracają dwa różne typy (`RangeInclusive<u32>` i `Filter<...>`), a `impl Trait` obiecuje jeden. Kompilator zgłosi `if and else have incompatible types`. Gdy wynik naprawdę bywa różnymi typami, potrzebny jest `Box<dyn Iterator<Item = u32>>`, opisany niżej.
+
+## dyn Trait
+
+`dyn Trait` to obiekt traitu (_trait object_): wartość jakiegoś typu z tym traitem, którego konkretny typ jest znany dopiero w działaniu programu. Pozwala trzymać różne typy w jednej kolekcji albo w jednym polu.
+
+```rust
+pub trait Notifier {
+    fn send(&self, to: &str, text: &str);
+}
+
+pub struct EmailNotifier;
+pub struct SmsNotifier { sender: String }
+
+impl Notifier for EmailNotifier {
+    fn send(&self, to: &str, text: &str) {
+        println!("email do {to}: {text}");
+    }
+}
+
+impl Notifier for SmsNotifier {
+    fn send(&self, to: &str, text: &str) {
+        println!("sms od {} do {to}: {text}", self.sender);
+    }
+}
+
+let channels: Vec<Box<dyn Notifier>> = vec![
+    Box::new(EmailNotifier),
+    Box::new(SmsNotifier { sender: "KINO".to_string() }),
+];
+
+for channel in &channels {
+    channel.send("ala@example.com", "bilet potwierdzony");
+}
+```
+
+`Vec<T>` trzyma elementy jednego typu. `EmailNotifier` i `SmsNotifier` to dwa typy, więc `Vec<EmailNotifier>` nie przyjmie kanału _SMS_. `Box<dyn Notifier>` jest jednym typem, „pudełko z czymś, co umie `send`”, więc oba kanały mieszczą się w jednym wektorze. `struct EmailNotifier;` bez pól to struktura jednostkowa (_unit struct_), a jej wartość zapisuje się samą nazwą.
+
+### Dlaczego dyn potrzebuje wskaźnika
+
+```rust
+let channel: dyn Notifier = EmailNotifier;
+```
+
+To się nie skompiluje:
+
+```text
+error[E0277]: the size for values of type `dyn Notifier` cannot be known at compilation time
+```
+
+`EmailNotifier` zajmuje 0 bajtów, `SmsNotifier` tyle co `String`. Kompilator musi znać rozmiar każdej zmiennej, żeby zarezerwować dla niej miejsce na stosie, a `dyn Notifier` może być czymkolwiek. Wskaźnik ma zawsze ten sam rozmiar, więc `dyn` zawsze stoi za którymś z nich:
+
+| Zapis | Kto jest właścicielem | Kiedy |
+| --- | --- | --- |
+| `&dyn Notifier` | ktoś inny, ty tylko pożyczasz | argument funkcji: `fn notify(n: &dyn Notifier)` |
+| `Box<dyn Notifier>` | ty, jeden właściciel | kolekcja różnych typów, pole struktury |
+| `Arc<dyn Notifier>` | wielu właścicieli, także z różnych wątków | zależność serwisu dzielona przez handlery, zob. [[traits-as-ports]] |
+
+Wskaźnik do `dyn` jest „gruby”: trzyma adres danych i adres tablicy metod (_vtable_) danego typu. Typy o rozmiarze znanym w kompilacji implementują znacznik `Sized`. `dyn Trait` i `str` go nie mają, dlatego zawsze widzisz `&str`, a nie samo `str`.
+
+## Wywołanie statyczne i dynamiczne
+
+<Compare>
+  <Side title="Generyk T: Trait i impl Trait" kicker="Statyczne" icon="Workflow">
+  Kompilator robi osobną kopię funkcji dla każdego użytego typu (_monomorfizacja_). `largest::<u32>` i `largest::<String>` to w pliku wynikowym dwie funkcje. Wywołanie metody to bezpośredni skok, który da się zainlinować. Koszt: dłuższa kompilacja, większy plik, a parametr typu rozlewa się po sygnaturach, które go używają.
+  </Side>
+  <Side title="dyn Trait za wskaźnikiem" kicker="Dynamiczne" icon="Shield">
+  Jedna kopia funkcji dla wszystkich typów. Przy wywołaniu program czyta adres metody z tablicy metod obiektu i dopiero wtedy skacze. Koszt: jeden pośredni skok i brak inliningu. Zysk: różne typy w jednej kolekcji, prostsze sygnatury i podmiana implementacji w działaniu programu.
+  </Side>
+</Compare>
+
+```rust
+fn notify_static<N: Notifier>(n: &N) {
+    n.send("ala@example.com", "ok");
+}
+
+fn notify_dynamic(n: &dyn Notifier) {
+    n.send("ala@example.com", "ok");
+}
+
+notify_static(&EmailNotifier);
+notify_dynamic(&EmailNotifier);
+```
+
+Oba wywołania wypiszą to samo. `notify_static` kompilator skopiuje dla `EmailNotifier`, a `notify_dynamic` istnieje raz i przyjmie każdy typ. Przy kodzie, który czeka na bazę albo sieć, koszt pośredniego skoku jest pomijalny. Wybór w serwisie backendowym opisuje [[traits-as-ports]].
+
+| Zapis | Kto wybiera typ | Dispatch | Różne typy naraz |
+| --- | --- | --- | --- |
+| `fn f<T: Trait>(x: T)` | wołający | statyczny | nie, jeden `T` na wywołanie |
+| `fn f(x: impl Trait)` | wołający | statyczny | nie |
+| `fn f() -> impl Trait` | funkcja | statyczny | nie, jeden ukryty typ |
+| `fn f(x: &dyn Trait)` | wołający, w działaniu programu | dynamiczny | tak |
+| `Vec<Box<dyn Trait>>` | każdy element osobno | dynamiczny | tak |
+
+## Implementacja ogólna słowo po słowie
+
+Implementacja ogólna (_blanket impl_) to `impl` traitu dla wszystkich typów spełniających ograniczenie naraz. Tak biblioteka standardowa daje każdemu typowi z `Display` metodę `.to_string()`. Uproszczona postać:
+
+```rust
+impl<T: Display + ?Sized> ToString for T {
+    fn to_string(&self) -> String {
+        // buduje String, wywołując Display::fmt
+    }
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `impl` | „oto implementacja” |
+| `<T: Display + ?Sized>` | „dla każdego typu `T`, który ma `Display`...” |
+| `?Sized` | „...także jeśli rozmiar `T` nie jest znany w kompilacji”, żeby objąć `str` i `dyn Display` |
+| `ToString` | „...kontraktu `ToString`...” |
+| `for T` | „...dla tego właśnie `T`” |
+
+Całość: „każdy typ z `Display` implementuje `ToString`”. Dlatego po napisaniu `impl Display for Reservation` działa `r.to_string()`, choć nikt nie napisał `impl ToString for Reservation`. `?Sized` (ze znakiem zapytania) zdejmuje domyślne wymaganie `Sized`, które każdy parametr generyczny ma niejawnie.
+
+Ta sama konstrukcja daje `Into` z `From`:
+
+```rust
+impl<T, U> Into<U> for T
+where
+    U: From<T>,
+{
+    fn into(self) -> U {
+        U::from(self)
+    }
+}
+```
+
+Czytaj: „dla każdej pary typów `T` i `U`, jeśli `U` implementuje `From<T>`, to `T` implementuje `Into<U>`, a `into` po prostu woła `U::from`”. Przykład z rezerwacją i wierszem bazy jest w [[traits-and-impl]].
+
+## Turbofish
+
+Turbofish to zapis `::<Typ>` po nazwie funkcji albo metody. Podaje parametr typu jawnie, gdy kompilator nie umie go wywnioskować. Nazwa pochodzi od kształtu `::<>`, który przypomina rybę.
+
+```rust
+let n = "42".parse::<u64>().unwrap();
+
+let ids = vec![3u64, 1, 2];
+let doubled = ids.iter().map(|x| x + 100).collect::<Vec<_>>();
+```
+
+`parse` umie zwrócić `u64`, `i32`, `f64` i wiele innych typów, więc samo `"42".parse()` nie wystarcza. `collect` umie zbudować `Vec`, `HashSet`, `String` i inne kolekcje. `Vec<_>` znaczy „wektor, a typ elementu ustal sam”: podkreślnik to miejsce, które kompilator wypełni na podstawie `map`.
+
+```rust
+let n: u64 = "42".parse().unwrap();
+let doubled: Vec<u64> = ids.iter().map(|x| x + 100).collect();
+```
+
+Adnotacja typu przy zmiennej daje ten sam efekt. Wybór to kwestia czytelności: turbofish przydaje się w środku łańcucha, gdzie nie ma zmiennej do opisania. Bez żadnej z tych podpowiedzi kompilator zgłasza (w przybliżeniu):
+
+```text
+error[E0283]: type annotations needed
+help: consider giving `doubled` an explicit type
+  |
+  |     let doubled: Vec<_> = ids.iter().map(|x| x + 100).collect();
+  |                ++++++++
+```
+
+Turbofish piszesz też przy typach: `Vec::<u64>::new()` albo `HashMap::<u64, Ticket>::new()`. W wyrażeniu sam zapis `Vec<u64>::new()` nie przejdzie, bo parser wziąłby `<` za operator „mniejsze niż”, i stąd biorą się dwukropki przed `<`.
+
+## Czasy życia w tej samej liście
+
+Nawiasy ostre trzymają też parametry czasu życia, zapisywane z apostrofem: `'a`. Zgodnie z regułą języka stoją one przed parametrami typu.
+
+```rust
+pub struct View<'a, T> {
+    items: &'a [T],
+    title: &'a str,
+}
+
+impl<'a, T> View<'a, T> {
+    pub fn first(&self) -> Option<&'a T> {
+        self.items.first()
+    }
+}
+
+fn longest<'a>(a: &'a str, b: &'a str) -> &'a str {
+    if a.len() >= b.len() { a } else { b }
+}
+```
+
+`View<'a, T>` ma dwa parametry: czas życia `'a` (jak długo ważne są pożyczone dane) i typ `T`. `impl<'a, T> View<'a, T>` deklaruje oba, a potem ich używa, dokładnie jak `impl<T> Page<T>`. Czasy życia nie zmieniają działania programu, tylko pozwalają kompilatorowi sprawdzić, że referencja nie przeżyje danych. Czytanie ich opisuje [[lifetimes-reading]].
+
+Ograniczenie czasu życia pisze się jak ograniczenie traitu: `T: 'static` znaczy „`T` nie trzyma krótkich pożyczek”. Tego wymaga `tokio::spawn`, więc task dostaje dane na własność albo w `Arc`.
+
+## Generyki w serwisie backendowym
+
+```rust
+pub struct ReservationService<S: ReservationStore> {
+    store: S,
+}
+
+impl<S: ReservationStore> ReservationService<S> {
+    pub fn new(store: S) -> Self {
+        Self { store }
+    }
+
+    pub async fn get(&self, id: u64) -> Result<Reservation, ServiceError> {
+        self.store.find(id).await?.ok_or(ServiceError::NotFound)
+    }
+}
+
+let service = ReservationService::new(SqlStore::new(pool));
+let in_tests = ReservationService::new(InMemoryStore::default());
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `ReservationService<S: ReservationStore>` | serwis ma parametr `S`, który musi spełniać port `ReservationStore` |
+| `store: S` | pole trzyma konkretny adapter, bez wskaźnika |
+| `impl<S: ReservationStore> ReservationService<S>` | deklaruje `S` z ograniczeniem, potem używa go w typie |
+| `self.store.find(id).await?` | `.await` czeka na wynik funkcji `async` ([[async-await]]), `?` przy błędzie zwraca go wyżej ([[result-and-question-mark]]); wywołanie jest statyczne: kompilator wie, że to `SqlStore::find` |
+| `.ok_or(ServiceError::NotFound)` | zamienia `Option` na `Result`, zob. [[option]] |
+| `ReservationService::new(SqlStore::new(pool))` | `S` wywnioskowane jako `SqlStore` |
+| `InMemoryStore::default()` | w teście `S` to atrapa, zob. [[testing-with-port-mocks]] |
+
+Typy `ReservationService<SqlStore>` i `ReservationService<InMemoryStore>` są różne. Stan aplikacji, router i handlery, które trzymają serwis, też muszą nieść `S` albo wybrać konkretny typ. Wersja z `Arc<dyn ReservationStore>` ma jeden typ serwisu dla wszystkich adapterów, za cenę wywołania dynamicznego. Porównanie obu dróg jest w [[traits-as-ports]].
+
+## Typowe błędy kompilatora
+
+| Kod | Komunikat (fragment) | Przyczyna | Poprawka |
+| --- | --- | --- | --- |
+| `E0412` | `cannot find type T in this scope` | brak `<T>` po `impl` albo po nazwie funkcji | `impl<T> Page<T>` |
+| `E0369` | `binary operation > cannot be applied to type &T` | operator na `T` bez ograniczenia | `T: PartialOrd` |
+| `E0599` | `no method named clone found for type parameter T` | metoda traitu na `T` bez ograniczenia | `T: Clone` |
+| `E0277` | `T doesn't implement std::fmt::Display` | `{}` na `T` bez ograniczenia | `T: Display` |
+| `E0277` | `the size for values of type dyn Trait cannot be known` | `dyn` bez wskaźnika | `&dyn`, `Box<dyn>` albo `Arc<dyn>` |
+| `E0308` | `if and else have incompatible types` | `-> impl Trait` zwraca dwa różne typy | `Box<dyn Trait>` |
+| `E0282`, `E0283` | `type annotations needed` | kompilator nie wie, jaki typ podstawić | turbofish albo adnotacja zmiennej |
+| `E0107` | `missing generics for struct Page` | użyto `Page` bez parametru | `Page<Ticket>` albo `Page<T>` |
+
+Ostatnia kolumna zwykle pokrywa się z linią `help:` w samym komunikacie. Sposób czytania pełnych błędów opisuje [[reading-compiler-errors]].

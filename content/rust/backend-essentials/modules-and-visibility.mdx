@@ -4,9 +4,9 @@ type: note
 description: Jak drzewo plików staje się drzewem modułów, jak czytać ścieżki crate, super i std oraz co robią pub, pub(crate) i brak pub.
 tags: [rust, modules, visibility, paths]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 2
-related: [rust-80-20-map, ownership-and-borrowing, rust-backend-quiz]
+related: [rust-80-20-map, syntax-symbols, cargo-basics, methods-and-self, traits-and-impl, macros-and-attributes, ownership-and-borrowing, testing-with-port-mocks, rust-backend-quiz]
 references:
   - title: The Rust Programming Language
     url: https://doc.rust-lang.org/book/
@@ -42,6 +42,39 @@ src/
 
 Plik `src/service/booking.rs` ma w drzewie ścieżkę `crate::service::booking`. Gdyby w `service/mod.rs` zabrakło linii `pub mod booking;`, plik leżałby na dysku, ale kompilator w ogóle by go nie zobaczył: ani błędu, ani ostrzeżenia o jego treści.
 
+### Składnia deklaracji mod
+
+`mod` ma dwie formy: ze średnikiem wskazuje plik, z klamrami definiuje moduł w miejscu.
+
+```rust
+// src/main.rs
+mod model;        // treść modułu leży w src/model.rs albo src/model/mod.rs
+pub mod api;      // to samo, a moduł jest widoczny dla rodzica i dalej
+
+mod rules {       // moduł zdefiniowany w tym samym pliku
+    pub fn check(seats: u32) -> bool {
+        seats > 0
+    }
+}
+
+fn main() {
+    let ok = rules::check(2); // ścieżka względna: `rules` leży obok `main`
+    println!("{ok}");
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `//` | Komentarz do końca linii. Kompilator go pomija. |
+| `mod model;` | "Istnieje moduł `model`, jego treść weź z pliku". Średnik kończy deklarację, bo ciało jest gdzie indziej. W `main.rs`, `lib.rs` i `mod.rs` kompilator szuka `model.rs` albo `model/mod.rs` obok bieżącego pliku. W zwykłym pliku, np. `src/service.rs`, szuka w katalogu o nazwie tego pliku (`src/service/model.rs`). |
+| `pub mod api;` | Ta sama deklaracja z `pub`: moduł `api` widzi też kod spoza rodzica. |
+| `mod rules { ... }` | Moduł zdefiniowany w miejscu. Klamry `{}` otaczają jego treść, więc plik nie jest potrzebny. Tak wygląda moduł testów w `#[cfg(test)] mod tests { ... }`. |
+| `pub fn check(seats: u32) -> bool` | Publiczna funkcja: argument `seats` typu `u32` (liczba bez znaku, 32 bity), po `->` typ zwracany. Szczegóły w [[expressions-and-control-flow]]. |
+| `rules::check(2)` | `::` oddziela człony ścieżki: funkcja `check` z modułu `rules`. Kropka `.` służy do czegoś innego, do pól i metod wartości (`booking.id`, `booking.summary()`). |
+| `println!("{ok}")` | Makro (wykrzyknik `!`) wypisujące tekst. `{ok}` wstawia wartość zmiennej `ok`. Więcej w [[macros-and-attributes]]. |
+
+`main.rs` i `lib.rs` to korzenie dwóch rodzajów crate (binarnego i bibliotecznego). Co to crate, pakiet i `Cargo.toml`, opisuje [[cargo-basics]].
+
 ## Ścieżki: crate, super, self, std
 
 Ścieżka z `::` czyta się od lewej. Pierwszy człon mówi, od czego liczyć, reszta schodzi w dół drzewa.
@@ -55,6 +88,31 @@ Plik `src/service/booking.rs` ma w drzewie ścieżkę `crate::service::booking`.
 | ścieżka względna | Bieżący moduł, bez prefiksu | `rules::check(&booking)` | Wywołanie czegoś zadeklarowanego obok, bez `use`. |
 
 Zewnętrzne zależności z `Cargo.toml` też zaczynają się od nazwy pakietu, np. `use tokio::sync::Mutex;`. Dzięki prefiksowi `crate` od razu widać, czy nazwa jest własna, czy z cudzego pakietu.
+
+### Składnia use krok po kroku
+
+`use` ma kilka form, które warto rozpoznawać od razu. Fragment poniżej to wymyślony nagłówek pliku `src/service/booking.rs`.
+
+```rust
+use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use crate::model::booking::{self, Booking};
+use crate::ports::booking_store::BookingStore as Store;
+use super::*;
+
+pub use crate::model::booking::BookingId;
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `use std::sync::Arc;` | Od teraz w tym module samo `Arc` znaczy `std::sync::Arc`. Średnik kończy instrukcję. |
+| `{HashMap, HashSet}` | Klamry grupują kilka nazw z tej samej ścieżki w jednej linii. |
+| `{self, Booking}` | `self` w klamrach importuje sam moduł `booking` (można pisać `booking::new_id()`), a obok niego typ `Booking`. |
+| `as Store` | Zmiana nazwy przy imporcie. Przydaje się, gdy dwie zależności mają typ o tej samej nazwie. |
+| `use super::*;` | Gwiazdka `*` (glob) importuje wszystko, co bieżący moduł widzi w module nadrzędnym, czyli w module potomnym także elementy prywatne rodzica. Typowe w module testów, rzadkie w zwykłym kodzie, bo zaciera pochodzenie nazwy. |
+| `pub use ...;` | Re-eksport: nazwa staje się dostępna także pod ścieżką bieżącego modułu. Tak `mod.rs` wystawia krótszą ścieżkę na zewnątrz. |
+
+W TypeScript odpowiednikiem jest `import { HashMap } from "..."`, z tą różnicą, że `use` w Ruście niczego nie ładuje: tylko skraca nazwę, którą `mod` już włączył (więcej w sekcji niżej). Jedna rzecz zaskakuje na początku: metoda traita działa tylko wtedy, gdy sam trait jest w zasięgu, więc czasem `use` dotyczy traita, a nie typu (na przykład `use std::io::Write;`, żeby zadziałało `file.write_all(...)`). Mechanizm opisuje [[traits-and-impl]], a pełną listę symboli `::`, `*`, `as`, `self` i `super` zbiera [[syntax-symbols]].
 
 ## Trzy poziomy widoczności
 
@@ -74,6 +132,39 @@ Domyślnie wszystko jest prywatne. Modyfikator rozszerza krąg tych, którzy wid
 
 W binarnym serwisie nikt poza nim samym nie zależy od pakietu, więc `pub` na typie wewnętrznym niczego nie zyskuje. Zaczynaj od braku `pub`, podnoś do `pub(crate)`, gdy sąsiedni moduł tego potrzebuje, i do `pub` tylko wtedy, gdy wymaga tego test integracyjny.
 
+### pub na polach, metodach i modułach
+
+`pub` stawia się osobno przy każdym elemencie: przy strukturze, przy każdym polu, przy funkcji w `impl` i przy `mod`.
+
+```rust
+pub struct Booking {
+    pub id: u64,
+    pub(crate) seats: u32,
+    note: String,
+}
+
+impl Booking {
+    pub fn new(id: u64, seats: u32) -> Self {
+        Self { id, seats, note: String::new() }
+    }
+
+    pub(super) fn reset_note(&mut self) {
+        self.note.clear();
+    }
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `pub struct Booking` | Typ jest widoczny poza modułem. Jego pola tego nie dziedziczą. |
+| `pub id: u64` | Pole widać wszędzie, gdzie widać typ: `booking.id` działa z każdego modułu. |
+| `pub(crate) seats: u32` | Pole widać w całym pakiecie, ale nie poza nim. Nawiasy po `pub` zawężają krąg. |
+| `note: String` | Pole prywatne. Skoro co najmniej jedno pole jest prywatne, spoza modułu nie da się napisać `Booking { ... }`, więc wejście prowadzi przez `new`. |
+| `impl Booking { ... }` | Blok metod typu `Booking`. `Self` w środku to skrót od `Booking`, a `Self { id, seats, note: ... }` buduje wartość (zapis `id` zamiast `id: id`, gdy zmienna nazywa się jak pole). Szczegóły w [[methods-and-self]]. |
+| `pub(super) fn reset_note(&mut self)` | Metodę widzi moduł nadrzędny i jego potomkowie. `&mut self` znaczy, że metoda zmienia rezerwację (więcej w [[ownership-and-borrowing]]). |
+
+Jest też `pub(in crate::service)`, które otwiera element dla wskazanego poddrzewa, ale w serwisie zwykle wystarczają trzy poziomy z porównania wyżej i `pub(super)`.
+
 ## use skraca, mod włącza
 
 <Callout tone="warning">
@@ -81,3 +172,31 @@ W binarnym serwisie nikt poza nim samym nie zależy od pakietu, więc `pub` na t
 </Callout>
 
 Dwa pytania pomagają zdiagnozować brak nazwy. Czy `mod` włączył plik w rodzicu? Czy każdy element na ścieżce jest widoczny z miejsca użycia? Brak `mod` kończy się błędem `unresolved import`, brak widoczności błędem `is private`.
+
+## Moduł testów w tym samym pliku
+
+Testy jednostkowe zwykle leżą na dole pliku, w module wewnętrznym, który widzi prywatne elementy rodzica.
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_booking_has_empty_note() {
+        let booking = Booking::new(1, 2);
+        assert_eq!(booking.note, "");
+    }
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `#[cfg(test)]` | Atrybut: kompiluj moduł pod spodem tylko przy `cargo test`. W zwykłym buildzie tego kodu nie ma. |
+| `mod tests { ... }` | Moduł potomny bieżącego pliku. Z reguły "brak `pub` widzi moduł i jego potomkowie" wynika, że testy mają dostęp do prywatnego pola `note`. |
+| `use super::*;` | Wciąga wszystko z rodzica, czyli z testowanego pliku, łącznie z elementami prywatnymi. |
+| `#[test]` | Oznacza funkcję jako test, który uruchomi `cargo test`. |
+| `Booking::new(1, 2)` | `::` przed nazwą funkcji asocjowanej: `new` należy do typu, a nie do wartości. |
+| `assert_eq!(a, b)` | Makro, które kończy test porażką, gdy `a` i `b` są różne. |
+
+Testy integracyjne z katalogu `tests/` są osobnym crate i tej sztuczki nie mają: widzą tylko `pub`. Atrybuty i makra opisuje [[macros-and-attributes]], a testowanie serwisu z atrapą portu [[testing-with-port-mocks]].

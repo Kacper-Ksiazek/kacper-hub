@@ -4,26 +4,82 @@ type: cheatsheet
 description: "Najczęstsze komunikaty kompilatora w backendzie, ich typowa przyczyna i pierwsza naprawa, oraz sposób czytania całego komunikatu."
 tags: [rust, compiler-errors, borrow-checker, cheatsheet]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 15
-related: [ownership-and-borrowing, result-and-question-mark, async-await, traits-as-ports, rust-backend-quiz]
+related: [ownership-and-borrowing, result-and-question-mark, async-await, traits-as-ports, rust-backend-quiz, lifetimes-reading, traits-and-impl, cargo-basics, generics-and-trait-bounds, modules-and-visibility, expressions-and-control-flow, patterns-and-destructuring, error-layers-with-thiserror, arc-clone-shared-state, syntax-symbols]
 references:
   - title: The Rust Programming Language
     url: https://doc.rust-lang.org/book/
     kind: book
+  - title: Rust Compiler Error Index
+    url: https://doc.rust-lang.org/error_codes/error-index.html
+    kind: docs
 ---
 ## Najczęstsze komunikaty
 
-Kolumna "Pierwsza naprawa" to ruch do wypróbowania jako pierwszy, nie jedyne możliwe rozwiązanie. Mechanizm stojący za każdym wierszem opisują wpisy [[ownership-and-borrowing]], [[result-and-question-mark]], [[async-await]] i [[traits-as-ports]].
+Kolumna "Pierwsza naprawa" to ruch do wypróbowania jako pierwszy, nie jedyne możliwe rozwiązanie. Mechanizm stojący za każdym wierszem opisują wpisy [[ownership-and-borrowing]], [[result-and-question-mark]], [[async-await]] i [[traits-as-ports]]. Kolumna "Kod" to numer z nawiasu kwadratowego w pierwszej linii błędu (pusta, gdy kompilator go nie podaje).
 
-| Komunikat | Co znaczy | Typowa przyczyna w backendzie | Pierwsza naprawa |
+| Kod | Komunikat | Co znaczy | Typowa przyczyna w backendzie | Pierwsza naprawa |
+| --- | --- | --- | --- | --- |
+| `E0597` | `borrowed value does not live long enough` | Pożyczka żyje dłużej niż jej właściciel. | `let label;`, potem blok `{ let s = format!("{event}-{seat}"); label = &s; }`, a po bloku użycie `label`. `s` znika na końcu bloku, a `label` wciąż na nie wskazuje. | Przenieś właściciela wyżej (zdefiniuj `s` poza blokiem) albo zapisz w `label` sam `String` zamiast pożyczki. |
+| `E0515` | `cannot return reference to local variable` | Funkcja zwraca pożyczkę czegoś, co znika razem z nią. | Funkcja zwraca `&str` wskazujące na `String` zbudowany lokalnie, np. etykietę rezerwacji. | Zwróć `String` (własną wartość) albo pożycz z argumentu, który przeżywa funkcję. |
+| `E0382` | `use of moved value` | Wartość została przeniesiona i zmienna nie jest już ważna. | `order` trafia do `service.place(order)`, a dwie linie niżej logujesz `order.id`. | Zapisz potrzebne pole przed wywołaniem, przekaż `&order` albo sklonuj, gdy dane są małe. |
+| `E0596` | `cannot borrow as mutable` | Brak `mut` albo pożyczka tylko do odczytu. | Zmieniasz `Vec` biletów przez `&self` zamiast `&mut self` (trzymanie `&` na element podczas `push` to `E0502`, niżej). | Dodaj `mut` lub zmień sygnaturę na `&mut self`. |
+| `E0277` | `the trait bound ... is not satisfied` | Typ nie implementuje traita, którego wymaga wywołanie. | Zwracasz własny typ błędu z handlera bez `IntoResponse`, albo brakuje `Serialize` w typie odpowiedzi. | Dodaj `derive` lub `impl` brakującego traita. Przeczytaj, który typ i który trait wymienia komunikat. |
+| | `future cannot be sent between threads safely` | Future trzyma wartość, która nie jest `Send`, przez `.await`. | `Rc` albo pożyczka na zamek trzymana w `async fn` przez wywołanie `repo.save(...).await`. | Skróć zakres zmiennej przed `.await` albo zamień typ na `Arc`. |
+| `E0308` | `mismatched types: expected Result, found Option` | Funkcja zwraca `Result`, a wyrażenie daje `Option` (lub odwrotnie). | `repo.find(id)` zwraca `Option` rezerwacji, a funkcja serwisu kończy się `Result`. | Zamień `Option` na błąd przez `ok_or(...)`, potem użyj `?`. |
+
+## Własność i pożyczki
+
+Te błędy zgłasza borrow checker, czyli część kompilatora, która pilnuje, kto jest właścicielem wartości i kto ją pożycza. Mechanizm: [[ownership-and-borrowing]].
+
+| Kod | Komunikat | Co znaczy | Typowa przyczyna w backendzie | Pierwsza naprawa |
+| --- | --- | --- | --- | --- |
+| `E0502` | `cannot borrow x as mutable because it is also borrowed as immutable` | Wartość ma aktywną pożyczkę do odczytu (`&`), a ktoś chce ją zmienić. | `let first = &tickets[0];`, potem `tickets.push(t);`, potem użycie `first`. `push` może przenieść wektor w pamięci, więc `first` wskazywałby w próżnię. | Skończ używać `&` przed zmianą, zapamiętaj indeks albo sklonuj mały element. |
+| `E0499` | `cannot borrow x as mutable more than once at a time` | Dwie pożyczki `&mut` tej samej wartości żyją naraz. | Dwie zmienne trzymają `&mut state.orders` jednocześnie, albo `&mut *tx` zapisane w zmiennej i drugie wzięte obok. | Używaj jednej `&mut` naraz. Przekazuj `&mut *tx` wprost do każdego wywołania zamiast trzymać je w zmiennej. |
+| `E0507` | `cannot move out of ... which is behind a shared reference` | Próba zabrania wartości z miejsca, które tylko pożyczasz. | Metoda `&self` zwraca `self.name` jako `String`, albo metoda `&self` robi `match self.seat { Some(s) => s, None => ... }` i próbuje przenieść `String` z pola `Option<String>`. | Zwróć `&str` lub `&String`, sklonuj (`self.name.clone()`) albo weź `self` na własność. Dla `Option` użyj `.as_ref()`. |
+| `E0716` | `temporary value dropped while borrowed` | Pożyczasz wartość tymczasową, która znika na końcu instrukcji. | `let name = format!("{}-{}", event, seat).as_str();`, a potem użycie `name`. `String` z `format!` ginie po średniku. | Najpierw zapisz właściciela w zmiennej (`let s = format!(...);`), potem pożyczaj (`s.as_str()`). |
+| `E0384` | `cannot assign twice to immutable variable` | Zmienna bez `mut` dostaje drugą wartość. | `let total = 0;`, a w pętli `total += price;`. | `let mut total = 0;`. Zmienne są niezmienne, dopóki nie dopiszesz `mut`, zob. [[variables-and-types]]. |
+| `E0373` | `async block may outlive the current function, but it borrows x` | Zadanie w tle pożycza zmienną, która może zniknąć wcześniej niż ono. | `tokio::spawn(async { svc.cleanup().await })`, gdzie `svc` to lokalna zmienna. | Dodaj `move` (`async move { ... }`) i przekaż klon `Arc`, zob. [[arc-clone-shared-state]]. |
+
+## Typy i traity
+
+Kompilator sprawdza typ każdego wyrażenia i to, czy typ ma potrzebne traity. Mechanizm traitów: [[traits-and-impl]], generyki: [[generics-and-trait-bounds]].
+
+| Kod | Komunikat | Co znaczy | Typowa przyczyna w backendzie | Pierwsza naprawa |
+| --- | --- | --- | --- | --- |
+| `E0308` | `mismatched types: expected Result<...>, found ()` | Funkcja ma coś zwrócić, a ostatnia linia daje `()`. | Średnik po ostatnim wyrażeniu: `Ok(reservation);`. Średnik zamienia wartość w instrukcję, więc blok kończy się `()`. | Usuń średnik z ostatniej linii (podpowiedź `help: remove this semicolon`), zob. [[expressions-and-control-flow]]. |
+| `E0308` | `mismatched types: expected String, found &str` | Pole albo parametr chce własnego tekstu, a dostaje literał. | `Reservation { event: "concert", ... }`. | `"concert".to_string()` albo `.into()`. Odwrotnie (`&str` z `String`): `&s` lub `s.as_str()`. |
+| `E0277` | `? couldn't convert the error to ApiError` | `?` próbuje zamienić błąd przez `From`, a takiej implementacji nie ma. | Nowy typ błędu z serwisu, dla którego nie dopisano `impl From<...> for ApiError`. | Dopisz `impl From` (albo `#[from]` w `thiserror`) lub użyj `.map_err(...)`, zob. [[error-layers-with-thiserror]]. |
+| `E0277` | `the ? operator can only be used in a function that returns Result or Option` | `?` w funkcji (lub closure), która zwraca coś innego. Dla closure komunikat mówi `closure` zamiast `function`. | `?` w `fn main()` albo w closure przekazanym do `map`. | Zmień typ zwracany na `Result<..., ...>` (np. `fn main() -> Result<(), Box<dyn std::error::Error>>`; `Box<dyn std::error::Error>` to dowolny typ błędu schowany za wskaźnikiem na stercie, zob. [[generics-and-trait-bounds]]). |
+| `E0599` | `no method named x found for ... in the current scope` | Typ nie ma takiej metody albo metoda pochodzi z traita, który nie jest zaimportowany. | `row.get("id")` bez `use sqlx::Row;`, `stream.next()` bez `use futures::StreamExt;`, albo metoda wywołana na `Result` zamiast na wartości w środku (brak `?`). | Przeczytaj `help:`. Gdy proponuje `use`, dodaj ten import (przykład niżej). Gdy typ to `Result` lub `Option`, dodaj `?`. |
+| `E0369` | `binary operation == cannot be applied to type X` | Typ nie implementuje porównania. | `if a == b` na własnej strukturze albo `assert_eq!` w teście. | `#[derive(PartialEq)]` (w testach zwykle też `Debug`). |
+| `E0282` | `type annotations needed` | Kompilator nie umie ustalić typu z kontekstu. | `let ids = rows.iter().map(\|r\| r.id).collect();` albo `"42".parse()` bez typu docelowego. | Podaj typ: `let ids: Vec<i64> = ...` albo turbofish `collect::<Vec<_>>()`, `parse::<u64>()`. |
+| `E0004` | `non-exhaustive patterns: X not covered` | `match` nie obsługuje któregoś wariantu. | Do enuma błędu doszedł nowy wariant, a `match` w `From` lub `IntoResponse` go nie zna. | Dopisz gałąź dla nowego wariantu. Unikaj `_ =>`, bo ukryłby kolejne nowe warianty, zob. [[patterns-and-destructuring]]. |
+| `E0063` | `missing field x in initializer of Y` | Literał struktury nie podaje wszystkich pól. | Do `Ticket` doszło nowe pole (np. dla nowej kolumny w `TicketRow`), a literał `Ticket { ... }` w `From` go nie ustawia. | Dopisz pole. Gdy typ ma `Default`, można dopełnić resztę przez `..Default::default()`. |
+| `E0061` | `this function takes 2 arguments but 1 argument was supplied` | Liczba argumentów nie zgadza się z sygnaturą. | Zmieniona sygnatura metody serwisu, stare wywołanie w handlerze lub teście. | Popraw wywołanie. Rust nie ma argumentów opcjonalnych ani domyślnych. |
+
+## Nazwy, moduły i lifetime
+
+| Kod | Komunikat | Co znaczy | Typowa przyczyna w backendzie | Pierwsza naprawa |
+| --- | --- | --- | --- | --- |
+| `E0425` | `cannot find value x in this scope` | Nazwa nie istnieje w tym miejscu. | Literówka, zmienna zdefiniowana w wewnętrznym bloku `{ }`, albo pole struktury bez `self.` w metodzie. | Popraw nazwę, przenieś `let` wyżej albo napisz `self.pool`. |
+| `E0433` | `failed to resolve: use of undeclared type or module X` | Ścieżka zaczyna się od nazwy, której kompilator nie zna. | `Arc::new(...)` bez `use std::sync::Arc;`, albo crate użyty w kodzie, a nieobecny w `Cargo.toml`. | Dodaj `use` albo zależność przez `cargo add`, zob. [[cargo-basics]]. |
+| `E0432` | `unresolved import X` | Ścieżka w `use` nie istnieje. | Zła nazwa modułu albo wyłączona funkcja crate'a, np. `tokio::net` bez `features = ["full"]` lub `["net"]`. | Sprawdź ścieżkę w dokumentacji crate'a i `features` w `Cargo.toml`. |
+| `E0603` | `struct X is private` (lub `function X is private`) | Element istnieje, ale nie jest widoczny z tego modułu. | Typ zdefiniowany bez `pub` w module `store`, użyty w module `api`. | Dodaj `pub` albo `pub(crate)`, zob. [[modules-and-visibility]]. |
+| `E0106` | `missing lifetime specifier` | Sygnatura lub struktura zawiera referencję, a kompilator nie wie, z czego ona pożycza. | `fn label(a: &str, b: &str) -> &str` (dwa źródła) albo `struct View { name: &str }`. | Najczęściej zwróć lub przechowuj `String`. Gdy pożyczka jest celowa, dodaj `<'a>`, zob. [[lifetimes-reading]]. |
+
+## Ostrzeżenia
+
+Ostrzeżenie (`warning`) nie zatrzymuje kompilacji, ale część z nich wskazuje prawdziwy błąd logiki.
+
+| Ostrzeżenie | Co znaczy | Typowa przyczyna w backendzie | Pierwsza naprawa |
 | --- | --- | --- | --- |
-| `borrowed value does not live long enough` | Pożyczka żyje dłużej niż jej właściciel. | Funkcja zwraca `&str` wskazujące na `String` zbudowany lokalnie, np. etykietę rezerwacji. | Zwróć `String` (własną wartość) albo pożycz z argumentu, który przeżywa funkcję. |
-| `use of moved value` | Wartość została przeniesiona i zmienna nie jest już ważna. | `order` trafia do `service.place(order)`, a dwie linie niżej logujesz `order.id`. | Zapisz potrzebne pole przed wywołaniem, przekaż `&order` albo sklonuj, gdy dane są małe. |
-| `cannot borrow as mutable` | Brak `mut` albo pożyczka tylko do odczytu. | Zmieniasz `Vec` biletów przez `&self` zamiast `&mut self`, albo trzymasz `&` na element podczas `push`. | Dodaj `mut` lub zmień sygnaturę na `&mut self`, a istniejącą pożyczkę zamknij węższym blokiem. |
-| `the trait bound ... is not satisfied` | Typ nie implementuje traita, którego wymaga wywołanie. | Zwracasz własny typ błędu z handlera bez `IntoResponse`, albo brakuje `Serialize` w typie odpowiedzi. | Dodaj `derive` lub `impl` brakującego traita. Przeczytaj, który typ i który trait wymienia komunikat. |
-| `future cannot be sent between threads safely` | Future trzyma wartość, która nie jest `Send`, przez `.await`. | `Rc` albo pożyczka na zamek trzymana w `async fn` przez wywołanie `repo.save(...).await`. | Skróć zakres zmiennej przed `.await` albo zamień typ na `Arc`. |
-| `mismatched types: expected Result, found Option` | Funkcja zwraca `Result`, a wyrażenie daje `Option` (lub odwrotnie). | `repo.find(id)` zwraca `Option` rezerwacji, a funkcja serwisu kończy się `Result`. | Zamień `Option` na błąd przez `ok_or(...)`, potem użyj `?`. |
+| `unused Result that must be used` | Wynik `Result` został wyrzucony bez sprawdzenia. Błąd przepada po cichu. | `repo.save(r).await;` bez `?`. | Dodaj `?`. Gdy błąd naprawdę jest bez znaczenia, napisz `let _ = ...;`, żeby było to widać. |
+| `unused implementer of Future that must be used` | Wywołano funkcję `async`, ale bez `.await`, więc nic się nie wykonało. | `repo.save(r);` bez `.await`. Z `?` zamiast średnika (`repo.save(r)?;`) wychodzi już błąd `E0277`, bo `?` nie działa na samym `Future`. | Dopisz `.await` przed `?`: `repo.save(r).await?;`, zob. [[async-await]]. |
+| `unused variable: x` | Zmienna nigdy nie jest czytana. | Rozpakowany wariant, z którego nic nie bierzesz, np. `Repo(inner)` bez logowania `inner`. | Usuń zmienną albo zmień nazwę na `_inner` (wiąże wartość, ale wycisza ostrzeżenie) lub `_` (nie wiąże). |
+| `unused import: X` | `use` niczego nie wnosi. | Pozostałość po refaktorze. | Usuń linię. `cargo clippy --fix` lub edytor zrobi to automatycznie. |
+| `function X is never used` | Kod martwy (`dead_code`). | Funkcja pomocnicza po zmianie podejścia albo używana tylko w testach. | Usuń ją albo przenieś do `#[cfg(test)] mod tests`. |
 
 ## Jak czytać komunikat
 
@@ -40,6 +96,143 @@ Długi błąd składa się z trzech części. Czytaj je po kolei, nie od końca.
   Linie `help:` i `note:` często zawierają gotową poprawkę, np. "consider borrowing here" albo "consider cloning". Sprawdź ją, zanim zmienisz projekt kodu.
   </Step>
 </Steps>
+
+## Przykład rozebrany na części
+
+Kod poniżej przenosi zamówienie do funkcji, a potem próbuje przeczytać jego pole.
+
+```rust
+struct Order {
+    id: u64,
+}
+
+fn place(order: Order) {
+    // zapis zamówienia
+}
+
+fn main() {
+    let order = Order { id: 7 };
+    place(order);
+
+    println!("placed {}", order.id);
+}
+```
+
+Kompilator odpowiada mniej więcej takim komunikatem (dokładne słowa i numery kolumn zmieniają się między wersjami):
+
+```text
+error[E0382]: borrow of moved value: `order`
+  --> src/main.rs:13:27
+   |
+10 |     let order = Order { id: 7 };
+   |         ----- move occurs because `order` has type `Order`, which does not implement the `Copy` trait
+11 |     place(order);
+   |           ----- value moved here
+12 |
+13 |     println!("placed {}", order.id);
+   |                           ^^^^^^^^ value borrowed here after move
+   |
+note: consider changing this parameter type in function `place` to borrow instead if owning the value isn't necessary
+  --> src/main.rs:5:17
+   |
+5  | fn place(order: Order) {
+   |    -----        ^^^^^ this parameter takes ownership of the value
+   |    |
+   |    in this function
+   = note: this error originates in the macro `$crate::format_args_nl` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+For more information about this error, try `rustc --explain E0382`.
+error: could not compile `app` (bin "app") due to 1 previous error
+```
+
+| Część komunikatu | Co mówi |
+| --- | --- |
+| `error` | Poziom. `error` zatrzymuje kompilację, `warning` nie. |
+| `[E0382]` | Kod błędu. `rustc --explain E0382` wypisuje pełny opis z przykładem. |
+| `borrow of moved value: order` | Nagłówek: co się stało i której zmiennej dotyczy. |
+| `--> src/main.rs:13:27` | Plik, linia 13, kolumna 27. Edytor przenosi tu po kliknięciu. |
+| `10 \|`, `11 \|`, `13 \|` | Numery linii i fragmenty kodu, które kompilator uznał za ważne. Linie bez związku są pominięte. |
+| `-----` z opisem | Etykieta pomocnicza: miejsce, które wyjaśnia przyczynę (tu: gdzie zmienna powstała i gdzie została przeniesiona). |
+| `^^^^^^^^` z opisem | Etykieta główna: dokładnie to wyrażenie, które łamie zasadę. Zaczynaj czytanie kodu od niej. |
+| `move occurs because ... does not implement the Copy trait` | Dlaczego doszło do przeniesienia: `Order` nie jest `Copy`, więc przekazanie przez wartość oddaje własność. |
+| `note:` z drugim `-->` | Dodatkowy kontekst z innego miejsca kodu (tu: sygnatura `place`, która przejmuje wartość). |
+| `= note: this error originates in the macro ...` | Błąd wskazuje kod wygenerowany przez makro (`println!`). Zwykle można to pominąć. |
+| `For more information ...` i `could not compile` | Stopka: podsumowanie liczby błędów. Pierwszy błąd bywa przyczyną kolejnych, więc naprawiaj od góry. |
+
+Trzy naprawy z tabeli wyżej, każda poprawna w innej sytuacji:
+
+```rust
+// 1. zapisz pole przed przeniesieniem
+let id = order.id;
+place(order);
+println!("placed {id}");
+
+// 2. pożycz zamiast przenosić: sygnatura fn place(order: &Order)
+place(&order);
+println!("placed {}", order.id);
+
+// 3. sklonuj, gdy funkcja musi dostać własną kopię (wymaga #[derive(Clone)])
+place(order.clone());
+println!("placed {}", order.id);
+```
+
+`{id}` w `println!` wstawia zmienną o tej nazwie, a `{}` wstawia kolejny argument po przecinku, zob. [[macros-and-attributes]].
+
+## Brak metody, bo trait nie jest w zasięgu
+
+Metoda z traita działa tylko wtedy, gdy sam trait jest zaimportowany przez `use`. Typ może go implementować, ale bez importu kompilator tej metody nie widzi, zob. [[traits-and-impl]]. Typowy przypadek w adapterze to czytanie kolumny z surowego wiersza `sqlx`.
+
+```text
+error[E0599]: no method named `get` found for struct `PgRow` in the current scope
+  --> src/store.rs:21:22
+   |
+21 |     let id: i64 = row.get("id");
+   |                       ^^^ method not found in `PgRow`
+   |
+   = help: items from traits can only be used if the trait is in scope
+help: trait `Row` which provides `get` is implemented but not in scope; perhaps you want to import it
+   |
+1  + use sqlx::Row;
+   |
+```
+
+Linia z `+` to gotowa zmiana: dopisz ten import na górze pliku. Kształt komunikatu jest przybliżony.
+
+```rust
+use sqlx::Row; // trait z metodą get, teraz w zasięgu
+
+let id: i64 = row.get("id");
+```
+
+Ten sam wzór dotyczy `futures::StreamExt` (metoda `.next()` na strumieniu), `std::io::Write` (`.write_all()`) i `std::str::FromStr` (`from_str`). Gdy `help:` nie podpowiada importu, sprawdź w dokumentacji metody, z którego traita pochodzi.
+
+## Polecenia do błędów
+
+`cargo check` sprawdza typy i pożyczki bez budowania binarki, więc pokazuje te same błędy szybciej niż `cargo build`.
+
+```bash
+cargo check
+```
+
+`cargo clippy` dodaje kilkaset lintów ponad kompilator: zbędne `clone`, `unwrap` w kodzie produkcyjnym, nieidiomatyczne pętle.
+
+```bash
+cargo clippy
+```
+
+`--fix` stosuje te poprawki `clippy`, które są pewne, i zostawia resztę jako ostrzeżenia.
+
+```bash
+cargo clippy --fix
+```
+
+`rustc --explain` wypisuje pełny opis błędu o danym kodzie, z przykładem błędnego i poprawionego kodu.
+
+```bash
+rustc --explain E0502
+```
+
+Opis `Cargo.toml`, crate'ów i reszty poleceń: [[cargo-basics]].
 
 ## Nie zgaduj poprawek
 

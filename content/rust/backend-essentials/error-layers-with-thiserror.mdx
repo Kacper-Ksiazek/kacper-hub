@@ -4,9 +4,9 @@ type: note
 description: "Jak zbudować enumy błędów dla portu, serwisu i HTTP, przepuszczać je przez From i ? oraz nie wypuszczać szczegółów bazy do klienta."
 tags: [rust, thiserror, error-handling, layers]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 7
-related: [result-and-question-mark, structs-enums-and-matching, traits-as-ports, http-request-path, rust-backend-quiz]
+related: [result-and-question-mark, structs-enums-and-matching, traits-as-ports, http-request-path, patterns-and-destructuring, traits-and-impl, macros-and-attributes, methods-and-self, expressions-and-control-flow, syntax-symbols, rust-backend-quiz]
 references:
   - title: thiserror documentation
     url: https://docs.rs/thiserror/latest/thiserror/
@@ -42,6 +42,57 @@ pub enum ReservationRepoError {
 
 Wariant `NotFound(u64)` niesie identyfikator i wstawia go w komunikat przez `{0}`. Wariant `Conflict` ma pola nazwane, więc szablon odwołuje się do nich po nazwie. `Database(#[from] sqlx::Error)` dostaje `impl From<sqlx::Error>`, więc wewnątrz adaptera wystarczy `query.fetch_one(&pool).await?`, a błąd sterownika sam stanie się wariantem portu.
 
+### Składnia krok po kroku
+
+Każdy fragment snippetu `thiserror` po kolei:
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `use thiserror::Error;` | Import makra derive `Error` z crate'a `thiserror`. Nazwa jest taka sama jak traitu `std::error::Error`, ale to osobna rzecz: makro, które ten trait implementuje. |
+| `#[derive(Debug, Error)]` | Atrybut na następnym elemencie (tu enumie). `derive` każe kompilatorowi wygenerować implementacje wymienionych traitów: `Debug` z biblioteki standardowej (wypisywanie przez `{:?}`) i `Error` z `thiserror`. Atrybuty opisuje [[macros-and-attributes]], a wygenerowane `impl` [[traits-and-impl]]. |
+| `pub enum ReservationRepoError` | Publiczny enum, więc warstwa serwisu może go zobaczyć i dopasować. |
+| `#[error("reservation {0} not found")]` | Atrybut na wariancie: szablon komunikatu dla `Display`. `{0}` to pierwsze (indeks 0) pole wariantu krotkowego. Dla `NotFound(7)` komunikat brzmi `reservation 7 not found`. |
+| `NotFound(u64),` | Wariant krotkowy: jedno pole bez nazwy, w nawiasach okrągłych. |
+| `#[error("seat {seat} ... {event_id}")]` | W wariancie z polami nazwanymi szablon sięga do pól po nazwie, w dowolnej kolejności. |
+| `Conflict { event_id: u64, seat: u32 },` | Wariant strukturalny: pola z nazwami w klamrach, jak w `struct`. |
+| `Database(#[from] sqlx::Error),` | Atrybut `#[from]` stoi na polu, nie na wariancie. Każe wygenerować `impl From<sqlx::Error> for ReservationRepoError`, a przy okazji oznacza to pole jako źródło (`source`) błędu. Wariant z `#[from]` może mieć tylko to jedno pole. |
+| `sqlx::Error` | `::` sięga do typu `Error` wewnątrz crate'a `sqlx`. To typ błędu sterownika, a `thiserror::Error` z pierwszej linii to makro derive. Ta sama nazwa nie przeszkadza, bo ścieżki się różnią. |
+
+### Co makro wygenerowało
+
+Poniższy kod pokazuje kształt tego, co `#[derive(Error)]` dopisuje za ciebie (uproszczony, prawdziwe rozwinięcie pokaże `cargo expand`, zob. [[cargo-basics]]):
+
+```rust
+impl std::fmt::Display for ReservationRepoError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound(id) => write!(f, "reservation {} not found", id),
+            Self::Conflict { event_id, seat } => {
+                write!(f, "seat {} already taken for event {}", seat, event_id)
+            }
+            Self::Database(_) => write!(f, "database failure"),
+        }
+    }
+}
+
+impl std::error::Error for ReservationRepoError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Database(inner) => Some(inner),
+            _ => None,
+        }
+    }
+}
+
+impl From<sqlx::Error> for ReservationRepoError {
+    fn from(source: sqlx::Error) -> Self {
+        Self::Database(source)
+    }
+}
+```
+
+`impl Display for ReservationRepoError` czytaj "implementacja kontraktu `Display` dla typu `ReservationRepoError`". `Self` wewnątrz bloku `impl` to skrót nazwy typu, więc `Self::NotFound` to `ReservationRepoError::NotFound` ([[methods-and-self]]). `Formatter<'_>` ma anonimowy parametr czasu życia, który na poziomie czytania możesz pominąć ([[lifetimes-reading]]). `std::fmt::Result` to alias na `Result<(), std::fmt::Error>`. `&mut` daje metodzie prawo pisania do `f`. `Option<&(dyn std::error::Error + 'static)>` czytaj: może pożyczony obiekt traitu `Error`, który nie trzyma krótkich pożyczek ([[generics-and-trait-bounds]], [[lifetimes-reading]]). `write!` to makro, które pisze sformatowany tekst do `f`. Metoda `source` zwraca oryginalny błąd sterownika, dzięki czemu narzędzia do logowania mogą wypisać cały łańcuch przyczyn. Trzeci blok to ten `From`, którego używa `?`.
+
 ## Droga błędu przez warstwy
 
 Diagram czytaj od lewej do prawej: każda strzałka to konwersja przez `From` albo jawne mapowanie w `map_err`.
@@ -54,6 +105,20 @@ flowchart LR
 ```
 
 Po drodze błąd traci szczegóły techniczne (tekst zapytania, nazwa tabeli, kod sterownika), a zyskuje znaczenie domenowe ("miejsce zajęte"). Szczegóły nie znikają: wariant z `#[from]` trzyma oryginał jako źródło, więc można go zalogować, zanim klient dostanie krótką wersję.
+
+### Błąd serwisu
+
+Warstwa serwisu ma własny enum. To jego warianty tłumaczy na _HTTP_ snippet z następnej sekcji (atrybuty `thiserror` pominięte, żeby było widać sam kształt):
+
+```rust
+pub enum ReservationServiceError {
+    NotFound(u64),                             // wariant krotkowy: pola bez nazw
+    SeatTaken { event_id: u64, seat: String }, // wariant strukturalny: pola z nazwami
+    Repo(ReservationRepoError),
+}
+```
+
+`Repo(ReservationRepoError)` opakowuje błąd portu w całości, więc warstwa wyżej może go zalogować ze wszystkimi szczegółami.
 
 ## Błąd domenowy na status HTTP
 
@@ -97,6 +162,68 @@ impl IntoResponse for ApiError {
 ```
 
 `From<ReservationServiceError>` pozwala handlerowi zwrócić `Result<_, ApiError>` i użyć `?` na wyniku serwisu. W `match` nie ma dzikiej karty, więc nowy wariant błędu serwisu zepsuje kompilację dokładnie tam, gdzie trzeba zdecydować o statusie. Gałąź `Repo` loguje szczegóły i oddaje klientowi ogólne 500.
+
+### Co robi ten fragment
+
+Ten fragment to ostatnia warstwa w łańcuchu błędów: `sqlx::Error` → `ReservationRepoError` → `ReservationServiceError` → `ApiError` → odpowiedź _HTTP_. Robi dwie rzeczy: tłumaczy błąd domenowy na błąd _API_, a potem błąd _API_ na odpowiedź _HTTP_.
+
+Pierwsza linia importuje kilka nazw naraz: `use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};` to skrót dla czterech osobnych `use` (`axum::http::StatusCode`, `axum::response::IntoResponse`, `axum::response::Response`, `axum::Json`), a klamry grupują nazwy z tej samej ścieżki (także zagnieżdżone). `use serde_json::json;` importuje makro `json!`, które buduje wartość _JSON_ z zapisu podobnego do literału obiektu w _TS_.
+
+### enum ApiError
+
+`enum ApiError` to błąd w języku klienta. Każdy wariant odpowiada jednemu statusowi _HTTP_. Nie ma tu `sqlx::Error`, _ID_ rezerwacji ani numeru miejsca. Ten typ zawiera tylko to, co wolno pokazać klientowi: `NotFound` niczego nie przenosi, `Conflict(String)` przenosi krótki, bezpieczny komunikat, `Internal` celowo nic nie mówi.
+
+### impl From: tłumaczenie warstw
+
+`impl From<ReservationServiceError> for ApiError` to tłumaczenie warstw. Czytaj słowo po słowie: `impl` (oto implementacja) `From<ReservationServiceError>` (kontraktu "umiem powstać z `ReservationServiceError`") `for ApiError` (dla typu `ApiError`). Słowo `for` wskazuje typ, który dostaje nową umiejętność, a pełny mechanizm opisuje [[traits-and-impl]]. Ten `From` pozwala handlerowi Axum użyć `?`:
+
+```rust
+async fn reserve(...) -> Result<Json<Reservation>, ApiError> {
+    let r = service.reserve(cmd).await?;   // ReservationServiceError -> ApiError
+    Ok(Json(r))
+}
+```
+
+`?` przy błędzie wywołuje `ApiError::from(err)`. `From` jest tu napisany ręcznie, a nie przez `#[from]` z `thiserror`, bo to nie jest proste opakowanie błędu, tylko decyzja, co z nim zrobić:
+
+| Gałąź | Co się dzieje |
+| --- | --- |
+| `NotFound(_)` | `_` odrzuca _ID_. Klient dostaje samo „nie ma”. |
+| `SeatTaken { .. }` | `..` ignoruje wszystkie pola (event, miejsce). Klient dostaje ogólny komunikat `"seat is not available"`, a `.into()` zamienia `&str` na `String`. |
+| `Repo(inner)` | Awaria infrastruktury. `tracing::error!(error = ?inner, ...)` loguje pełny błąd po stronie serwera (`?` oznacza formatowanie przez `Debug`), a potem zwraca ogólne `Internal`. Szczegóły trafiają do logów, a nie do klienta. |
+
+W `match` nie ma `_ =>`. Nowy wariant w `ReservationServiceError` wysypie kompilację właśnie tutaj, więc kompilator zmusza do świadomego wyboru statusu _HTTP_, zamiast po cichu zwracać 500.
+
+Sygnatura `fn from(err: ReservationServiceError) -> Self` to jedyna metoda wymagana przez `From`. `err` jest przekazany przez wartość (bez `&`), więc funkcja go posiada i może przenieść `inner` dalej. `-> Self` znaczy "zwraca typ, dla którego piszemy `impl`", czyli `ApiError`. Cały `match err { ... }` stoi bez średnika, więc jego wartość jest wynikiem funkcji ([[expressions-and-control-flow]]). Gałąź z klamrami `=> { ... }` może zawierać kilka instrukcji, a jej wartością jest ostatnie wyrażenie bez średnika (`ApiError::Internal`).
+
+`?` w `error = ?inner` to składnia makr `tracing`, która nie ma nic wspólnego z operatorem `?` z [[result-and-question-mark]]. `error = ?inner` dodaje do wpisu w logu pole `error` sformatowane przez `Debug`, a `error = %inner` sformatowałoby je przez `Display`. Ostatni argument, `"repository failure"`, to treść komunikatu.
+
+### `NotFound(_)` kontra `SeatTaken { .. }`
+
+Wzorzec w `match` musi mieć ten sam kształt co definicja wariantu. `NotFound(u64)` jest krotkowy, więc dopasowuje się go nawiasami okrągłymi, a `_` pomija jedno pole po pozycji. `SeatTaken { event_id, seat }` jest strukturalny, więc dopasowuje się go klamrami, a `..` pomija resztę pól po nazwie. `SeatTaken(_)` się nie skompiluje, bo pola nie są pozycyjne. `Repo(inner)` ma ten sam kształt co `NotFound(_)`, ale przypisuje wartość do `inner`, żeby ją zalogować. Wszystkie warianty tych wzorców (`NotFound(id)`, `SeatTaken { seat, .. }`, `SeatTaken { seat: s, .. }`) z tabelą porównawczą są w [[patterns-and-destructuring]].
+
+### impl IntoResponse: zamiana na HTTP
+
+`impl IntoResponse for ApiError` to zamiana na _HTTP_. `IntoResponse` to trait Axum; wszystko, co go implementuje, handler może zwrócić, więc `Result<T, ApiError>` działa jako typ zwracany (Axum wywoła `into_response()` na błędzie).
+
+- `match self` przejmuje wartość na własność (`self`, a nie `&self`), więc w `Conflict(msg)` można przenieść `String` bez klonowania.
+- Wszystkie gałęzie muszą mieć ten sam typ `(StatusCode, String)`, dlatego literały mają `.to_string()`.
+- Krotka `(StatusCode, Json<_>)` sama implementuje `IntoResponse`, więc ostatnia linia ustawia status, nagłówek `Content-Type: application/json` i ciało, np. `{"error":"seat is not available"}`.
+
+Pozostałe symbole w tym bloku:
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `fn into_response(self) -> Response` | `self` bez `&` to metoda konsumująca: po wywołaniu wartość `ApiError` przestaje istnieć, bo zamieniła się w odpowiedź ([[methods-and-self]]). |
+| `let (status, message) = match self { ... };` | `match` jest wyrażeniem, więc jego wynik przypisuje się do zmiennych. Nawias po `let` rozbiera krotkę na dwie zmienne w jednym kroku. Średnik na końcu kończy instrukcję `let`. |
+| `StatusCode::NOT_FOUND` | Stała zdefiniowana w typie `StatusCode`, sięgana przez `::`. Wielkie litery to konwencja Rust dla stałych. |
+| `"not found".to_string()` | Literał ma typ `&str` (pożyczony tekst). `.to_string()` robi z niego posiadany `String`, żeby pasował do typu z gałęzi `Conflict(msg)`. |
+| `Json(json!({ "error": message }))` | `json!` buduje wartość _JSON_, a `Json(...)` to typ Axum, który serializuje ją do ciała odpowiedzi. |
+| `(status, Json(...)).into_response()` | Krotka dwóch wartości, na której woła się metodę z traitu `IntoResponse`. Brak średnika: to wynik funkcji. |
+
+### Sens całości
+
+Sens całości: serwis mówi, co poszło nie tak w domenie; `From` decyduje, ile pokazać na zewnątrz i co zalogować; `IntoResponse` decyduje, jak to wygląda w _HTTP_. Handler ma tylko `?`, szczegóły (_SQL_, nazwy tabel, _ID_) nie wyciekają do klienta, ale zostają w logach.
 
 ## Nie wypuszczaj błędu bazy
 

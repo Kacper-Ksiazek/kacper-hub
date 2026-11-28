@@ -4,9 +4,9 @@ type: note
 description: "Co naprawdę kopiuje clone na Arc, a co na String, kiedy wystarczy Arc, a kiedy trzeba Mutex, oraz co znaczą Send i Sync."
 tags: [rust, arc, clone, mutex, send-sync]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 10
-related: [rust-80-20-map, ownership-and-borrowing, traits-as-ports, async-await, rust-backend-quiz]
+related: [rust-80-20-map, ownership-and-borrowing, traits-as-ports, async-await, rust-backend-quiz, syntax-symbols, traits-and-impl, generics-and-trait-bounds, macros-and-attributes, methods-and-self, variables-and-types, closures-and-iterators]
 references:
   - title: The Rust Programming Language
     url: https://doc.rust-lang.org/book/
@@ -20,6 +20,52 @@ references:
 `Arc<T>` (atomic reference counted) to wskaźnik z licznikiem referencji, bezpieczny między wątkami. Wartość `T` leży w jednym miejscu na stercie, a każdy klon `Arc` jest kolejnym uchwytem do niej. Gdy znika ostatni uchwyt, licznik spada do zera i dane są zwalniane.
 
 W backendzie wygląda to tak: `main` składa serwis raz, owija go w `Arc` i oddaje routerowi. Każde żądanie, czyli osobny task, dostaje swój klon tego `Arc`. Taski mogą działać na różnych wątkach, dlatego potrzebny jest `Arc`, a nie jego jednowątkowy odpowiednik `Rc`, którego kompilator w tasku nie przepuści. Powiązanie z portami opisuje [[traits-as-ports]], a z samym `.await` [[async-await]].
+
+### Arc::new i licznik
+
+`Arc<T>` to typ generyczny: `<T>` w nawiasach ostrych mówi, co leży w środku, tak jak `Array<T>` w _TS_. Ogólny mechanizm `<T>` opisuje [[generics-and-trait-bounds]]. Tak licznik rośnie i maleje:
+
+```rust
+use std::sync::Arc;
+
+struct Config {
+    max_seats: u32,
+}
+
+fn main() {
+    let config = Arc::new(Config { max_seats: 120 });
+    println!("{}", Arc::strong_count(&config)); // 1
+
+    let for_worker = Arc::clone(&config);
+    println!("{}", Arc::strong_count(&config)); // 2
+
+    println!("{}", for_worker.max_seats); // 120, odczyt przez uchwyt
+
+    drop(for_worker);
+    println!("{}", Arc::strong_count(&config)); // 1
+}
+```
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `use std::sync::Arc;` | Import typu `Arc` z modułu `sync` biblioteki standardowej `std`. |
+| `Arc::new(Config { max_seats: 120 })` | `Config { ... }` to literał struktury, czyli zbudowanie wartości z polami. `Arc::new` przenosi tę wartość na stertę, ustawia licznik na 1 i zwraca uchwyt `Arc<Config>`. `::` woła funkcję skojarzoną z typem, bez obiektu ([[methods-and-self]]). |
+| `Arc::strong_count(&config)` | Odczyt licznika. `&config` pożycza uchwyt, nie oddaje go. |
+| `Arc::clone(&config)` | Nowy uchwyt do tych samych danych. Licznik rośnie o jeden, `Config` się nie kopiuje. |
+| `for_worker.max_seats` | Przez `Arc` czytasz pola tak, jakby był samą wartością. `Arc` implementuje trait `Deref`, więc kropka sama przechodzi do `Config`. |
+| `drop(for_worker)` | Ręczne zniszczenie uchwytu przed końcem zakresu. Zwykle nie trzeba: uchwyt znika sam przy zamykającej klamrze `}`. |
+| `// 1` | Komentarz do końca linii. Tu zapisuje, co program wypisze. |
+| `println!("{}", ...)` | Makro wypisujące tekst. `{}` to miejsce na wartość formatowaną przez `Display` ([[macros-and-attributes]]). |
+
+### Arc::clone(&x) kontra x.clone()
+
+Obie formy robią dokładnie to samo: `x.clone()` na zmiennej typu `Arc<T>` woła tę samą implementację co `Arc::clone(&x)`. Druga to tylko zapis metody w pełnej postaci, bo `value.method()` dla metody z `&self` jest skrótem od `Type::method(&value)` ([[methods-and-self]]).
+
+| Zapis | Co robi | Dlaczego się go wybiera |
+| --- | --- | --- |
+| `Arc::clone(&config)` | Klon uchwytu, licznik plus jeden | Czytający od razu widzi, że to tani klon wskaźnika. Przyjęta konwencja w kodzie z `Arc`. |
+| `config.clone()` | To samo, gdy `config` to `Arc<T>` | Krócej, ale przy czytaniu nie widać, czy klonujesz wskaźnik, czy całe dane. Po zmianie typu na zwykłe `Config` ta linia zaczęłaby po cichu kopiować dane. |
+| `Config::clone(&config)` | Klon samego `Config` (wymaga `Clone` na `Config`). `&Arc<Config>` sam zamienia się tu w `&Config`. | Rzadko potrzebne. Daje niezależną kopię danych, już bez `Arc`. |
 
 ## Co kopiuje clone
 
@@ -46,11 +92,94 @@ W backendzie wygląda to tak: `main` składa serwis raz, owija go w `Arc` i odda
   </Side>
 </Compare>
 
+### Mutex::lock i guard
+
+Wymyślony przykład: cztery wątki zapisują sprzedane bilety do jednej wspólnej listy.
+
+```rust
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+fn main() {
+    let sold: Arc<Mutex<Vec<u64>>> = Arc::new(Mutex::new(Vec::new()));
+    let mut workers = Vec::new();
+
+    for ticket_id in 1..=4 {
+        let sold = Arc::clone(&sold);
+        workers.push(thread::spawn(move || {
+            let mut list = sold.lock().unwrap();
+            list.push(ticket_id);
+        }));
+    }
+
+    for worker in workers {
+        worker.join().unwrap();
+    }
+
+    let list = sold.lock().unwrap();
+    println!("sprzedane: {}", list.len()); // sprzedane: 4
+}
+```
+
+Kolejność biletów w liście zależy od tego, który wątek pierwszy dostał blokadę, ale liczba zawsze wynosi 4. Bez `Mutex` kompilator nie pozwoliłby zmieniać `Vec` z kilku wątków naraz.
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `use std::sync::{Arc, Mutex};` | Klamry w `use` importują kilka nazw z tego samego modułu w jednej linii. |
+| `Arc<Mutex<Vec<u64>>>` | Typy czyta się od środka: lista liczb `Vec<u64>`, chroniona blokadą `Mutex`, współdzielona przez `Arc`. Bez adnotacji program też się skompiluje, ale liczby z `1..=4` dostałyby domyślny typ `i32`. Adnotacja ustala `u64`. |
+| `Mutex::new(Vec::new())` | Pusta lista zamknięta w blokadzie. Do danych w środku nie da się dojść inaczej niż przez `lock()`. |
+| `let mut workers = Vec::new();` | `mut` pozwala potem zmieniać zmienną, tu dopisywać do listy. Bez `mut` `push` byłby błędem ([[variables-and-types]]). |
+| `for ticket_id in 1..=4` | Pętla po zakresie od 1 do 4 włącznie. `1..4` (bez `=`) kończyłoby się na 3. |
+| `let sold = Arc::clone(&sold);` | Nowa zmienna o tej samej nazwie przykrywa starą w ciele pętli (shadowing). Każdy wątek dostaje własny uchwyt. |
+| `thread::spawn(move \|\| { ... })` | Nowy wątek systemowy z closure bez argumentów (`\|\|`). `move` przenosi do niej `sold` i `ticket_id` ([[closures-and-iterators]]). W kodzie async jest to `tokio::spawn(async move { ... })`. |
+| `sold.lock()` | Czeka, aż żaden inny wątek nie trzyma blokady, i ją bierze. Zwraca `Result<MutexGuard<Vec<u64>>, PoisonError<...>>`. |
+| `.unwrap()` | `Err` pojawia się tylko wtedy, gdy inny wątek spanikował z blokadą w ręku (blokada jest wtedy "zatruta"). `unwrap` w takiej sytuacji też panikuje, co zwykle jest rozsądne. |
+| `let mut list = ...` | `list` to guard (`MutexGuard`): obiekt, przez który masz dostęp do `Vec`. Przez kropkę wołasz metody `Vec` wprost, bo guard implementuje `Deref` i `DerefMut`. `mut` jest potrzebne, bo `push` zmienia listę. |
+| `list.push(ticket_id);` | Dopisanie do chronionej listy. |
+| `}` kończący closure | Guard znika na końcu zakresu, a w swoim `Drop` zwalnia blokadę. Nie ma metody `unlock`: zwolnienie wynika z końca życia zmiennej. |
+| `worker.join().unwrap()` | Czeka na koniec wątku. To synchroniczny odpowiednik `handle.await` z [[async-await]]. |
+| `list.len()` | Liczba elementów listy, odczytana przez guard z ostatniego `lock()`. |
+
+Gdy guard ma zniknąć wcześniej niż na końcu funkcji, zamknij go w osobnym bloku `{ ... }` albo wywołaj `drop(list)`. Ma to znaczenie przed każdym `.await`.
+
+### RwLock::read i write
+
+`RwLock` ma dwie metody zamiast jednego `lock()`. Pasuje do pola `price_cache` z przykładu niżej:
+
+```rust
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+
+fn price_for(cache: &Arc<RwLock<HashMap<u64, u32>>>, event_id: u64) -> Option<u32> {
+    let prices = cache.read().unwrap();
+    prices.get(&event_id).copied()
+}
+
+fn refresh(cache: &Arc<RwLock<HashMap<u64, u32>>>, fresh: HashMap<u64, u32>) {
+    let mut prices = cache.write().unwrap();
+    prices.clear();
+    prices.extend(fresh);
+}
+```
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `cache.read()` | Blokada do odczytu. Wiele wątków może trzymać ją naraz. Zwraca guard `RwLockReadGuard`, przez który dostajesz tylko `&HashMap`. |
+| `cache.write()` | Blokada do zapisu. Czeka, aż odejdą wszyscy czytelnicy, i potem wpuszcza tylko jednego piszącego. Guard `RwLockWriteGuard` daje `&mut HashMap`. |
+| `prices.get(&event_id)` | Szuka klucza w mapie. Klucz podajesz przez referencję i dostajesz `Option<&u32>`. |
+| `.copied()` | Zamienia `Option<&u32>` na `Option<u32>` przez skopiowanie liczby. Dzięki temu wynik nie pożycza guardu, który znika na końcu funkcji. |
+| `-> Option<u32>` | Funkcja zwraca cenę albo `None`, gdy wydarzenia nie ma w pamięci. |
+| `prices.extend(fresh)` | Dokłada wszystkie pary z `fresh`. `fresh` zostaje zużyte, bo jest przekazane przez wartość. |
+
+Standardowe `std::sync::Mutex` i `RwLock` są dobre, gdy blokadę trzymasz krótko i bez `.await` w środku. Gdy musisz trzymać blokadę w poprzek `.await`, tokio ma własne `tokio::sync::Mutex`, którego `lock()` jest `async` i wywołuje się jako `lock().await`.
+
 ## Send i Sync
 
 <Callout tone="fact">
 `Send` to znacznik "wartość można przenieść do innego wątku". `Sync` to znacznik "referencję `&T` można współdzielić między wątkami". Kompilator sprawdza oba dla każdego typu, który trafia do taska, i wyprowadza je automatycznie z pól struktury. `Arc<T>` jest `Send` i `Sync` tylko wtedy, gdy `T` jest jednym i drugim, więc jedno pole z `Rc` w serwisie wystarczy, żeby kompilacja się zatrzymała.
 </Callout>
+
+`Send` i `Sync` to traity znacznikowe: nie mają metod, a tylko oznaczają właściwość typu. Dlatego w kodzie pojawiają się głównie jako ograniczenia, na przykład `Arc<dyn ReservationStore + Send + Sync>` albo `trait ReservationStore: Send + Sync`. Ten zapis opisują [[traits-and-impl]] i [[generics-and-trait-bounds]].
 
 ## Stan aplikacji w jednym miejscu
 
@@ -76,3 +205,17 @@ fn build_state(store: Arc<dyn ReservationStore>, config: AppConfig) -> AppState 
 ```
 
 Pole `reservations` i `config` są niezmienne, więc wystarczy im sam `Arc`. Tylko `price_cache` zmienia się w czasie życia procesu, dlatego dostaje `RwLock`. Handler wyciąga taki stan extractorem `State`.
+
+### Składnia krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `#[derive(Clone)]` | Atrybut nad strukturą. `derive` każe kompilatorowi wygenerować `impl Clone for AppState`, który woła `clone()` na każdym polu po kolei. Tu każde pole to `Arc`, więc wygenerowany `clone` tylko podbija trzy liczniki. Mechanizm `derive` opisują [[macros-and-attributes]] i [[traits-and-impl]]. |
+| `pub struct AppState` | `pub` udostępnia typ poza modułem. `pub` przed każdym polem robi to samo dla pola. Bez niego pole widać tylko w module, w którym leży struktura. |
+| `Arc<dyn ReservationStore>` | Uchwyt do jakiegoś typu, który implementuje trait `ReservationStore`. `dyn` znaczy, że konkretny typ poznamy dopiero w czasie działania, a metody idą przez tablicę wskaźników (vtable). Szczegóły w [[generics-and-trait-bounds]]. |
+| `-> AppState` | Funkcja zwraca gotowy stan. |
+| `AppState { reservations: ..., ... }` | Literał struktury bez `;` na końcu: ostatnie wyrażenie ciała jest wynikiem funkcji ([[expressions-and-control-flow]]). |
+| `ReservationService::new(store)` | Konwencja konstruktora: funkcja skojarzona `new`. Rust nie ma słowa `new` jak _TS_, to zwykła funkcja o tej nazwie. |
+| `config: Arc::new(config)` | Po lewej nazwa pola, po prawej wartość. `config` (parametr) zostaje przeniesiony do `Arc`, więc po tej linii parametr nie jest już dostępny. |
+| `PriceTable::default()` | Wartość domyślna z traitu `Default`, zwykle pusta tabela. Typ musi mieć `#[derive(Default)]` albo ręczne `impl Default`. |
+| `RwLock::new(...)` | Owija tabelę w blokadę czytelnik i pisarz. Zewnętrzny `Arc::new` pozwala współdzielić tę jedną blokadę. |

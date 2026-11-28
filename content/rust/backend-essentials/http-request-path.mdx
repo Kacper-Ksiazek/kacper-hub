@@ -4,9 +4,9 @@ type: note
 description: Jak żądanie przechodzi przez router, extractory, handler, serwis i port oraz jak błąd wraca jako odpowiedź przez IntoResponse.
 tags: [rust, axum, http, extractors, handlers]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 13
-related: [rust-80-20-map, error-layers-with-thiserror, serde-json, traits-as-ports, async-await, rust-backend-quiz]
+related: [rust-80-20-map, error-layers-with-thiserror, serde-json, traits-as-ports, async-await, rust-backend-quiz, patterns-and-destructuring, traits-and-impl, generics-and-trait-bounds, macros-and-attributes, expressions-and-control-flow, syntax-symbols]
 references:
   - title: axum documentation
     url: https://docs.rs/axum/latest/axum/
@@ -32,6 +32,63 @@ flowchart TD
 
 Czytaj od góry. Jeśli extractor zawiedzie, odpowiedź błędu wraca z niego wprost (przerywana linia) i handler nigdy się nie uruchamia. Gdy handler zwróci `Err`, ten błąd też zamienia się w odpowiedź przez `IntoResponse`. Zapytanie do bazy kończy się w adapterze, więc handler nie widzi ani _SQL_, ani sterownika, zob. [[traits-as-ports]].
 
+## Router
+
+Router to pierwsza warstwa: patrzy na metodę _HTTP_ i ścieżkę, a potem wybiera handler. Poniższy `main` jest wymyślonym, ale kompletnym kształtem (`connect_repo` to zmyślona funkcja pomocnicza, która buduje adapter bazy).
+
+```rust
+use std::sync::Arc;
+use axum::{routing::get, Router};
+
+#[tokio::main]
+async fn main() {
+    let repo = connect_repo().await;
+    let state = Arc::new(ReservationService::new(repo));
+
+    let app = Router::new()
+        .route("/reservations/{id}", get(get_reservation).put(update_reservation))
+        .with_state(state);
+
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    axum::serve(listener, app).await.unwrap();
+}
+```
+
+Router powstaje raz przy starcie, a potem obsługuje każde żądanie. Stan (`state`) jest składany jeden raz i trafia do każdego handlera, który poprosi o `State`.
+
+### Router krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `use axum::{routing::get, Router};` | Import kilku nazw z jednego crate'a naraz. Klamry grupują ścieżki, a `::` schodzi poziom niżej w module: `routing::get` to funkcja `get` z modułu `routing`. Pełny mechanizm modułów: [[modules-and-visibility]]. |
+| `#[tokio::main]` | Atrybut (makro atrybutowe), który zamienia `async fn main` w zwykłe `main` uruchamiające runtime Tokio. Bez niego `main` nie może być `async`, zob. [[macros-and-attributes]]. |
+| `let state = Arc::new(...)` | `let` tworzy zmienną. `Arc::new` pakuje serwis we współdzielony wskaźnik, żeby wiele żądań naraz miało ten sam serwis, zob. [[arc-clone-shared-state]]. `::` wywołuje funkcję powiązaną z typem (bez `self`), zob. [[methods-and-self]]. |
+| `Router::new()` | Pusty router, jeszcze bez żadnej ścieżki. |
+| `.route(ścieżka, metody)` | Dopina jedną ścieżkę. Zwraca nowy router, więc kolejne wywołania można łańcuchować kropką, jedno pod drugim. |
+| `"/reservations/{id}"` | Wzorzec ścieżki. `{id}` to segment zmienny: dla `/reservations/42` wartość `"42"` trafi do extractora `Path`, który sparsuje ją na `u64`. |
+| `get(get_reservation)` | Funkcja `get` z axum przyjmuje handler dla metody _GET_. `get_reservation` stoi bez nawiasów, bo przekazujesz samą funkcję, a nie wynik jej wywołania (jak przekazanie callbacka w _TS_). |
+| `.put(update_reservation)` | Dopina do tej samej ścieżki handler dla metody _PUT_. `get(...)` zwraca obiekt metod, który ma metody `.put`, `.post`, `.delete`, więc jedna ścieżka może mieć kilka handlerów. |
+| `.with_state(state)` | Wstrzykuje stan aplikacji. Typ musi zgadzać się z tym, o który proszą handlery (`State<Arc<ReservationService>>`). Gdy się nie zgadza albo brakuje `with_state`, program się nie skompiluje. |
+| `TcpListener::bind("0.0.0.0:3000")` | Otwiera port 3000 na wszystkich interfejsach. Zwraca `Future`, więc potrzebne `.await`, zob. [[async-await]]. |
+| `.await.unwrap()` | `.await` czeka na wynik, a `unwrap` wyciąga wartość z `Result` albo przerywa program paniką. Przy starcie serwera to rozsądne: bez portu i tak nie ma czego uruchamiać. |
+| `axum::serve(listener, app)` | Pętla serwera: przyjmuje połączenia i oddaje każde żądanie routerowi. |
+
+Do axum 0.7 segment zmienny zapisywało się `:id`, a od 0.8 ten zapis kończy się paniką przy budowaniu routera.
+
+Handler `get_reservation` ma ten sam kształt co `update_reservation` z sekcji niżej, tylko bez `Json(body)`, bo żądanie _GET_ nie ma ciała.
+
+```rust
+async fn get_reservation(
+    State(svc): State<Arc<ReservationService>>,
+    Path(id): Path<u64>,
+) -> Result<Json<ReservationResponse>, ApiError> {
+    let reservation = svc.get(id).await?;
+    Ok(Json(reservation.into()))
+}
+```
+
+To drugi handler podpięty pod tę samą ścieżkę, wymyślony na potrzeby przykładu.
+
 ## Extractory
 
 Extractor to typ w sygnaturze handlera, który framework wypełnia z żądania, zanim handler ruszy. Argument, którego nie da się wypełnić, kończy żądanie błędem klienta.
@@ -44,6 +101,8 @@ Extractor to typ w sygnaturze handlera, który framework wypełnia z żądania, 
 | `Json<T>` | Ciało żądania w formacie _JSON_. | Struktura `T` zbudowana przez serde, zob. [[serde-json]]. | Zły nagłówek typu treści, błędny _JSON_ lub niezgodny kształt: odpowiedź 4xx, handler nie rusza. |
 
 `State` bierze się z konfiguracji routera, a pozostałe trzy z samego żądania. Dlatego tylko trzy ostatnie mogą zawieść w czasie działania serwera.
+
+`<S>` i `<T>` w nazwach to parametry generyczne: `Path<u64>` to „extractor ścieżki, który daje `u64`”, a `Json<UpdateReservation>` to „extractor ciała, który daje `UpdateReservation`”. Ten sam typ `Json` działa dla dowolnej struktury, bo jest generyczny, zob. [[generics-and-trait-bounds]].
 
 ## Sygnatura handlera
 
@@ -67,6 +126,81 @@ async fn update_reservation(
 - `.await?` czeka na serwis, a `?` przekazuje jego błąd do `ApiError` przez `From`, zob. [[error-layers-with-thiserror]].
 
 Funkcja jest `async`, więc cała droga do bazy to jeden łańcuch `.await`, zob. [[async-await]].
+
+### Składnia krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `async fn update_reservation(` | `fn` definiuje funkcję. `async` sprawia, że wywołanie zwraca `Future`, który axum sam `.await`-uje. |
+| `State(svc): State<Arc<ReservationService>>,` | Parametr zapisany jako `wzorzec: Typ`. Po dwukropku stoi typ, przed nim wzorzec, który od razu rozpakowuje wartość (opis niżej). Przecinek na końcu ostatniego parametru jest dozwolony i formatter go dodaje. |
+| `Path(id): Path<u64>,` | Ten sam mechanizm: typ `Path<u64>`, a wzorzec `Path(id)` wyciąga z niego liczbę do zmiennej `id`. |
+| `Json(body): Json<UpdateReservation>,` | Typ `Json<UpdateReservation>`, wzorzec `Json(body)` daje gotową strukturę w zmiennej `body`. |
+| `) -> Result<..., ApiError> {` | `->` zapowiada typ zwracany. Bez `->` funkcja zwraca `()` (nic). |
+| `svc.update(id, body.into())` | Wywołanie metody serwisu. Kropka wywołuje metodę na wartości, a `svc` to `Arc`, który sam przekazuje wywołanie do serwisu w środku. |
+| `.await?` | Najpierw `.await` (czekaj na wynik), potem `?` (przy `Err` zakończ funkcję i zwróć błąd zamieniony przez `From`, przy `Ok` wyjmij wartość). |
+| `let reservation = ...;` | Wynik sukcesu trafia do nowej zmiennej. Średnik kończy instrukcję. |
+| `Ok(Json(reservation.into()))` | Ostatnia linia bez średnika to wartość, którą zwraca funkcja, zob. [[expressions-and-control-flow]]. `Ok(...)` to wariant sukcesu `Result`, a `Json(...)` pakuje odpowiedź tak, żeby axum zserializował ją do _JSON_. |
+
+### Destrukturyzacja w parametrze
+
+`State`, `Path` i `Json` to struktury krotkowe z jednym polem, np. w axum `pub struct State<S>(pub S);`. Wzorzec `State(svc)` ma ten sam kształt co definicja, więc dopasowuje się do wartości i od razu wyciąga jedyne pole do zmiennej `svc`. To ta sama destrukturyzacja co w `let` albo w `match`, tylko w miejscu parametru, zob. [[patterns-and-destructuring]].
+
+```rust
+// zapis z destrukturyzacją w parametrze
+async fn a(State(svc): State<Arc<ReservationService>>) {
+    // tu svc ma już typ Arc<ReservationService>
+}
+
+// to samo bez destrukturyzacji
+async fn b(state: State<Arc<ReservationService>>) {
+    let State(svc) = state; // rozpakowanie w ciele funkcji
+}
+```
+
+Obie funkcje dają `svc` tego samego typu. Bez wzorca dostęp do pola to `state.0` (`.0` czyta pierwsze pole struktury krotkowej), ale wzorzec w parametrze jest krótszy i od razu daje sensowną nazwę. Typ po dwukropku nadal musi być pełny (`State<Arc<ReservationService>>`), bo to po typie axum wie, który extractor uruchomić. Wzorzec decyduje tylko o tym, jak nazwiesz to, co dostaniesz.
+
+### Typ zwracany czytany od środka
+
+`Result<Json<ReservationResponse>, ApiError>` czytaj od zewnątrz do środka:
+
+| Warstwa | Znaczenie |
+| --- | --- |
+| `Result<T, E>` | Enum z dwoma wariantami: `Ok(T)` dla sukcesu i `Err(E)` dla porażki, zob. [[result-and-question-mark]]. Rust nie ma wyjątków, więc błąd jest zwykłą zwracaną wartością. |
+| `T` = `Json<ReservationResponse>` | Sukces: struktura `ReservationResponse` opakowana w `Json`, czyli ciało odpowiedzi z nagłówkiem `Content-Type: application/json` i statusem 200. |
+| `E` = `ApiError` | Porażka: własny enum błędu, który implementuje `IntoResponse`, więc sam wie, jaki status i treść wysłać. |
+
+Axum przyjmuje taki typ jako wynik handlera, bo `Result<T, E>` implementuje `IntoResponse`, gdy implementują go zarówno `T`, jak i `E`. Przy `Ok` wywołuje `into_response()` na `Json`, przy `Err` na `ApiError`.
+
+### Co robią `body.into()` i `reservation.into()`
+
+`.into()` to metoda traita `Into`: „zamień tę wartość na typ, którego tu potrzeba”. Typ docelowy nie stoi w kodzie, kompilator wnioskuje go z miejsca użycia. Działa tylko wtedy, gdy istnieje odpowiednie `impl From`, bo każde `impl From<A> for B` daje za darmo `A.into()` zwracające `B`, zob. [[traits-and-impl]].
+
+| Wywołanie | Skąd kompilator zna typ docelowy | Jakiego `From` potrzebuje |
+| --- | --- | --- |
+| `body.into()` | Z sygnatury `svc.update(id: u64, cmd: UpdateCommand)`: drugi parametr ma typ `UpdateCommand`. | `impl From<UpdateReservation> for UpdateCommand` |
+| `reservation.into()` | Z typu zwracanego handlera: wewnątrz `Json(...)` musi stać `ReservationResponse`. | `impl From<Reservation> for ReservationResponse` |
+
+Typy `UpdateCommand` i `ReservationResponse` są tu wymyślone. Pierwszy to polecenie w języku domeny (bez szczegółów _HTTP_), drugi to kształt _JSON_ dla klienta (bez pól wewnętrznych).
+
+```rust
+// ciało żądania (DTO wejściowe) -> polecenie domenowe
+impl From<UpdateReservation> for UpdateCommand {
+    fn from(body: UpdateReservation) -> Self {
+        UpdateCommand { seats: body.seats, note: body.note }
+    }
+}
+
+// model domenowy -> ciało odpowiedzi (DTO wyjściowe)
+impl From<Reservation> for ReservationResponse {
+    fn from(r: Reservation) -> Self {
+        ReservationResponse { id: r.id, event: r.event, seats: r.seats }
+    }
+}
+```
+
+`impl From<UpdateReservation> for UpdateCommand` czytaj: „naucz `UpdateCommand`, jak powstać z `UpdateReservation`”. `fn from(body: UpdateReservation) -> Self` przyjmuje wartość na własność, a `Self` oznacza typ, dla którego piszesz `impl` (tutaj `UpdateCommand`). `UpdateCommand { seats: body.seats, note: body.note }` to literał struktury: nazwa typu i wartość dla każdego pola. Gdy któregoś `From` brakuje, kompilator zgłosi `the trait bound ... is not satisfied` przy `.into()`, zob. [[reading-compiler-errors]].
+
+Dzięki tym dwóm konwersjom handler zostaje cienki: tłumaczy _HTTP_ na domenę na wejściu i domenę na _HTTP_ na wyjściu, a logika siedzi w serwisie.
 
 ## Błąd jako odpowiedź
 
@@ -94,6 +228,35 @@ impl IntoResponse for ApiError {
 ```
 
 Dzięki temu handler nie układa odpowiedzi błędu ręcznie. Wystarczy `?`, a `match` w jednym `impl` decyduje o statusie i treści. Wariant `Internal` zwraca ogólny komunikat, a szczegóły awarii zostają w logu.
+
+### Składnia `IntoResponse` krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};` | Zagnieżdżony import: z `axum` biorę `StatusCode` z modułu `http`, `IntoResponse` i `Response` z modułu `response` oraz `Json`. Klamry mogą się zagnieżdżać. |
+| `pub enum ApiError { ... }` | `pub` udostępnia typ innym modułom. `enum` to typ, który jest dokładnie jednym z wymienionych wariantów. |
+| `NotFound,` | Wariant bez danych. |
+| `Conflict(String),` | Wariant krotkowy, który przenosi jeden `String` (krótki, bezpieczny komunikat). |
+| `impl IntoResponse for ApiError` | „Oto implementacja kontraktu `IntoResponse` dla typu `ApiError`”. `impl` zapowiada implementację, `IntoResponse` to trait (kontrakt), a `for` wskazuje typ, który go dostaje, zob. [[traits-and-impl]]. |
+| `fn into_response(self) -> Response` | Jedyna wymagana metoda tego traita. `self` (bez `&`) przejmuje błąd na własność, bo po zamianie na odpowiedź nie będzie już potrzebny. |
+| `let (status, message) = match self { ... };` | `match` jest wyrażeniem i zwraca krotkę. Wzorzec `(status, message)` po lewej rozkłada ją na dwie zmienne naraz. |
+| `ApiError::NotFound =>` | Gałąź `match`: wzorzec, `=>`, wartość gałęzi. `::` sięga po wariant enuma. |
+| `ApiError::Conflict(why) =>` | Wzorzec krotkowy wyciąga `String` z wariantu do zmiennej `why`, zob. [[patterns-and-destructuring]]. |
+| `"reservation not found".to_string()` | Literał w cudzysłowie ma typ `&str` (pożyczony tekst). `.to_string()` robi z niego `String`, bo wszystkie gałęzie muszą mieć ten sam typ. |
+| `serde_json::json!({ "error": message })` | Makro (wykrzyknik `!`) buduje wartość _JSON_ w składni podobnej do _JSON_, wstawiając zmienną `message`, zob. [[macros-and-attributes]]. |
+| `(status, Json(...)).into_response()` | Krotka statusu i ciała sama implementuje `IntoResponse`, więc wystarczy wywołać na niej `into_response()`. |
+
+Trzy szczegóły tej implementacji mają znaczenie:
+
+- `match self` przejmuje wartość na własność (`self`, a nie `&self`), więc w `Conflict(why)` można przenieść `String` do odpowiedzi bez klonowania. Z `&self` dostałbyś tylko `&String` i musiałbyś wywołać `.clone()`.
+- Wszystkie gałęzie muszą mieć ten sam typ `(StatusCode, String)`, dlatego literały mają `.to_string()`. Bez niego jedna gałąź dałaby `&str`, a druga `String` i kompilator zgłosiłby `mismatched types`.
+- Krotka `(StatusCode, Json<_>)` sama implementuje `IntoResponse`, więc ostatnia linia ustawia status, nagłówek `Content-Type: application/json` i ciało, np. `{"error":"reservation not found"}`.
+
+Gdy handler zwróci `Err(ApiError::NotFound)` (zwykle przez `?`), axum sam wywoła na nim `into_response()`. Handler nie woła tej metody nigdy.
+
+### Gdzie kończy się tłumaczenie błędu
+
+`IntoResponse` to ostatnia warstwa w łańcuchu błędów: `sqlx::Error`, potem błąd repozytorium, potem błąd serwisu, potem `ApiError`, na końcu odpowiedź _HTTP_. Wcześniejszy krok, `impl From<ReservationServiceError> for ApiError`, decyduje, ile pokazać klientowi i co zalogować, a `?` w handlerze wywołuje go automatycznie, zob. [[error-layers-with-thiserror]]. `IntoResponse` decyduje tylko o tym, jak ten wynik wygląda w _HTTP_. Handler ma samo `?`, a szczegóły (_SQL_, nazwy tabel, _ID_) nie wyciekają do klienta, ale zostają w logach.
 
 ## Kolejność extractorów
 

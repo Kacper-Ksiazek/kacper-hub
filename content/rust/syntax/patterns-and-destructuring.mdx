@@ -1,0 +1,605 @@
+---
+title: "Wzorce i destrukturyzacja"
+type: note
+description: "Jak czytać wzorce w let, match, if let, for i domknięciach: rozbiór krotek, struktur i enumów, _, .., @, strażnicy i dopasowanie referencji."
+tags: [rust, syntax, pattern-matching, destructuring]
+created: 2026-11-28
+updated: 2026-11-28
+order: 6
+related: [syntax-symbols, variables-and-types, expressions-and-control-flow, methods-and-self, traits-and-impl, structs-enums-and-matching, option, result-and-question-mark, error-layers-with-thiserror, closures-and-iterators, ownership-and-borrowing, macros-and-attributes]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: The Rust Reference
+    url: https://doc.rust-lang.org/reference/
+    kind: docs
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+---
+
+## Czym jest wzorzec
+
+Wzorzec (pattern) to opis kształtu wartości. Rust przykłada go do konkretnej wartości i robi dwie rzeczy naraz: sprawdza, czy wartość ma ten kształt, i wyciąga z niej kawałki do nowych zmiennych. To drugie nazywa się destrukturyzacją, czyli rozbiorem wartości na części.
+
+```rust
+let (id, seats) = (42_u64, 3_u32);
+```
+
+- `let` wprowadza nowe zmienne.
+- `(id, seats)` po lewej stronie `=` to wzorzec krotki: "spodziewam się pary, pierwszy element nazwij `id`, drugi `seats`".
+- `(42_u64, 3_u32)` po prawej to wartość, krotka dwóch liczb (sufiks `_u64` ustala typ literału, zob. [[variables-and-types]]).
+- Po tej linii istnieją dwie zmienne: `id` równe `42` i `seats` równe `3`.
+
+W TypeScript podobnie działa `const [id, seats] = pair;` albo `const { id } = order;`. Różnica: w Rust wzorce są też sercem `match`, a kompilator sprawdza, czy pokryłeś wszystkie możliwe kształty.
+
+Ten sam język wzorców pojawia się w siedmiu miejscach. Każde z nich ma niżej własny przykład.
+
+| Miejsce | Przykład | Co robi wzorzec |
+| --- | --- | --- |
+| `let` | `let (id, seats) = pair;` | rozbiera wartość na zmienne |
+| parametr funkcji | `fn show((id, seats): (u64, u32))` | rozbiera argument już w sygnaturze |
+| `match` | `match state { OrderState::Draft => ... }` | wybiera gałąź po kształcie |
+| `if let` | `if let Some(r) = found { ... }` | jedna gałąź, reszta pominięta |
+| `while let` | `while let Some(job) = queue.pop() { ... }` | pętla, dopóki kształt pasuje |
+| `for` | `for (i, seat) in seats.iter().enumerate()` | rozbiera każdy element iteratora |
+| domknięcie | `.map(\|(id, _)\| id)` | rozbiera argument domknięcia |
+
+### Wzorzec w let
+
+```rust
+let reservation = (7_u64, String::from("Sala A"), 4_u32);
+let (id, room, seats) = reservation;
+println!("{id} {room} {seats}");
+```
+
+`String::from("Sala A")` (tak samo jak `"Sala A".to_string()` niżej) tworzy własny `String` z literału `&str`. Wzorzec `(id, room, seats)` musi mieć dokładnie tyle elementów co krotka. Napisanie `let (id, room) = reservation;` nie skompiluje się, bo krotka ma trzy pola, a wzorzec dwa. Po rozbiorze `room` jest właścicielem `String`, więc `reservation` jako całość jest już przeniesiona (zob. [[ownership-and-borrowing]]).
+
+### Wzorzec w parametrze funkcji
+
+```rust
+fn describe((id, seats): (u64, u32)) -> String {
+    format!("rezerwacja #{id} na {seats} miejsc")
+}
+
+let text = describe((42, 3));
+```
+
+- `(id, seats)` przed dwukropkiem to wzorzec, a nie nazwa parametru.
+- `: (u64, u32)` po dwukropku to typ całego argumentu, czyli krotka.
+- Wywołujący przekazuje jedną krotkę `(42, 3)`, a w ciele funkcji od razu są dwie zmienne.
+
+Zwykły parametr `fn f(id: u64)` też jest wzorcem: najprostszym, który przypisuje całą wartość do jednej nazwy.
+
+### Wzorzec w match
+
+```rust
+match status_code {
+    200 => println!("ok"),
+    404 => println!("nie ma"),
+    500..=599 => println!("błąd serwera"),
+    other => println!("inny kod: {other}"),
+}
+```
+
+`match` sprawdza wzorce od góry i wchodzi do pierwszej pasującej gałęzi. `=>` oddziela wzorzec od kodu gałęzi. `200` to wzorzec literału, `500..=599` to zakres, a `other` to wzorzec zmiennej, który pasuje do wszystkiego i przypisuje wartość do nowej nazwy. Bez ostatniej gałęzi kompilator odrzuci kod, bo `u16` ma więcej wartości niż trzy wymienione (więcej w sekcji o wyczerpaniu).
+
+### Wzorzec w if let i while let
+
+```rust
+if let Some(reservation) = repo.find(42) {
+    println!("znaleziono {}", reservation.id);
+}
+
+while let Some(ticket) = queue.pop() {
+    process(ticket);
+}
+```
+
+`if let WZORZEC = WARTOŚĆ` czyta się: "jeśli wartość pasuje do wzorca, rozbierz ją i wykonaj blok". `repo.find(42)` zwraca `Option<Reservation>` (zob. [[option]]), a `Some(reservation)` pasuje tylko wtedy, gdy coś znaleziono. `while let` powtarza to samo w pętli: `queue.pop()` zwraca `Some(ticket)`, dopóki kolejka ma elementy, a pierwsze `None` kończy pętlę.
+
+### Wzorzec w for
+
+```rust
+let seats = vec![12_u32, 13, 14];
+for (index, seat) in seats.iter().enumerate() {
+    println!("{index}: miejsce {seat}");
+}
+```
+
+`.enumerate()` zamienia każdy element w parę `(numer, element)`. Wzorzec `(index, seat)` od razu rozbiera tę parę, więc w pętli nie trzeba pisać `pair.0` i `pair.1`.
+
+### Wzorzec w domknięciu
+
+```rust
+let ids: Vec<u64> = orders
+    .iter()
+    .map(|(id, _amount)| *id)
+    .collect();
+```
+
+`|(id, _amount)|` to lista parametrów domknięcia (pionowe kreski zastępują nawiasy funkcji, zob. [[closures-and-iterators]]). W środku stoi wzorzec krotki, więc każdy element `orders` (tu para `(u64, u64)`) zostaje rozebrany. `.iter()` daje referencje, więc `id` ma typ `&u64`, a `*id` kopiuje liczbę spod referencji (szczegóły w sekcji o referencjach).
+
+## Destrukturyzacja krotek i struktur
+
+### Krotki
+
+```rust
+let pair = (42_u64, "VIP");
+let (id, tier) = pair;
+let (_, only_tier) = pair;
+let (first, ..) = (1, 2, 3, 4);
+```
+
+Pierwszy wzorzec bierze oba elementy. `_` w drugim mówi "jest tu element, ale go nie chcę". `..` w trzecim pomija wszystkie pozostałe elementy, ile by ich nie było.
+
+### Struktury z nazwanymi polami
+
+```rust
+struct Reservation {
+    id: u64,
+    room: String,
+    seats: u32,
+}
+
+let r = Reservation { id: 7, room: "Sala A".into(), seats: 4 };
+
+let Reservation { id, room, seats } = r;
+```
+
+- `"Sala A".into()` zamienia `&str` na `String`, bo pole `room` ma typ `String`.
+- `Reservation { ... }` po lewej stronie to wzorzec struktury. Nazwa typu jest obowiązkowa.
+- `id, room, seats` w klamrach to skrót: każde pole trafia do zmiennej o tej samej nazwie. Pełna forma to `Reservation { id: id, room: room, seats: seats }`.
+- Pola dopasowuje się po nazwie, więc kolejność w klamrach nie ma znaczenia: `Reservation { seats, id, room }` znaczy to samo.
+- Bez `..` trzeba wymienić wszystkie pola. Brak któregoś to błąd kompilacji.
+
+```rust
+let Reservation { id, .. } = r;
+```
+
+`..` w strukturze znaczy "pozostałe pola pomiń". Tu bierzemy tylko `id`. Ponieważ `u64` jest kopiowane, `r` nadal da się użyć w całości.
+
+### Krotkowe struktury i newtype
+
+```rust
+struct OrderId(u64);
+
+let order = OrderId(99);
+let OrderId(raw) = order;
+println!("{raw}");
+```
+
+`OrderId(u64)` ma pole bez nazwy, więc wzorzec używa nawiasów okrągłych jak przy krotce. `OrderId(raw)` wyciąga liczbę do zmiennej `raw`. Ten sam efekt daje `order.0`, ale wzorzec przydaje się w parametrach funkcji: `fn load(OrderId(raw): OrderId)` (newtype opisuje [[structs-enums-and-matching]]).
+
+### Zagnieżdżanie
+
+```rust
+struct Seat { row: u32, number: u32 }
+struct Ticket { id: u64, seat: Seat }
+
+let Ticket { id, seat: Seat { row, number } } = ticket;
+```
+
+Wzorce można wkładać jeden w drugi tak głęboko, jak sięga wartość. `seat: Seat { row, number }` czyta się: "pole `seat` rozbierz dalej wzorcem `Seat { row, number }`". Po tej linii istnieją `id`, `row` i `number`, ale nie ma zmiennej `seat`, bo pole od razu zostało rozebrane.
+
+## Warianty enumów: `V(_)` kontra `V { .. }`
+
+Wariant enuma ma jeden z trzech kształtów: bez danych (`Draft`), krotkowy z polami bez nazw (`NotFound(u64)`) albo strukturalny z polami nazwanymi (`SeatTaken { event_id: u64, seat: String }`). Wzorzec w `match` musi mieć ten sam kształt co definicja.
+
+```rust
+pub enum ReservationServiceError {
+    NotFound(u64),                             // wariant krotkowy: pola bez nazw
+    SeatTaken { event_id: u64, seat: String }, // wariant strukturalny: pola z nazwami
+    Repo(ReservationRepoError),
+}
+```
+
+### Wariant krotkowy: nawiasy okrągłe
+
+`NotFound(_)`: nawiasy okrągłe, bo pola są pozycyjne jak w krotce. `_` znaczy: jest tu jedna wartość, ale mnie nie interesuje.
+
+```rust
+NotFound(_)      // ignoruję wartość
+NotFound(id)     // wyciągam wartość do zmiennej `id`
+NotFound(..)     // ignoruję wszystkie pola, ile by ich nie było
+```
+
+`_` dopasowuje dokładnie jedno pole. Dla `Foo(u64, String)` trzeba `Foo(_, _)` albo `Foo(..)`.
+
+### Wariant strukturalny: klamry
+
+`SeatTaken { .. }`: klamry, bo pola mają nazwy jak w structcie. `..` znaczy: resztę pól pomiń.
+
+```rust
+SeatTaken { .. }                     // ignoruję wszystkie pola
+SeatTaken { seat, .. }               // biorę `seat`, resztę pomijam
+SeatTaken { event_id, seat }         // biorę oba (bez `..` trzeba wymienić wszystkie)
+SeatTaken { seat: s, .. }            // biorę `seat` pod nazwą `s`
+```
+
+`SeatTaken(_)` się nie skompiluje, bo pola nie są pozycyjne.
+
+### Porównanie
+
+| | `Wariant(_)` | `Wariant { .. }` |
+| --- | --- | --- |
+| Dla wariantu | krotkowego `V(T)` | strukturalnego `V { a: T }` |
+| Pola dopasowuje | po pozycji | po nazwie |
+| `_` / `..` znaczy | jedno pole pomijam / wszystkie pomijam | resztę pól pomijam |
+
+### Oba kształty w jednym match
+
+```rust
+impl From<ReservationServiceError> for ApiError {
+    fn from(err: ReservationServiceError) -> Self {
+        match err {
+            ReservationServiceError::NotFound(_) => ApiError::NotFound,
+            ReservationServiceError::SeatTaken { .. } => {
+                ApiError::Conflict("seat is not available".into())
+            }
+            ReservationServiceError::Repo(inner) => {
+                tracing::error!(error = ?inner, "repository failure");
+                ApiError::Internal
+            }
+        }
+    }
+}
+```
+
+`impl From<A> for B` uczy typ `B`, jak powstać z `A`, a `Self` to tu `ApiError` (zob. [[traits-and-impl]]). W tym snippecie `NotFound(_)` i `SeatTaken { .. }` sprawdzają tylko, który to wariant, a dane odrzucają. `Repo(inner)` ma ten sam kształt co `NotFound(_)`, ale przypisuje wartość do `inner`, żeby ją zalogować. Każda gałąź decyduje, ile szczegółów wolno pokazać klientowi:
+
+| Gałąź | Co się dzieje |
+| --- | --- |
+| `NotFound(_)` | `_` odrzuca _ID_. Klient dostaje samo „nie ma”. |
+| `SeatTaken { .. }` | `..` ignoruje wszystkie pola (event, miejsce). Klient dostaje ogólny komunikat `"seat is not available"`, a `.into()` zamienia `&str` na `String`. |
+| `Repo(inner)` | Awaria infrastruktury. `tracing::error!(error = ?inner, ...)` loguje pełny błąd po stronie serwera (`?` oznacza formatowanie przez `Debug`, zob. [[macros-and-attributes]]), a potem zwraca ogólne `Internal`. |
+
+`ReservationServiceError::NotFound` to pełna ścieżka do wariantu: nazwa enuma, `::`, nazwa wariantu. Można ją skrócić przez `use ReservationServiceError::*;` albo `Self::NotFound` wewnątrz `impl` samego enuma. Cała warstwa błędów jest opisana w [[error-layers-with-thiserror]].
+
+<Callout tone="fact" title="Klamry działają też na wariant krotkowy">
+`{ .. }` działa też dla wariantu krotkowego: `NotFound { .. }` się skompiluje. Przyjęte jest jednak, żeby wzorzec miał kształt definicji, więc dla `NotFound(u64)` pisz `NotFound(_)` albo `NotFound(..)`.
+</Callout>
+
+### Wariant bez danych
+
+```rust
+match state {
+    OrderState::Draft => "szkic",
+    OrderState::Paid { .. } => "opłacone",
+    OrderState::Shipped { .. } => "wysłane",
+    OrderState::Cancelled { .. } => "anulowane",
+}
+```
+
+`Draft` nie ma pól, więc wzorzec to sama nazwa, bez nawiasów i klamer. Napisanie `OrderState::Draft(..)` dla wariantu bez danych to błąd kompilacji.
+
+## `_`, `_name` i `..`
+
+Trzy podobne znaki robią trzy różne rzeczy.
+
+| Wzorzec | Ile dopasowuje | Czy tworzy zmienną | Czy przenosi wartość |
+| --- | --- | --- | --- |
+| `_` | dokładnie jedną wartość | nie | nie |
+| `_name` | dokładnie jedną wartość | tak, zmienna `_name` | tak, jak każda zmienna |
+| `..` | resztę pól lub elementów (zero lub więcej) | nie | nie |
+
+### `_` niczego nie wiąże
+
+```rust
+let found: Option<String> = Some("Sala A".to_string());
+
+if let Some(_) = found {
+    println!("jest");
+}
+println!("{found:?}"); // found nadal ważne
+```
+
+`Some(_)` sprawdza tylko, że jest `Some`. Wartość w środku nie trafia do żadnej zmiennej, więc nie zostaje przeniesiona i `found` dalej da się użyć.
+
+### `_name` wiąże, ale ucisza ostrzeżenie
+
+```rust
+if let Some(_room) = found {
+    println!("jest");
+}
+// println!("{found:?}"); // błąd: wartość przeniesiona do _room
+```
+
+Podkreślnik na początku nazwy mówi kompilatorowi "wiem, że tej zmiennej nie używam", więc znika ostrzeżenie `unused variable`. Zmienna jednak istnieje: `String` z `found` został do niej przeniesiony, więc `found` po tym bloku jest nieważne.
+
+<Callout tone="warning" title="let _ = kończy życie wartości od razu">
+`let _ = lock.lock();` wywołuje metodę i od razu wyrzuca wynik, więc blokada zwalnia się w tej samej linii. `let _guard = lock.lock();` trzyma wartość do końca bloku. Przy strażnikach (blokady, otwarte spany `tracing`, transakcje) potrzebujesz `_guard`, a nie samego `_`.
+</Callout>
+
+### `..` pomija resztę
+
+```rust
+let (first, .., last) = (1, 2, 3, 4, 5);
+
+match seats.as_slice() {
+    [] => println!("brak miejsc"),
+    [only] => println!("jedno miejsce: {only}"),
+    [first, .., last] => println!("od {first} do {last}"),
+}
+```
+
+`.as_slice()` daje wycinek `&[u32]` z wektora, bo wzorce w nawiasach kwadratowych dopasowuje się do wycinka (zob. [[variables-and-types]]). W krotce i w strukturze `..` pomija pola. We wzorcu wycinka (slice pattern, nawiasy kwadratowe) pomija dowolną liczbę elementów w środku. `..` może wystąpić we wzorcu tylko raz, bo przy dwóch kompilator nie wiedziałby, ile elementów zabrać każdemu.
+
+## Zmiana nazwy pola
+
+```rust
+let Reservation { id: reservation_id, seats: count, .. } = r;
+println!("{reservation_id} {count}");
+```
+
+`pole: nowa_nazwa` czyta się "pole `id` włóż do zmiennej `reservation_id`". Dwukropek we wzorcu nie oznacza tu typu, jak w `let x: u64`, tylko "to pole idzie do tej zmiennej". Przydaje się, gdy dwie struktury mają pole o tej samej nazwie albo gdy nazwa pola koliduje ze zmienną, która już istnieje.
+
+Po prawej stronie dwukropka może stać dowolny wzorzec, nie tylko nazwa:
+
+```rust
+let Ticket { seat: Seat { row: 1, number }, .. } = ticket else {
+    return Err(NotFrontRow);
+};
+```
+
+`row: 1` wymaga, żeby pole `row` było równe `1`. Taki wzorzec może nie pasować, więc potrzebuje `let-else` (sekcja o wzorcach obalalnych).
+
+## Literały, zakresy i alternatywy
+
+### Literały
+
+```rust
+fn method_label(method: &str) -> &'static str {
+    match method {
+        "GET" => "odczyt",
+        "POST" => "utworzenie",
+        "DELETE" => "usunięcie",
+        _ => "inne",
+    }
+}
+```
+
+Literał we wzorcu (`"GET"`, `200`, `true`, `'A'`) pasuje tylko do równej wartości. Do `String` dopasowuje się przez `match name.as_str()`, bo literał `"GET"` ma typ `&str`. `_` na końcu łapie każdy inny tekst. Typ `&'static str` w zwracanej wartości opisuje [[lifetimes-reading]].
+
+### Zakresy
+
+```rust
+fn tier(seats: u32) -> &'static str {
+    match seats {
+        0 => "pusta",
+        1..=8 => "mała grupa",
+        9..=40 => "duża grupa",
+        _ => "wydarzenie",
+    }
+}
+```
+
+`1..=8` pasuje do każdej liczby od 1 do 8 włącznie. `..=` (z równością) obejmuje górną granicę. Zakresy we wzorcach działają dla liczb całkowitych i `char`, na przykład `'a'..='z'`.
+
+### Alternatywy
+
+```rust
+match state {
+    OrderState::Shipped { .. } | OrderState::Cancelled { .. } => "zamknięte",
+    OrderState::Draft | OrderState::Paid { .. } => "otwarte",
+}
+```
+
+`|` we wzorcu znaczy "albo": gałąź pasuje, gdy pasuje którakolwiek z alternatyw. Jeśli alternatywy wiążą zmienne, każda musi związać te same nazwy tego samego typu:
+
+```rust
+match event {
+    Event::Paid { amount_cents: a } | Event::Refunded { amount_cents: a } => audit(a),
+    Event::Created => {}
+}
+```
+
+## Strażnicy
+
+```rust
+match reservation.seats {
+    n if n > venue.capacity => Err(ReservationError::OverCapacity),
+    0 => Err(ReservationError::Empty),
+    n => Ok(n),
+}
+```
+
+- `n if n > venue.capacity` to wzorzec `n` plus strażnik (match guard). Gałąź pasuje, gdy wzorzec pasuje i warunek po `if` jest prawdziwy.
+- Strażnik może użyć zmiennych z wzorca (`n`) i z otoczenia (`venue`).
+- `Ok(n)` i `Err(ReservationError::Empty)` to dwa warianty `Result`: sukces z wartością albo błąd (zob. [[result-and-question-mark]]).
+- Kolejność ma znaczenie: pierwsza gałąź łapie każdą liczbę ponad pojemność, zanim dojdzie do `0`.
+
+Kompilator nie analizuje warunków strażników przy sprawdzaniu wyczerpania. Gałąź `n if ...` liczy się jak gałąź, która może nie pasować, więc na końcu nadal potrzebujesz gałęzi bez warunku (tu `n => Ok(n)`).
+
+## Wiązanie `@`
+
+```rust
+match reservation.seats {
+    count @ 1..=8 => println!("mała grupa: {count}"),
+    count @ 9.. => println!("duża grupa: {count}"),
+    0 => println!("pusta"),
+}
+```
+
+`nazwa @ wzorzec` sprawdza wzorzec i jednocześnie przypisuje całą dopasowaną wartość do `nazwa`. Bez `@` zakres `1..=8` tylko sprawdza, a liczba nie trafia do żadnej zmiennej. `9..` to zakres otwarty z góry: każda liczba od 9.
+
+Wiązanie działa też głębiej w strukturze:
+
+```rust
+match state {
+    OrderState::Paid { amount_cents: amount @ 0..=999 } => {
+        println!("mała płatność: {amount}");
+    }
+    OrderState::Paid { amount_cents } => println!("płatność: {amount_cents}"),
+    _ => {}
+}
+```
+
+`amount_cents: amount @ 0..=999` czyta się: "pole `amount_cents` musi być w zakresie 0 do 999, a jego wartość nazwij `amount`".
+
+## Dopasowanie referencji
+
+Wzorce działają też na referencjach. Tu początkujący gubi się najczęściej, bo typ zmiennej w gałęzi zależy od tego, czy dopasowujesz wartość, czy pożyczkę.
+
+### Default binding modes: `match &value`
+
+```rust
+fn label(state: &OrderState) -> String {
+    match state {
+        OrderState::Draft => "szkic".to_string(),
+        OrderState::Paid { amount_cents } => format!("opłacone: {amount_cents}"),
+        OrderState::Shipped { tracking } => format!("wysłane: {tracking}"),
+        OrderState::Cancelled { reason } => format!("anulowane: {reason}"),
+    }
+}
+```
+
+`state` ma typ `&OrderState`, a wzorce są napisane tak, jakby to była zwykła wartość. Kompilator sam zauważa referencję i przełącza wiązania w tryb pożyczki (default binding modes). Skutek:
+
+| Wzorzec | Typ zmiennej w gałęzi | Dlaczego |
+| --- | --- | --- |
+| `Paid { amount_cents }` przy `match state` (`&OrderState`) | `&u64` | wartość jest pożyczona, więc pole też |
+| `Shipped { tracking }` przy `match state` | `&String` | nic nie zostaje przeniesione z pożyczki |
+| `Shipped { tracking }` przy `match owned_state` (`OrderState`) | `String` | wartość jest własna, więc pole zostaje przeniesione |
+| `Paid { amount_cents }` przy `match &mut state` | `&mut u64` | pożyczka mutowalna daje mutowalne pola |
+
+Dlatego w metodzie przyjmującej `&self` piszesz `match self { ... }` i dostajesz referencje do pól, a oryginał zostaje nietknięty.
+
+### `*`: kopiowanie spod referencji
+
+```rust
+if let OrderState::Paid { amount_cents } = &state {
+    audit(*amount_cents);
+}
+```
+
+`amount_cents` ma typ `&u64`, a `audit` przyjmuje `u64`. `*` to dereferencja: "weź wartość, na którą wskazuje referencja". Dla typów `Copy` (liczby, `bool`, `char`) to zwykła kopia. Dla `String` `*` nie zadziała w ten sposób, bo przeniesienie spod pożyczki jest zabronione. Wtedy wołasz `.clone()` albo przekazujesz dalej referencję.
+
+### Wzorzec `&x`
+
+```rust
+let seats = vec![12_u32, 13, 14];
+
+for &seat in seats.iter() {
+    reserve(seat); // seat: u32
+}
+
+let big: Vec<u32> = seats.iter().copied().filter(|&s| s > 12).collect();
+```
+
+`&seat` we wzorcu to odwrotność `&` w wyrażeniu. `seats.iter()` daje elementy typu `&u32`, a wzorzec `&seat` mówi "spodziewam się referencji, a do zmiennej włóż to, na co wskazuje". Działa tylko dla typów `Copy`, bo wyciąga wartość spod pożyczki. `.copied()` zamienia elementy `&u32` na `u32`, a `filter` i tak podaje domknięciu referencję do elementu (`&u32`), stąd `|&s|`, które wyciąga z niej liczbę.
+
+### `ref` i `ref mut`
+
+```rust
+let r = Reservation { id: 7, room: "Sala A".into(), seats: 4 };
+
+let Reservation { ref room, .. } = r;
+println!("{room}");     // room: &String
+println!("{}", r.id);    // r nadal całe
+
+match maybe_order {
+    Some(ref mut order) => order.confirm(),
+    None => {}
+}
+```
+
+`ref room` znaczy "nie przenoś pola, tylko je pożycz". Bez `ref` `room` stałby się właścicielem `String`, a `r` byłoby częściowo przeniesione. `ref mut` daje pożyczkę mutowalną. W nowym kodzie zwykle wystarcza `match &r` albo `match &mut maybe_order` i default binding modes, a `ref` spotkasz w starszym kodzie i w miejscach, gdzie dopasowujesz wartość własną, ale nie chcesz jej rozbierać.
+
+## Wzorce obalalne i nieobalalne
+
+Wzorzec nieobalalny (irrefutable) pasuje zawsze: `x`, `(a, b)` dla pary, `Reservation { id, .. }` dla struktury. Wzorzec obalalny (refutable) może nie pasować: `Some(x)`, `Ok(v)`, `200`, `1..=8`.
+
+| Konstrukcja | Jaki wzorzec przyjmuje |
+| --- | --- |
+| `let`, parametr funkcji, `for`, parametr domknięcia | tylko nieobalalny |
+| `match` (pojedyncza gałąź) | dowolny, całość musi być wyczerpująca |
+| `if let`, `while let`, `let-else`, `matches!` | obalalny (nieobalalny działa, ale daje ostrzeżenie) |
+
+### Dlaczego `let Some(x) = opt;` się nie kompiluje
+
+```rust
+let found: Option<Reservation> = repo.find(42);
+let Some(reservation) = found; // błąd
+```
+
+```text
+error[E0005]: refutable pattern in local binding
+  |
+2 | let Some(reservation) = found;
+  |     ^^^^^^^^^^^^^^^^^ pattern `None` not covered
+  |
+help: you might want to use `let else` to handle the variant that isn't matched
+  |
+2 | let Some(reservation) = found else { todo!() };
+  |                               ++++++++++++++++
+```
+
+Zwykłe `let` nie ma dokąd pójść, gdy wartość to `None`. Kompilator nazywa brakujący przypadek (`None`) i podpowiada `let else`.
+
+### let-else
+
+```rust
+fn confirm(repo: &Repo, id: u64) -> Result<Reservation, ApiError> {
+    let Some(reservation) = repo.find(id) else {
+        return Err(ApiError::NotFound);
+    };
+
+    let Reservation { seats: count @ 1.., .. } = reservation else {
+        return Err(ApiError::Conflict("empty reservation".into()));
+    };
+
+    println!("potwierdzam {count} miejsc");
+    Ok(reservation)
+}
+```
+
+- `let WZORZEC = WARTOŚĆ else { ... };` próbuje dopasować wzorzec.
+- Gdy pasuje, zmienne z wzorca (`reservation`, `count`) są dostępne w dalszej części funkcji, bez dodatkowego wcięcia.
+- Gdy nie pasuje, wykonuje się blok `else`. Ten blok musi opuścić bieżące miejsce: `return`, `break`, `continue` albo `panic!`. Kompilator to sprawdza, bo dalej nie byłoby czego przypisać do zmiennej.
+- Średnik na końcu jest obowiązkowy, bo całość to instrukcja `let`.
+
+Porównanie `match`, `if let` i `let-else` jako narzędzi modelowania jest w [[structs-enums-and-matching]].
+
+## matches!
+
+```rust
+let is_open = matches!(state, OrderState::Draft | OrderState::Paid { .. });
+
+let is_big = matches!(reservation.seats, n if n > 40);
+```
+
+`matches!(wartość, wzorzec)` zwraca `bool`: `true`, gdy wartość pasuje do wzorca. To skrót dla `match wartość { wzorzec => true, _ => false }`. Przyjmuje te same alternatywy `|` i strażników `if` co gałąź `match`. Przydaje się w `filter`, w asercjach testów (`assert!(matches!(err, ApiError::NotFound))`) i wszędzie, gdzie potrzebujesz odpowiedzi tak lub nie, bez wyciągania danych. Wykrzyknik oznacza makro (zob. [[macros-and-attributes]]).
+
+## Wyczerpanie
+
+`match` musi pokryć każdą możliwą wartość typu. Gdy brakuje wariantu, kompilacja przerywa się z błędem, który wymienia brakujący kształt (komunikat w skróconej postaci):
+
+```rust
+match state {
+    OrderState::Draft => "szkic",
+    OrderState::Paid { .. } => "opłacone",
+    OrderState::Shipped { .. } => "wysłane",
+}
+```
+
+```text
+error[E0004]: non-exhaustive patterns: `OrderState::Cancelled { .. }` not covered
+  |
+1 | match state {
+  |       ^^^^^ pattern `OrderState::Cancelled { .. }` not covered
+  |
+help: ensure that all possible cases are being handled by adding a match arm
+      with a wildcard pattern or an explicit pattern as shown
+```
+
+- `E0004` to kod błędu, który można wpisać w `rustc --explain E0004`.
+- `OrderState::Cancelled { .. }` to brakujący wzorzec zapisany tą samą składnią co w tej notatce.
+- Podpowiedź proponuje dopisać gałąź z tym wzorcem albo z dziką kartą `_`.
+
+Dodanie gałęzi `OrderState::Cancelled { .. } => "anulowane"` naprawia błąd. Dzika karta `_ => "inne"` też, ale wtedy następny nowy wariant przejdzie bez ostrzeżenia. Odwrotny problem kompilator zgłasza jako ostrzeżenie `unreachable pattern`: gałąź, do której nic nie dotrze, bo wcześniejsza (na przykład `_` postawione za wcześnie) łapie wszystko.
+
+<Callout tone="advice" title="Dzika karta tylko tam, gdzie reszta naprawdę jest jedna">
+Przy enumach domenowych i błędach wymieniaj warianty jawnie. Wtedy nowy wariant psuje kompilację dokładnie w miejscach, które muszą o nim zdecydować. `_` zostaw dla typów, których nie da się wymienić, jak liczby i teksty.
+</Callout>

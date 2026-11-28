@@ -4,9 +4,9 @@ type: note
 description: "Czym jest Future, co robi .await, jak runtime tokio popycha taski i jakie pułapki psują wydajność serwera."
 tags: [rust, async, await, tokio, future]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 9
-related: [rust-80-20-map, ownership-and-borrowing, arc-clone-shared-state, traits-as-ports, rust-backend-quiz]
+related: [rust-80-20-map, ownership-and-borrowing, arc-clone-shared-state, traits-as-ports, rust-backend-quiz, syntax-symbols, generics-and-trait-bounds, traits-and-impl, macros-and-attributes, lifetimes-reading, methods-and-self, patterns-and-destructuring]
 references:
   - title: Tokio tutorial
     url: https://tokio.rs/tokio/tutorial
@@ -43,6 +43,27 @@ async fn ticket_title(repo: &impl TicketRepo, id: u64) -> String {
 
 Wywołanie `ticket_title(&repo, 7)` bez `.await` tworzy `Future` i go porzuca. Zapytanie do bazy się nie wykona, a kompilator tylko ostrzeże. Samo `.await` można postawić tylko wewnątrz innej funkcji `async`, więc łańcuch zaczyna się w handlerze lub w `main` uruchomionym przez runtime. Pożyczki w takiej funkcji działają jak zwykle, a ich zasady opisuje [[ownership-and-borrowing]].
 
+### Składnia krok po kroku
+
+Każdy fragment snippetu po kolei. Pełną listę symboli zbiera [[syntax-symbols]].
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `struct Ticket { id: u64, title: String }` | Definicja struktury: typ z nazwanymi polami. `u64` to liczba całkowita bez znaku (64 bity), `String` to własny, rosnący tekst na stercie. |
+| `trait TicketRepo { ... }` | Trait to nazwany zestaw zachowań, które typ obiecuje dostarczyć. Podobny do interfejsu z _TS_, ale implementuje się go osobno, przez `impl TicketRepo for MyRepo`. Mechanizm opisuje [[traits-and-impl]]. |
+| `async fn find(&self, id: u64) -> Option<Ticket>;` | Deklaracja metody bez ciała (średnik zamiast klamer): każdy typ z tym traitem musi ją napisać. `async` znaczy, że wywołanie zwraca `Future`, a dopiero `.await` daje `Option<Ticket>`. |
+| `&self` | Pierwszy parametr metody: pożyczona, tylko do odczytu referencja do obiektu, na którym metodę wołasz. Warianty `self` i `&mut self` opisuje [[methods-and-self]]. |
+| `-> Option<Ticket>` | Typ zwracany. `Option<Ticket>` to `Some(bilet)` albo `None`, zamiast `null` z _TS_. |
+| `async fn ticket_title(...) -> String` | Zwykła funkcja asynchroniczna. Napisane `-> String`, ale faktycznie wywołanie zwraca `impl Future<Output = String>`. Kompilator sam przepisuje sygnaturę. |
+| `repo: &impl TicketRepo` | Parametr `repo` to pożyczona referencja (`&`) do jakiegoś typu, który implementuje `TicketRepo`. `impl Trait` w argumencie to skrót od parametru generycznego: kompilator tworzy osobną wersję funkcji dla każdego konkretnego typu repo. Szczegóły w [[generics-and-trait-bounds]]. |
+| `repo.find(id)` | Wywołanie metody przez kropkę. `repo` jest już referencją, więc trafia do `&self` bez zmian. Gdyby `repo` było wartością, Rust sam dołożyłby `&` ([[methods-and-self]]). |
+| `.await` | Postfiksowy operator (piszesz go po wyrażeniu, a nie przed, jak w _TS_). Popycha `Future` i zwraca jego wynik, tu `Option<Ticket>`. Podczas czekania task oddaje wątek. |
+| `let found = ...;` | `let` wiąże wartość z nazwą. Bez `mut` zmiennej nie da się potem zmienić. Typ `Option<Ticket>` kompilator wylicza sam. |
+| `match found { ... }` | Porównuje wartość z kolejnymi wzorcami i wykonuje pierwszą pasującą gałąź. `match` musi pokryć wszystkie przypadki, więc brak gałęzi `None` to błąd kompilacji. |
+| `Some(t) => t.title,` | Wzorzec `Some(t)` rozpakowuje bilet do zmiennej `t`. `=>` oddziela wzorzec od wyniku gałęzi. `t.title` przenosi pole `String` na zewnątrz, bo `found` jest własnością funkcji. Wzorce opisuje [[patterns-and-destructuring]]. |
+| `String::from("brak biletu")` | `::` wybiera funkcję skojarzoną z typem (bez obiektu), tu konstruktor. Literał `"..."` ma typ `&str` (pożyczony tekst wpisany w program), a `String::from` kopiuje go do własnego `String`, bo obie gałęzie `match` muszą mieć ten sam typ. |
+| brak `;` po `match` | `match` jest ostatnim wyrażeniem ciała, więc jego wartość staje się wynikiem funkcji. Nie trzeba `return`. |
+
 ## Co dzieje się przy .await
 
 <Steps>
@@ -56,6 +77,72 @@ Wywołanie `ticket_title(&repo, 7)` bez `.await` tworzy `Future` i go porzuca. Z
   Gdy _I/O_ jest gotowe, task wraca do kolejki runtime i wznawia pracę dokładnie od miejsca `.await`, z zachowanymi zmiennymi lokalnymi.
   </Step>
 </Steps>
+
+W _TS_ `Promise` startuje od razu przy wywołaniu funkcji, a `await` tylko czeka na wynik. W Ruście bez `.await` (albo bez `tokio::spawn`) praca w ogóle nie rusza.
+
+## Runtime, spawn i JoinHandle
+
+Wymyślony program, który liczy wolne miejsca na wydarzeniach. Pokazuje start runtime, osobny task i czekanie na dwa wyniki naraz:
+
+```rust
+use std::time::Duration;
+
+async fn count_free_seats(event_id: u64) -> u32 {
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    (event_id as u32) + 10
+}
+
+#[tokio::main]
+async fn main() {
+    let event_name = String::from("koncert");
+
+    let handle = tokio::spawn(async move {
+        let free = count_free_seats(1).await;
+        format!("{event_name}: {free} wolnych miejsc")
+    });
+
+    let message = handle.await.unwrap();
+    println!("{message}");
+
+    let (first, second) = tokio::join!(count_free_seats(2), count_free_seats(3));
+    println!("{first} i {second}");
+}
+```
+
+Program wypisuje `koncert: 11 wolnych miejsc`, a potem `12 i 13`. Oba wywołania w `tokio::join!` śpią równocześnie, więc druga linia pojawia się po około 50 ms, a nie po 100 ms.
+
+### Składnia krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `use std::time::Duration;` | Import: od teraz `Duration` znaczy `std::time::Duration`. `::` rozdziela kolejne poziomy ścieżki (crate, moduł, typ), jak `/` w ścieżce importu z _TS_. |
+| `tokio::time::sleep(...).await` | Asynchroniczne czekanie z tokio. Oddaje wątek innym taskom. `std::thread::sleep` w tym miejscu zablokowałby cały wątek runtime. |
+| `Duration::from_millis(50)` | Funkcja skojarzona z typem `Duration` (wołana przez `::`, bez obiektu), która buduje odcinek czasu. |
+| `(event_id as u32) + 10` | `as` rzutuje liczbę na inny typ liczbowy, tu `u64` na `u32`. Brak `;` na końcu: to wyrażenie jest wynikiem funkcji. Zasady opisuje [[variables-and-types]]. |
+| `#[tokio::main]` | Atrybut na następnym elemencie (tu `main`). To makro atrybutowe: przepisuje `async fn main` na zwykłe `fn main`, które buduje runtime tokio i uruchamia w nim ciało funkcji. Bez niego `main` nie może być `async`. Więcej w [[macros-and-attributes]]. |
+| `async fn main()` | Funkcja bez `->` zwraca `()`, czyli pustą wartość (odpowiednik `void`). |
+| `tokio::spawn(...)` | Oddaje `Future` runtime jako osobny task. Task rusza od razu, niezależnie od tego, czy ktoś na niego czeka, i może działać równolegle na innym wątku. |
+| `async move { ... }` | Blok async: wyrażenie, którego wartością jest `Future`. Kod w klamrach wykona się dopiero, gdy runtime go popchnie. `move` przenosi do bloku każdą użytą zmienną z otoczenia, tu `event_name`. |
+| dlaczego `move` | `tokio::spawn` wymaga `Future` typu `'static`, czyli takiego, który nie pożycza niczego z funkcji wywołującej. Task może żyć dłużej niż `main` w tym miejscu, więc dostaje dane na własność. Po tej linii `event_name` nie jest już dostępne w `main`. Znaczenie `'static` opisuje [[lifetimes-reading]]. |
+| `format!("{event_name}: {free} wolnych miejsc")` | Makro (wykrzyknik po nazwie), które buduje `String` z szablonu. `{event_name}` wstawia zmienną o tej nazwie przez `Display`. Ostatnie wyrażenie bloku bez `;` jest wynikiem taska. |
+| `let handle = ...` | `tokio::spawn` zwraca `JoinHandle<String>`: uchwyt do działającego taska, który kiedyś wyprodukuje `String`. |
+| `handle.await` | `JoinHandle` sam jest `Future`. `.await` czeka na koniec taska i zwraca `Result<String, JoinError>`. `Err` pojawia się, gdy task spanikował albo został anulowany. |
+| `.unwrap()` | Wyciąga wartość z `Ok`, a przy `Err` kończy program paniką. W przykładzie wystarczy, w handlerze lepiej obsłużyć błąd przez `?` albo `match`. |
+| `println!("{message}")` | Makro, które wypisuje tekst na standardowe wyjście z nową linią. |
+| `tokio::join!(a, b)` | Makro, które popycha kilka `Future` naraz w tym samym tasku i czeka, aż skończą się wszystkie. Zwraca krotkę wyników w tej samej kolejności. |
+| `let (first, second) = ...;` | Destrukturyzacja krotki: pierwszy element trafia do `first`, drugi do `second`. |
+
+### spawn kontra join!
+
+| | `tokio::spawn` | `tokio::join!` |
+| --- | --- | --- |
+| Gdzie biegnie praca | Nowy, osobny task, może na innym wątku | W bieżącym tasku, przeplatana na jednym wątku |
+| Wymóg `'static` | Tak, stąd `async move` | Nie, może pożyczać zmienne lokalne |
+| Wymóg `Send` | Tak | Nie dla samych `Future` (tylko jeśli cały task idzie do `spawn`) |
+| Co zwraca | `JoinHandle<T>`, a po `.await` `Result<T, JoinError>` | Krotkę `(A, B, ...)` gotowych wartości |
+| Kiedy | Praca w tle, która ma żyć niezależnie | Kilka zapytań, na których wynik czekasz w tym miejscu |
+
+Gdy każde z równoległych wywołań zwraca `Result`, `tokio::try_join!` przerywa przy pierwszym `Err` i zwraca go, a przy sukcesie daje krotkę wartości z `Ok`.
 
 ## Pułapki async
 
@@ -74,8 +161,34 @@ Zapomniane `.await` daje ostrzeżenie kompilatora i brak efektu, bo `Future` jes
   </Side>
 </Compare>
 
+`spawn_blocking` przyjmuje zwykłą closure, a nie blok async, i też zwraca `JoinHandle`:
+
+```rust
+async fn hash_password(raw: String) -> String {
+    tokio::task::spawn_blocking(move || slow_hash(&raw))
+        .await
+        .unwrap()
+}
+```
+
+`move || slow_hash(&raw)` to closure bez argumentów (puste `||`), która przejmuje `raw` na własność i woła synchroniczną funkcję `slow_hash` na osobnym wątku. Składnię closure opisuje [[closures-and-iterators]].
+
 ## Future nie jest Send
 
 <Callout tone="fact">
 Task może wznowić się po `.await` na innym wątku, więc wszystko, co trzyma przez `.await`, musi być `Send`. `Rc`, `std::sync::MutexGuard` albo `&` do typu bez `Sync` (na przykład `RefCell`) trzymane w poprzek `.await` sprawiają, że `Future` nie jest `Send`, a `tokio::spawn` go odrzuci. Pożyczka do zmiennej spoza taska (na przykład lokalnej funkcji, która woła `tokio::spawn`) łamie dodatkowo wymóg `'static`. Skróć zakres zmiennej do bloku przed `.await` albo zmień typ, na przykład `Rc` na `Arc` ([[arc-clone-shared-state]]).
 </Callout>
+
+Skrócenie zakresu wygląda tak. Guard znika na końcu wewnętrznego bloku `{ ... }`, więc w chwili `.await` funkcja już go nie trzyma:
+
+```rust
+async fn record_and_notify(sold: &std::sync::Mutex<Vec<u64>>, ticket_id: u64) {
+    {
+        let mut list = sold.lock().unwrap();
+        list.push(ticket_id);
+    } // tu guard jest zwalniany
+    send_notification(ticket_id).await;
+}
+```
+
+Para klamer bez słowa kluczowego to zwykły blok. Zmienne zadeklarowane w środku żyją tylko do jego końca, a `lock()` i guard opisuje [[arc-clone-shared-state]].

@@ -1,0 +1,765 @@
+---
+title: "Trait i impl X for Y"
+type: note
+description: "Czym jest trait, jak czytać impl Trait for Type słowo po słowie, czym różni się od impl Type i które traity biblioteki standardowej spotkasz codziennie."
+tags: [rust, syntax, traits, impl, from-into, derive]
+created: 2026-11-28
+order: 4
+related: [syntax-symbols, methods-and-self, generics-and-trait-bounds, macros-and-attributes, lifetimes-reading, traits-as-ports, error-layers-with-thiserror, result-and-question-mark, structs-enums-and-matching, closures-and-iterators, arc-clone-shared-state, modules-and-visibility]
+references:
+  - title: The Rust Programming Language
+    url: https://doc.rust-lang.org/book/
+    kind: book
+  - title: The Rust Reference
+    url: https://doc.rust-lang.org/reference/
+    kind: docs
+  - title: Rust by Example
+    url: https://doc.rust-lang.org/rust-by-example/
+    kind: docs
+  - title: Rust standard library
+    url: https://doc.rust-lang.org/std/
+    kind: docs
+---
+
+## Co to jest trait
+
+Trait to nazwany zestaw zachowań, który typ obiecuje spełnić. Definicja traitu mówi „każdy typ z tym traitem ma metodę `describe`, która zwraca `String`”. Implementacja mówi „`Reservation` spełnia tę obietnicę, a oto jak”. Kod, który zna tylko trait, może pracować z każdym typem, który go implementuje.
+
+```rust
+pub trait Describe {
+    fn describe(&self) -> String;
+}
+```
+
+To cała definicja traitu `Describe`. Ma jedną metodę wymaganą. Średnik zamiast ciała `{ ... }` znaczy „tu jest tylko sygnatura, ciało dostarczy każdy typ osobno”.
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `pub` | trait widać poza modułem, w którym go zdefiniowano |
+| `trait Describe` | słowo kluczowe `trait` i nazwa kontraktu, zwyczajowo w PascalCase |
+| `{ ... }` | lista elementów kontraktu: metody, typy asocjowane, stałe |
+| `fn describe(&self) -> String;` | metoda wymagana: wywołuje się ją na wartości (`&self`), zwraca `String`, ciała brak |
+
+Sygnatury w traicie czyta się tak samo jak w bloku `impl`, a formy `self` opisuje [[methods-and-self]].
+
+## impl Trait for Type słowo po słowie
+
+```rust
+pub struct Reservation {
+    id: u64,
+    resource: String,
+    seats: u32,
+}
+
+impl Describe for Reservation {
+    fn describe(&self) -> String {
+        format!("rezerwacja #{} na {} ({} miejsc)", self.id, self.resource, self.seats)
+    }
+}
+```
+
+Linię `impl Describe for Reservation` czyta się od lewej:
+
+| Słowo | Znaczenie | Po polsku |
+| --- | --- | --- |
+| `impl` | „tu zaczyna się implementacja” | „oto implementacja...” |
+| `Describe` | który kontrakt (trait) jest spełniany | „...kontraktu `Describe`...” |
+| `for` | dla jakiego typu | „...dla typu...” |
+| `Reservation` | typ, który od teraz ma metodę `describe` | „...`Reservation`” |
+
+Całość: „oto implementacja kontraktu `Describe` dla typu `Reservation`”. W ciele bloku trzeba podać każdą metodę wymaganą, z dokładnie tą sygnaturą, co w traicie. Metody w bloku traitu nie mają `pub`: są tak widoczne jak sam trait.
+
+`format!` to makro (wykrzyknik), które składa `String` z szablonu: każde `{}` zastępuje kolejny argument. `println!` robi to samo i wypisuje wynik, zob. [[macros-and-attributes]].
+
+### Dwa znaczenia for
+
+| Miejsce | Przykład | Znaczenie |
+| --- | --- | --- |
+| po `impl Trait` | `impl Describe for Reservation` | „dla typu”: wskazuje typ, który dostaje implementację |
+| na początku pętli | `for r in reservations { ... }` | „dla każdego elementu”: pętla po iteratorze, zob. [[expressions-and-control-flow]] |
+
+To samo słowo kluczowe, dwie niezwiązane role. Rozpoznasz je po tym, co stoi przed nim: po `impl Nazwa` to zawsze „dla typu”.
+
+### Czytanie typowych linii
+
+| Linia | Jak ją przeczytać |
+| --- | --- |
+| `impl Display for Reservation` | naucz `Reservation`, jak się wypisać przez `{}` |
+| `impl Clone for Ticket` | naucz `Ticket`, jak zrobić swoją kopię |
+| `impl From<ReservationRow> for Reservation` | naucz `Reservation`, jak powstać z `ReservationRow` |
+| `impl From<sqlx::Error> for StoreError` | naucz `StoreError`, jak powstać z błędu `sqlx`, dzięki temu działa `?` |
+| `impl IntoResponse for ApiError` | naucz `ApiError`, jak zamienić się w odpowiedź _HTTP_ (trait z Axum) |
+| `impl ReservationStore for SqlStore` | `SqlStore` spełnia port `ReservationStore`, zob. [[traits-as-ports]] |
+| `impl Iterator for SeatNumbers` | `SeatNumbers` umie podawać kolejne elementy, więc działa w `for` |
+
+Wzorzec `impl From<A> for B` warto zapamiętać szczególnie: typ po `for` (`B`) jest tym, który się buduje, a typ w nawiasach ostrych (`A`) jest źródłem. Strzałka konwersji biegnie od `A` do `B`.
+
+## impl Type kontra impl Trait for Type
+
+<Compare>
+  <Side title="impl Reservation" kicker="Własne metody" icon="BookOpen">
+  Dokleja funkcje i metody, które należą tylko do tego typu: `new`, `confirm`, `summary`. Nie ma kontraktu, więc nazwy i sygnatury wybierasz dowolnie. Wolno go napisać tylko w skrzynce, która definiuje typ. Metody działają bez dodatkowego `use` dla traitu; widoczność poza modułem daje `pub`, zob. [[modules-and-visibility]].
+  </Side>
+  <Side title="impl Describe for Reservation" kicker="Kontrakt" icon="Shield">
+  Spełnia kontrakt zdefiniowany gdzie indziej. Nazwy i sygnatury dyktuje trait, a kompilator sprawdza, że niczego nie brakuje. Dzięki temu `Reservation` można podać funkcji, która przyjmuje „cokolwiek z `Describe`”. Metody działają tylko wtedy, gdy trait jest w zasięgu przez `use`.
+  </Side>
+</Compare>
+
+```rust
+impl Reservation {
+    pub fn new(id: u64, resource: impl Into<String>, seats: u32) -> Self {
+        Self { id, resource: resource.into(), seats }
+    }
+}
+
+impl Describe for Reservation {
+    fn describe(&self) -> String {
+        format!("#{} {}", self.id, self.resource)
+    }
+}
+
+fn log_item(item: &impl Describe) {
+    println!("{}", item.describe());
+}
+
+let r = Reservation::new(1, "sala A", 2);
+log_item(&r);
+```
+
+`log_item` nie wie nic o `Reservation`. Przyjmuje referencję do czegokolwiek, co implementuje `Describe`. Zapis `&impl Describe` jest skrótem dla generyka z ograniczeniem, opisanym w [[generics-and-trait-bounds]]. Gdyby `describe` stało w zwykłym `impl Reservation`, funkcja `log_item` nie mogłaby go wymagać, bo nie istniałby kontrakt, do którego można się odwołać.
+
+## Porównanie z interfejsem TypeScript
+
+Najbliższym odpowiednikiem traitu w TypeScript jest `interface`. Podobieństwo kończy się na „zestaw metod, które typ musi mieć”.
+
+| Cecha | TypeScript `interface` | Rust `trait` |
+| --- | --- | --- |
+| Jak typ spełnia kontrakt | strukturalnie: wystarczy mieć pasujący kształt | jawnie: tylko przez `impl Trait for Type` |
+| Gdzie pisze się implementację | w klasie, przy jej definicji (`implements`) | w osobnym bloku, także daleko od definicji typu |
+| Kontrakt dla cudzego typu | nie dopiszesz metody do `string` (poza łataniem prototypu) | własny trait wolno zaimplementować dla `String`, `u64`, `Vec<T>` |
+| Metody z ciałem | nie, interfejs ma same sygnatury | tak, metody domyślne |
+| Pola | tak, interfejs opisuje też pola | nie, trait opisuje tylko zachowanie |
+| Funkcje bez instancji | brak odpowiednika w interfejsie | tak, na przykład `fn new() -> Self` w traicie |
+| Wywołanie | zawsze dynamiczne, przez obiekt | domyślnie statyczne (generyk), dynamiczne tylko przez `dyn Trait` |
+| Istnieje w działaniu programu | nie, znika po kompilacji | jako generyk znika, jako `dyn` zostawia tablicę metod |
+
+Najważniejsze różnice to dwie pierwsze linie. Typ ma metodę `describe` z dokładnie tą sygnaturą, ale nie napisał `impl Describe for ...`, więc nie spełnia `Describe`. W zamian implementację da się dopisać później, w innym pliku, nawet dla typu z biblioteki.
+
+```rust
+impl Describe for u64 {
+    fn describe(&self) -> String {
+        format!("liczba {self}")
+    }
+}
+
+println!("{}", 42u64.describe());
+```
+
+Własny trait `Describe` dostał implementację dla wbudowanego `u64`. W TypeScript odpowiednikiem byłoby dopisanie metody do `Number.prototype`. W Rust to zwykła, bezpieczna operacja, ograniczona regułą sierot opisaną niżej.
+
+## Metody domyślne
+
+Trait może dać metodzie ciało. Typ, który implementuje trait, dostaje ją za darmo, ale może ją nadpisać.
+
+```rust
+pub trait Describe {
+    fn describe(&self) -> String;
+
+    fn headline(&self) -> String {
+        let text = self.describe();
+        format!("[{}] {}", text.len(), text)
+    }
+}
+
+impl Describe for Reservation {
+    fn describe(&self) -> String {
+        format!("#{} {}", self.id, self.resource)
+    }
+}
+
+pub struct Ticket {
+    code: String,
+}
+
+impl Describe for Ticket {
+    fn describe(&self) -> String {
+        format!("bilet {}", self.code)
+    }
+
+    fn headline(&self) -> String {
+        format!("BILET: {}", self.code)
+    }
+}
+```
+
+`headline` ma ciało, więc jest metodą domyślną. Wewnątrz woła `self.describe()`, choć nie wie, jaki typ ją implementuje: wystarczy, że kontrakt gwarantuje istnienie `describe`. `Reservation` podaje tylko `describe` i korzysta z domyślnego `headline`. `Ticket` podaje obie i jego `headline` zastępuje domyślne. Implementacja nie może dopisać metody spoza traitu: blok `impl Describe for Ticket` przyjmuje tylko elementy zdefiniowane w `Describe`.
+
+## Trait musi być w zasięgu
+
+Metodę traitu da się wywołać kropką tylko wtedy, gdy sam trait jest zaimportowany w danym pliku.
+
+```rust
+// plik src/report.rs
+use crate::domain::Reservation;
+use crate::domain::Describe;
+
+pub fn line(r: &Reservation) -> String {
+    r.describe()
+}
+```
+
+Bez linii `use crate::domain::Describe;` kompilator zgłasza:
+
+```text
+error[E0599]: no method named `describe` found for reference `&Reservation` in the current scope
+  = help: items from traits can only be used if the trait is in scope
+help: trait `Describe` which provides `describe` is implemented but not in scope; perhaps you want to import it
+  |
+1 + use crate::domain::Describe;
+```
+
+| Część komunikatu | Co mówi |
+| --- | --- |
+| `E0599` | kod błędu „nie ma takiej metody”, `rustc --explain E0599` pokaże opis |
+| `no method named describe found` | kompilator szukał i nie znalazł |
+| `items from traits can only be used if the trait is in scope` | sedno: metoda istnieje, ale trait nie jest zaimportowany |
+| `1 + use crate::domain::Describe;` | gotowa poprawka do wklejenia na początku pliku |
+
+To częsty błąd przy `std::io::Write` (metody `write_all`, `flush`), `std::fmt::Write` (`write!` do `String`) i `futures::StreamExt` (`.next()` na strumieniu). Własne metody z `impl Type` nie potrzebują takiego importu. Ścieżki i `use` opisuje [[modules-and-visibility]].
+
+### Wywołanie pełną ścieżką
+
+```rust
+let a = r.describe();
+let b = Describe::describe(&r);
+let c = <Reservation as Describe>::describe(&r);
+```
+
+Wszystkie trzy linie robią to samo. Zapis z kropką to cukier składniowy dla drugiej formy, a trzecia, `<Typ as Trait>::metoda`, rozstrzyga konflikt, gdy dwa traity mają metodę o tej samej nazwie. `as` ma tu inną rolę niż przy rzutowaniu liczb: znaczy „traktuj ten typ jako implementację tego traitu”.
+
+## derive jako wygenerowany impl
+
+Atrybut `#[derive(...)]` nad typem każe kompilatorowi napisać blok `impl` za ciebie.
+
+```rust
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reservation {
+    id: u64,
+    resource: String,
+    seats: u32,
+}
+```
+
+Wynik dla `Clone` wygląda mniej więcej tak:
+
+```rust
+impl Clone for Reservation {
+    fn clone(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            resource: self.resource.clone(),
+            seats: self.seats.clone(),
+        }
+    }
+}
+```
+
+`derive` składa implementację pole po polu, więc każde pole musi samo implementować dany trait. Struktura z polem typu bez `Clone` nie dostanie `#[derive(Clone)]`. Implementację ręczną piszesz, gdy wersja pole po polu nie pasuje, na przykład `PartialEq`, które porównuje rezerwacje tylko po `id`. Atrybuty i to, jak obejrzeć wygenerowany kod przez `cargo expand`, opisuje [[macros-and-attributes]].
+
+| Trait | Czy da się `derive` | Uwaga |
+| --- | --- | --- |
+| `Debug`, `Clone`, `Copy`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`, `Default` | tak, z biblioteki standardowej | każde pole musi implementować ten trait |
+| `Serialize`, `Deserialize` | tak, z `serde` | zob. [[serde-json]] |
+| `thiserror::Error` | tak, z `thiserror` | zob. [[error-layers-with-thiserror]] |
+| `sqlx::FromRow` | tak, z `sqlx` | mapuje wiersz _SQL_ na struct |
+| `Display`, `From`, `Iterator`, `Drop` | nie | piszesz `impl` ręcznie albo przez makro z biblioteki |
+
+## Traity z biblioteki standardowej
+
+Tych traitów używasz codziennie, często bez pisania ich nazwy. `println!`, `==`, `for`, `?` i `.clone()` działają właśnie dzięki nim.
+
+| Trait | Co daje | Jak go dostać | Gdzie go widzisz |
+| --- | --- | --- | --- |
+| `Debug` | wypisanie dla programisty przez `{:?}` i `{:#?}` | `derive` | logi, `dbg!`, `assert_eq!` przy porażce |
+| `Display` | wypisanie dla człowieka przez `{}`, plus darmowe `.to_string()` | ręczny `impl` | komunikaty, `format!`, błędy z `thiserror` |
+| `Clone` | jawna kopia przez `.clone()` | `derive` | `Arc::clone`, kopia `String` |
+| `Copy` | niejawna kopia przy przypisaniu, bez przenoszenia | `derive`, wymaga `Clone` | `u64`, `bool`, `char`, małe struktury z samych liczb |
+| `PartialEq` | operator `==` i `!=` | `derive` | `assert_eq!`, porównania w testach |
+| `Eq` | znacznik: równość jest pełna (każda wartość równa sobie) | `derive`, wymaga `PartialEq` | klucze `HashMap`, typy bez `f64` |
+| `PartialOrd`, `Ord` | `<`, `>`, `.sort()`, `.max()` | `derive` | sortowanie, `BTreeMap` |
+| `Hash` | liczenie skrótu wartości | `derive` | klucz w `HashMap` i `HashSet` (razem z `Eq`) |
+| `Default` | wartość domyślna przez `Default::default()` | `derive` albo ręczny `impl` | `..Default::default()`, `unwrap_or_default()` |
+| `From<T>` | budowanie typu z `T` przez `Typ::from(x)` | ręczny `impl`, `#[from]` w `thiserror` | konwersje, błędy przy `?` |
+| `Into<T>` | zamiana w `T` przez `x.into()` | za darmo z `From` | argumenty `impl Into<String>` |
+| `TryFrom<T>` | konwersja, która może się nie udać, zwraca `Result` | ręczny `impl` | walidacja wejścia, `u32::try_from(x)` |
+| `AsRef<T>` | tania pożyczka jako `&T` | ręczny `impl`, jest dla `String`, `&str`, `PathBuf` | `fn open(path: impl AsRef<Path>)` |
+| `Iterator` | `.next()` i wszystkie adaptery `.map`, `.filter` | ręczny `impl` z typem `Item` | pętla `for`, zob. [[closures-and-iterators]] |
+| `Drop` | kod uruchamiany, gdy wartość wychodzi z zasięgu | ręczny `impl` | zamknięcie połączenia, zwolnienie blokady |
+| `Send` | wartość może przejść do innego wątku | automatycznie | `tokio::spawn`, zob. [[arc-clone-shared-state]] |
+| `Sync` | referencję `&T` mogą dzielić wątki | automatycznie | `Arc<T>` między taskami |
+
+### Debug i Display
+
+```rust
+#[derive(Debug)]
+pub struct Reservation {
+    id: u64,
+    resource: String,
+}
+
+let r = Reservation { id: 7, resource: "sala A".to_string() };
+println!("{:?}", r);   // Reservation { id: 7, resource: "sala A" }
+println!("{:#?}", r);  // to samo, w wielu liniach z wcięciami
+// println!("{}", r);  // błąd: Reservation nie implementuje Display
+```
+
+`{:?}` używa `Debug`, a `{}` używa `Display`. `Debug` da się wygenerować, bo jego format jest mechaniczny. `Display` jest tekstem dla człowieka, więc kompilator nie zgaduje, jak ma wyglądać, i trzeba go napisać. Pełny przykład jest w sekcji „Przykład: Display dla rezerwacji”.
+
+### Clone i Copy
+
+```rust
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SeatId(u32);
+
+#[derive(Debug, Clone)]
+pub struct Ticket {
+    seat: SeatId,
+    holder: String,
+}
+
+let a = SeatId(12);
+let b = a;            // Copy: a nadal działa
+println!("{:?} {:?}", a, b);
+
+let t1 = Ticket { seat: a, holder: "Ala".to_string() };
+let t2 = t1.clone();  // Clone: jawna kopia, String też kopiowany
+let t3 = t1;          // przeniesienie: t1 od tej chwili niedostępne
+```
+
+`SeatId` zawiera tylko `u32`, więc może być `Copy`: przypisanie kopiuje bity i obie zmienne zostają ważne. `Ticket` ma `String`, który trzyma dane na stercie, więc nie może być `Copy`. Kopia wymaga jawnego `.clone()`, a samo przypisanie przenosi własność. Szczegóły przenoszenia są w [[ownership-and-borrowing]].
+
+### PartialEq, Eq i Hash
+
+```rust
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct OrderId(u64);
+
+let mut totals: HashMap<OrderId, u64> = HashMap::new();
+totals.insert(OrderId(1), 4_500);
+```
+
+Klucz `HashMap` musi implementować `Eq` i `Hash`. `PartialEq` dopuszcza wartości, które nie są równe same sobie: `f64::NAN == f64::NAN` daje `false`. Dlatego `f64` ma `PartialEq`, ale nie `Eq`, i nie może być kluczem mapy. `4_500` to liczba 4500, a podkreślnik tylko rozdziela cyfry, zob. [[variables-and-types]].
+
+### Default
+
+```rust
+#[derive(Debug, Default)]
+pub struct SearchFilter {
+    city: Option<String>,
+    min_seats: u32,
+    only_open: bool,
+}
+
+let filter = SearchFilter { min_seats: 2, ..Default::default() };
+```
+
+`derive(Default)` ustawia każde pole na jego wartość domyślną: `None`, `0`, `false`, pusty `String`. `..Default::default()` w literale uzupełnia pola, których nie podano, zob. [[methods-and-self]].
+
+### Drop
+
+```rust
+pub struct SeatLock {
+    seat: String,
+}
+
+impl Drop for SeatLock {
+    fn drop(&mut self) {
+        println!("zwalniam blokadę miejsca {}", self.seat);
+    }
+}
+
+fn reserve() {
+    let _lock = SeatLock { seat: "A12".to_string() };
+    println!("rezerwuję");
+} // tu wywołuje się drop: „zwalniam blokadę miejsca A12”
+```
+
+`drop` woła kompilator, gdy wartość wychodzi z zasięgu. Sam go nie wywołujesz. Na tym mechanizmie działa zamykanie plików, oddawanie połączenia do puli i zwalnianie `MutexGuard`. Zmienna `_lock` z podkreślnikiem żyje do końca bloku, a samo `_` zrzuciłoby wartość od razu.
+
+### Send i Sync
+
+`Send` i `Sync` to traity znacznikowe (_marker traits_): nie mają metod, opisują tylko właściwość typu. Kompilator nadaje je automatycznie, gdy wszystkie pola je mają. `Rc<T>` nie jest `Send`, więc nie przejdzie do `tokio::spawn`, a `Arc<T>` jest. `Copy` i `Eq` też są znacznikami, z tą różnicą, że podajesz je przez `derive`.
+
+## From i Into
+
+`From` i `Into` to para traitów do konwersji, która nie może się nie udać. Implementujesz tylko `From`, a `Into` dostajesz za darmo.
+
+```rust
+pub struct ReservationRow {
+    id: i64,
+    resource: String,
+    seats: i32,
+}
+
+impl From<ReservationRow> for Reservation {
+    fn from(row: ReservationRow) -> Self {
+        Self {
+            id: row.id as u64,
+            resource: row.resource,
+            seats: row.seats as u32,
+        }
+    }
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `impl From<ReservationRow>` | implementacja traitu `From` z parametrem `ReservationRow`, czyli „z wiersza” |
+| `for Reservation` | dla typu `Reservation`, czyli to `Reservation` będzie budowane |
+| `fn from(row: ReservationRow) -> Self` | jedyna metoda traitu: bierze źródło na własność, zwraca nowy typ |
+| `Self { ... }` | literał `Reservation`, bo w tym bloku `Self` to `Reservation` |
+| `row.id as u64` | rzutowanie liczby `i64` na `u64`, zob. [[variables-and-types]] |
+| `resource: row.resource` | przeniesienie `String` z wiersza, bez kopii, bo `row` jest nasze |
+
+Po tej implementacji działają dwa zapisy:
+
+```rust
+let a = Reservation::from(row1);
+let b: Reservation = row2.into();
+```
+
+`Reservation::from(row1)` woła funkcję asocjowaną traitu `From`. `row2.into()` woła `Into`, którego nie napisałeś. W bibliotece standardowej jest implementacja ogólna (_blanket impl_):
+
+```rust
+impl<T, U> Into<U> for T
+where
+    U: From<T>,
+{
+    fn into(self) -> U {
+        U::from(self)
+    }
+}
+```
+
+Czytaj: „dla każdego typu `T` i każdego `U`, jeśli `U` umie powstać z `T`, to `T` umie zamienić się w `U`”. Jedna linia `impl From<ReservationRow> for Reservation` uruchamia więc też `ReservationRow: Into<Reservation>`. Przy `.into()` kompilator musi wiedzieć, na jaki typ zamieniasz, stąd adnotacja `let b: Reservation`. Składnię `impl<T, U>` i `where` rozkłada [[generics-and-trait-bounds]].
+
+### From a znak zapytania
+
+Operator `?` przy błędzie wywołuje `From::from` na błędzie, zanim go zwróci. Dzięki temu funkcja może zwracać własny typ błędu, a w środku używać `?` na cudzych.
+
+```rust
+use std::num::ParseIntError;
+
+#[derive(Debug)]
+pub enum TicketError {
+    BadNumber(ParseIntError),
+    SoldOut,
+}
+
+impl From<ParseIntError> for TicketError {
+    fn from(err: ParseIntError) -> Self {
+        TicketError::BadNumber(err)
+    }
+}
+
+fn parse_seats(input: &str) -> Result<u32, TicketError> {
+    let n: u32 = input.parse()?;   // ParseIntError -> TicketError przez From
+    if n == 0 {
+        return Err(TicketError::SoldOut);
+    }
+    Ok(n)
+}
+```
+
+`input.parse()` zwraca `Result<u32, ParseIntError>`. Przy błędzie `?` robi `return Err(TicketError::from(err))`. Bez `impl From<ParseIntError> for TicketError` kompilator zgłosi, że `?` nie umie zamienić jednego błędu w drugi. Atrybut `#[from]` z `thiserror` generuje dokładnie taki blok, zob. [[error-layers-with-thiserror]] i [[result-and-question-mark]]. Tam też jest ręczny `impl From<ReservationServiceError> for ApiError`, który decyduje, co pokazać klientowi.
+
+### TryFrom dla konwersji, która może zawieść
+
+```rust
+pub struct Seats(u32);
+
+impl TryFrom<i64> for Seats {
+    type Error = String;
+
+    fn try_from(value: i64) -> Result<Self, Self::Error> {
+        if (1..=10).contains(&value) {
+            Ok(Seats(value as u32))
+        } else {
+            Err(format!("liczba miejsc poza zakresem: {value}"))
+        }
+    }
+}
+
+let ok = Seats::try_from(4);
+let bad: Result<Seats, String> = 42i64.try_into();
+```
+
+`TryFrom` różni się od `From` tym, że zwraca `Result`. Linia `type Error = String;` to typ asocjowany: implementacja wybiera, jaki błąd zwraca, a sygnatura odwołuje się do niego przez `Self::Error`. `TryInto` przychodzi za darmo, tak samo jak `Into` z `From`. W edycji 2021 `TryFrom` i `TryInto` są w prelude, więc nie trzeba ich importować.
+
+## Typy asocjowane
+
+Trait może zostawić implementacji wybór typu. Robi to linią `type Nazwa;` w definicji.
+
+```rust
+pub trait Iterator {
+    type Item;
+    fn next(&mut self) -> Option<Self::Item>;
+    // plus kilkadziesiąt metod domyślnych: map, filter, collect...
+}
+```
+
+To uproszczona definicja `Iterator` z biblioteki standardowej. `type Item;` mówi „każda implementacja poda, jakiego typu elementy zwraca”. `Self::Item` w sygnaturze `next` odwołuje się do tego wyboru.
+
+```rust
+pub struct SeatNumbers {
+    next: u32,
+    last: u32,
+}
+
+impl Iterator for SeatNumbers {
+    type Item = u32;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.next > self.last {
+            return None;
+        }
+        let current = self.next;
+        self.next += 1;
+        Some(current)
+    }
+}
+
+for seat in (SeatNumbers { next: 1, last: 3 }) {
+    println!("miejsce {seat}");
+}
+let even: Vec<u32> = SeatNumbers { next: 1, last: 10 }.filter(|s| s % 2 == 0).collect();
+```
+
+`type Item = u32;` ustala typ elementu. `next` zwraca `Some(liczba)`, dopóki są miejsca, a potem `None`, co kończy pętlę `for`. Po napisaniu jednej metody `next` typ dostaje całą resztę: `.filter`, `.map`, `.collect` są metodami domyślnymi traitu `Iterator`. `|s| s % 2 == 0` to domknięcie, które zostawia parzyste numery: `filter` podaje mu referencję `&u32`, a `%` działa także na referencji do liczby. `.collect()` składa wynik w `Vec<u32>` z adnotacji, zob. [[closures-and-iterators]]. Nawiasy wokół `SeatNumbers { ... }` w pętli są potrzebne, bo bez nich parser wziąłby `{` za początek ciała pętli.
+
+### Typ asocjowany czy parametr generyczny
+
+| | Typ asocjowany `type Item;` | Parametr `trait From<T>` |
+| --- | --- | --- |
+| Ile implementacji dla jednego typu | jedna: `SeatNumbers` ma jeden `Item` | wiele: `Reservation` może mieć `From<ReservationRow>` i `From<NewReservation>` |
+| Kto wybiera typ | implementacja, raz | użytkownik traitu, przy każdym `impl` |
+| Zapis w ograniczeniu | `I: Iterator<Item = u32>` | `T: From<ReservationRow>` |
+
+Iterator zwraca jeden rodzaj elementów, więc `Item` jest typem asocjowanym. Typ może powstać z wielu źródeł, więc `From` ma parametr.
+
+### Stałe asocjowane
+
+```rust
+pub trait Entity {
+    const TABLE: &'static str;
+
+    fn select_ids() -> String {
+        format!("SELECT id FROM {}", Self::TABLE)
+    }
+}
+
+impl Entity for Reservation {
+    const TABLE: &'static str = "reservations";
+}
+
+impl Entity for Ticket {
+    const TABLE: &'static str = "tickets";
+}
+
+let sql = Reservation::select_ids();
+```
+
+`const TABLE: &'static str;` to stała, której wartość podaje każda implementacja. `&'static str` to tekst wpisany w program, ważny przez cały czas działania, zob. [[lifetimes-reading]]. `select_ids` nie ma `self`, więc to funkcja asocjowana traitu: wołasz ją przez `Reservation::select_ids()`, a `Self::TABLE` daje stałą właściwego typu.
+
+## Supertraity
+
+Trait może wymagać, by typ implementował najpierw inny trait. Zapisuje się to dwukropkiem po nazwie.
+
+```rust
+use std::fmt::Display;
+
+pub trait Summary: Display {
+    fn summary(&self) -> String {
+        format!("> {}", self)
+    }
+}
+```
+
+`Summary: Display` czytaj „`Summary` wymaga `Display`”. Typ bez `Display` nie może implementować `Summary`. W zamian metoda domyślna może użyć `{}` z `self`, bo kontrakt gwarantuje, że `Display` istnieje.
+
+```rust
+#[async_trait]
+pub trait ReservationStore: Send + Sync {
+    async fn find(&self, id: u64) -> Result<Option<Reservation>, StoreError>;
+}
+```
+
+`+` łączy kilka wymagań: każdy adapter `ReservationStore` musi być też `Send` i `Sync`, czyli bezpieczny do dzielenia między wątkami. Serwis trzyma go w `Arc<dyn ReservationStore>` i oddaje taskom, więc bez tego wymogu kompilator odrzuciłby cały program. Pełny kontekst portu i `#[async_trait]` jest w [[traits-as-ports]].
+
+Supertrait przypomina `interface A extends B` z TypeScript, z jedną różnicą: `impl Summary for X` nie implementuje `Display` za ciebie. Trzeba napisać osobno `impl Display for X`.
+
+## Reguła sierot
+
+Implementację `impl Trait for Type` wolno napisać, gdy trait albo typ pochodzi z twojej skrzynki (crate). Implementacja cudzego traitu dla cudzego typu jest zabroniona. Nazwa reguły (_orphan rule_) pochodzi od takiej „osieroconej” implementacji, która nie należy do żadnej ze stron.
+
+| Trait | Typ | Przykład | Wolno |
+| --- | --- | --- | --- |
+| twój | twój | `impl Describe for Reservation` | tak |
+| twój | cudzy | `impl Describe for u64` | tak |
+| cudzy | twój | `impl Display for Reservation` | tak |
+| cudzy | cudzy | `impl Display for Vec<Reservation>` | nie |
+
+Gdyby dwie biblioteki mogły zaimplementować `Display` dla `Vec<T>`, program używający obu miałby dwie sprzeczne implementacje i kompilator nie wiedziałby, którą wybrać. Reguła gwarantuje, że dla pary trait i typ istnieje najwyżej jedna implementacja. Próba łamania reguły daje:
+
+```text
+error[E0117]: only traits defined in the current crate can be implemented for types defined outside of the crate
+```
+
+### Obejście przez newtype
+
+```rust
+use std::fmt;
+
+pub struct Reservations(pub Vec<Reservation>);
+
+impl fmt::Display for Reservations {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for r in &self.0 {
+            writeln!(f, "#{} {}", r.id, r.resource)?;
+        }
+        Ok(())
+    }
+}
+
+let list = Reservations(vec![r1, r2]);
+println!("{list}");
+```
+
+`Reservations` to newtype: krotkowa struktura z jednym polem, która jest twoim typem. `Display` jest cudzy, ale typ już nie, więc reguła przepuszcza implementację. `self.0` czyta pierwsze (i jedyne) pole krotkowej struktury, a `&self.0` pożycza wektor do pętli. Koszt w działaniu programu wynosi zero, bo newtype ma tę samą reprezentację co pole, zob. [[structs-enums-and-matching]]. `writeln!` działa jak `write!`, ale dodaje znak nowej linii. `?` przerywa pętlę przy błędzie zapisu, a `Ok(())` kończy metodę bez błędu. `vec![r1, r2]` buduje `Vec` z dwóch elementów, zob. [[macros-and-attributes]]. Sygnaturę `fmt` rozkłada sekcja „Przykład: Display dla rezerwacji”.
+
+## Przykład: Display dla rezerwacji
+
+```rust
+use std::fmt;
+
+pub struct Reservation {
+    id: u64,
+    resource: String,
+    seats: u32,
+    confirmed: bool,
+}
+
+impl fmt::Display for Reservation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let status = if self.confirmed { "potwierdzona" } else { "wstępna" };
+        write!(f, "#{} {} x{} ({})", self.id, self.resource, self.seats, status)
+    }
+}
+
+let r = Reservation { id: 7, resource: "sala A".into(), seats: 2, confirmed: true };
+println!("{r}");                 // #7 sala A x2 (potwierdzona)
+let text: String = r.to_string();
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `use std::fmt;` | importuje moduł `fmt`, żeby pisać `fmt::Display` zamiast pełnej ścieżki |
+| `impl fmt::Display for Reservation` | naucz `Reservation` wypisywać się przez `{}` |
+| `fn fmt(&self, ...)` | jedyna wymagana metoda; nazwa i sygnatura pochodzą z traitu |
+| `f: &mut fmt::Formatter<'_>` | miejsce, do którego piszesz tekst, pożyczone do zapisu |
+| `<'_>` | anonimowy czas życia: „jakiś, niech kompilator dobierze”, zob. [[lifetimes-reading]] |
+| `-> fmt::Result` | wynik zapisu, alias na `Result<(), fmt::Error>` |
+| `if ... { ... } else { ... }` | `if` jako wyrażenie zwraca tekst, zob. [[expressions-and-control-flow]] |
+| `write!(f, ...)` | makro jak `format!`, ale pisze do `f` i zwraca `fmt::Result`, więc bez `;` staje się wynikiem metody |
+| `r.to_string()` | darmowe, bo każdy typ z `Display` dostaje `ToString` przez implementację ogólną |
+
+`Display` nie zwraca `String`. Pisze do formattera, żeby `format!`, `println!` i logi mogły składać tekst bez tworzenia pośrednich napisów. Implementację ogólną `impl<T: Display> ToString for T` czyta się słowo po słowie w [[generics-and-trait-bounds]].
+
+## Przykład: From dla wiersza i cały przepływ
+
+```rust
+use std::fmt;
+
+#[derive(Debug)]
+pub struct ReservationRow {
+    pub id: i64,
+    pub resource: String,
+    pub seats: i32,
+    pub confirmed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reservation {
+    id: u64,
+    resource: String,
+    seats: u32,
+    confirmed: bool,
+}
+
+impl From<ReservationRow> for Reservation {
+    fn from(row: ReservationRow) -> Self {
+        Self {
+            id: row.id as u64,
+            resource: row.resource,
+            seats: row.seats as u32,
+            confirmed: row.confirmed,
+        }
+    }
+}
+
+impl fmt::Display for Reservation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "#{} {} x{}", self.id, self.resource, self.seats)
+    }
+}
+
+fn load(rows: Vec<ReservationRow>) -> Vec<Reservation> {
+    rows.into_iter().map(Reservation::from).collect()
+}
+
+fn main() {
+    let rows = vec![
+        ReservationRow { id: 1, resource: "sala A".into(), seats: 2, confirmed: true },
+        ReservationRow { id: 2, resource: "sala B".into(), seats: 4, confirmed: false },
+    ];
+    for r in load(rows) {
+        println!("{r}");
+    }
+}
+```
+
+<Steps>
+  <Step title="Wiersz z bazy">
+  `ReservationRow` ma typy, jakie zwraca baza: `i64` i `i32`. Pola są `pub`, bo wiersz to zwykły pojemnik na dane.
+  </Step>
+  <Step title="From buduje typ domenowy">
+  `impl From<ReservationRow> for Reservation` to jedyne miejsce, które zna oba kształty i zamienia liczby na typy domeny.
+  </Step>
+  <Step title="Funkcja jako argument">
+  `.map(Reservation::from)` podaje funkcję asocjowaną traitu bez nawiasów, jako wartość. To skrót od `.map(|row| Reservation::from(row))`, zob. [[closures-and-iterators]].
+  </Step>
+  <Step title="collect składa wektor">
+  `.collect()` wie z typu zwracanego `Vec<Reservation>`, co zbudować.
+  </Step>
+  <Step title="Display wypisuje">
+  `println!("{r}")` wywołuje `fmt` z `impl Display` dla każdej rezerwacji.
+  </Step>
+</Steps>
+
+`derive` dał `Debug`, `Clone` i `PartialEq`, a ręczne bloki `From` i `Display`. Reszta programu korzysta z nich przez `.into()`, `?`, `{}` i `==`, nie wymieniając nazw traitów.
+
+## Typowe błędy kompilatora
+
+| Kod | Komunikat (fragment) | Przyczyna | Poprawka |
+| --- | --- | --- | --- |
+| `E0046` | `not all trait items implemented, missing: describe` | w bloku `impl Trait for Type` brakuje metody wymaganej | dopisz brakującą metodę z sygnaturą z traitu |
+| `E0599` | `no method named describe found` | trait nie jest zaimportowany | `use ścieżka::Describe;` |
+| `E0277` | `Reservation doesn't implement std::fmt::Display` | użyto `{}` albo funkcji wymagającej traitu, którego typ nie ma | napisz `impl Display` albo użyj `{:?}` z `derive(Debug)` |
+| `E0277` | `the trait bound Reservation: Clone is not satisfied` | generyk wymaga traitu, którego typ nie ma | dodaj `Clone` do `derive` |
+| `E0117` | `only traits defined in the current crate can be implemented...` | cudzy trait dla cudzego typu | newtype |
+| `E0407` | `method headline is not a member of trait Describe` | w bloku traitu stoi metoda spoza kontraktu | przenieś ją do `impl Type` |
+| `E0053` | `method describe has an incompatible type for trait` | sygnatura różni się od traitu, na przykład `self` zamiast `&self` | skopiuj sygnaturę z definicji traitu |
+
+Te komunikaty i sposób ich czytania rozwija [[reading-compiler-errors]].

@@ -4,13 +4,16 @@ type: note
 description: "Jak Rust wyraża brak wartości (pusta kolumna, brak wiersza, brak nagłówka) i które kombinatory Option wracają codziennie."
 tags: [rust, option, null-safety]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 5
-related: [rust-80-20-map, structs-enums-and-matching, result-and-question-mark, rust-backend-quiz]
+related: [rust-80-20-map, structs-enums-and-matching, result-and-question-mark, patterns-and-destructuring, generics-and-trait-bounds, closures-and-iterators, methods-and-self, expressions-and-control-flow, syntax-symbols, rust-backend-quiz]
 references:
   - title: The Rust Programming Language
     url: https://doc.rust-lang.org/book/
     kind: book
+  - title: Rust std Option
+    url: https://doc.rust-lang.org/std/option/enum.Option.html
+    kind: docs
 ---
 
 ## Some albo None
@@ -24,6 +27,79 @@ W backendzie `Option` pojawia się tam, gdzie brak jest normalnym stanem, a nie 
 - nagłówek _HTTP_, którego klient nie wysłał.
 
 Różnica wobec [[result-and-question-mark]] jest prosta. `Option` mówi "może nie być", `Result` mówi "próba mogła się nie udać i wiem dlaczego". Brak zamówienia o danym id to `None`. Dopiero serwis decyduje, że dla klienta to błąd "nie znaleziono".
+
+### Definicja w bibliotece standardowej
+
+Cały `Option` to kilka linii w bibliotece standardowej. Poniżej jego definicja (bez atrybutów, które ma w oryginale):
+
+```rust
+pub enum Option<T> {
+    None,
+    Some(T),
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `pub` | Typ jest publiczny, każdy moduł i każdy crate może go użyć. |
+| `enum` | Typ, którego wartość jest dokładnie jednym z wymienionych wariantów. |
+| `Option<T>` | `<T>` to parametr typu (generyk): `T` zastępuje dowolny konkretny typ. `Option<u64>` niesie liczbę, `Option<String>` tekst. Mechanizm opisuje [[generics-and-trait-bounds]]. |
+| `None,` | Wariant bez danych. Przecinek oddziela warianty. |
+| `Some(T),` | Wariant krotkowy: w nawiasach okrągłych jedno pole bez nazwy, typu `T`. |
+
+W _TS_ najbliższy odpowiednik to `T | null`, z tą różnicą, że w Rust nie wyciągniesz `T` bez sprawdzenia wariantu. `Some` i `None` są w prelude (zestaw nazw importowanych automatycznie do każdego pliku), więc piszesz `Some(5)` zamiast `Option::Some(5)`.
+
+### Tworzenie wartości
+
+Wartość `Option` buduje się, pisząc wariant jak wywołanie funkcji. Typ zwykle wynika z kontekstu, a gdy nie wynika, podaje się go po dwukropku.
+
+```rust
+let phone: Option<String> = Some("+48 600 000 000".to_string());
+let fax: Option<String> = None;
+let seats = Some(4);            // kompilator wnioskuje Option<i32>
+let empty: Option<u64> = None;  // samo None nie mówi, jaki jest T, więc typ trzeba podać
+```
+
+`let` tworzy zmienną, `: Option<String>` to adnotacja typu, a `;` kończy instrukcję ([[variables-and-types]]). `.to_string()` zamienia literał tekstowy `&str` na posiadany `String`. Przy `None` kompilator nie ma skąd zgadnąć `T`, dlatego adnotacja jest tam potrzebna, chyba że zmienna trafi później w miejsce o znanym typie.
+
+## Jak wyciągnąć wartość
+
+Zanim dojdziesz do kombinatorów, warto znać trzy podstawowe sposoby rozebrania `Option`. Wszystkie to wzorce (patterns), opisane w [[patterns-and-destructuring]].
+
+```rust
+fn greeting(nickname: Option<String>) -> String {
+    match nickname {
+        Some(name) => format!("Cześć, {name}"),
+        None => "Cześć, gościu".to_string(),
+    }
+}
+
+fn log_phone(phone: &Option<String>) {
+    if let Some(p) = phone {
+        println!("telefon: {p}");
+    }
+}
+
+fn require_id(raw: Option<u64>) -> u64 {
+    let Some(id) = raw else {
+        panic!("brak id");
+    };
+    id
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `fn greeting(nickname: Option<String>) -> String` | Funkcja przyjmuje argument `nickname` typu `Option<String>` i zwraca `String`. `->` wskazuje typ zwracany. |
+| `match nickname { ... }` | Sprawdza wariant. Każda linia `wzorzec => wyrażenie` to gałąź. Kompilator wymaga gałęzi dla każdego wariantu. |
+| `Some(name) =>` | Gdy jest wartość, przypisz ją do nowej zmiennej `name` i wykonaj prawą stronę. |
+| `format!("Cześć, {name}")` | Makro (wykrzyknik oznacza makro) budujące `String`. `{name}` wstawia zmienną o tej nazwie ([[macros-and-attributes]]). |
+| `if let Some(p) = phone { ... }` | Skrót dla `match` z jedną interesującą gałęzią. Gdy `None`, blok się nie wykonuje. |
+| `&Option<String>` | Pożyczka: funkcja tylko patrzy na `Option`, nie zabiera go. Przy `if let Some(p) = phone` zmienna `p` jest wtedy typu `&String`. |
+| `let Some(id) = raw else { ... };` | `let-else`: gdy wzorzec pasuje, `id` istnieje do końca funkcji. Gdy nie pasuje, wykonuje się blok `else`, który nie może dojść do końca: musi przerwać bieżący przebieg (`return`, `panic!`, a w pętli `break` lub `continue`). |
+| `id` w ostatniej linii | Brak średnika: to wartość zwracana z funkcji ([[expressions-and-control-flow]]). |
+
+Jest jeszcze `opt.unwrap()`, który zwraca `T` albo kończy program paniką przy `None`, i `opt.expect("komunikat")`, który robi to samo z czytelnym komunikatem. Zasady, kiedy wolno ich użyć, są te same co dla `Result` i opisuje je [[result-and-question-mark]].
 
 ## Kombinatory
 
@@ -41,6 +117,37 @@ Zamiast pisać `match` przy każdym `Option`, korzysta się z kilku metod. Poni�
 | `as_ref` | `&Option<T>` | `Option<&T>` | Zaglądasz do środka bez zabierania własności. |
 
 Reguła wyboru: jeśli brak ma przerwać operację, przejdź na `Result` przez `ok_or` lub `ok_or_else`. Jeśli brak ma się zamienić w wartość domyślną, użyj `unwrap_or` lub `unwrap_or_default`. Jeśli chcesz tylko przekształcić to, co jest, użyj `map` albo `and_then`.
+
+### Kombinatory w kodzie
+
+Zapis `T -> U` w tabeli oznacza funkcję, którą podajesz jako argument. Najczęściej jest to closure, czyli anonimowa funkcja zapisana w kreskach pionowych. Przykład na wymyślonym kliencie:
+
+```rust
+struct Customer {
+    id: u64,
+    phone: Option<String>,
+    referrer_id: Option<u64>,
+}
+
+fn examples(c: Customer, find_customer: impl Fn(u64) -> Option<Customer>) {
+    let phone_len: Option<usize> = c.phone.as_ref().map(|p| p.len());
+    let referrer: Option<Customer> = c.referrer_id.and_then(|rid| find_customer(rid));
+    let has_phone: bool = c.phone.is_some();
+    let phone: String = c.phone.unwrap_or_default();
+    let label = c.referrer_id.map(|rid| rid.to_string()).unwrap_or("brak".to_string());
+}
+```
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `\|p\| p.len()` | Closure z jednym parametrem `p`. Między kreskami są parametry, po nich ciało. Zwraca długość tekstu. Pełny opis jest w [[closures-and-iterators]]. |
+| `c.phone.as_ref().map(...)` | `as_ref` daje `Option<&String>`, więc `map` dostaje pożyczkę, a `c.phone` zostaje nietknięty i nadaje się do dalszych linii. |
+| `and_then(\|rid\| find_customer(rid))` | Closure sama zwraca `Option<Customer>`, więc `and_then` nie zagnieżdża wyniku. Z `map` wyszedłby `Option<Option<Customer>>`. |
+| `impl Fn(u64) -> Option<Customer>` | Parametr jest dowolną funkcją lub closure o takiej sygnaturze. `impl Trait` w argumencie opisuje [[generics-and-trait-bounds]]. |
+| `unwrap_or_default()` | Przy `None` daje `String::new()`. Ta linia zabiera `c.phone` (move), dlatego stoi po wszystkich liniach, które go tylko pożyczają. |
+| `.map(...).unwrap_or(...)` | Łańcuch: najpierw zamiana `u64` na tekst, potem wartość domyślna. Każda kropka wywołuje metodę na wyniku poprzedniej. |
+
+`unwrap_or("brak".to_string())` buduje tekst zawsze, nawet gdy wartość jest. `unwrap_or_else(|| "brak".to_string())` buduje go tylko przy `None`. `||` to closure bez parametrów. Ta sama różnica dzieli `ok_or` i `ok_or_else`.
 
 ## Option w Result
 
@@ -81,8 +188,74 @@ impl<R: TicketRepo> TicketService<R> {
 
 Repozytorium zwraca `Result<Option<Ticket>, _>`: zewnętrzny `Result` mówi, czy zapytanie się udało, a wewnętrzny `Option`, czy wiersz istnieje. `?` wyciąga `Option` z udanego wyniku, a `ok_or` zamienia `None` na `NotFound`. Ostatnia linia nie ma `?`, bo `ok_or` już zwraca `Result` o typie błędu funkcji.
 
+### Składnia krok po kroku
+
+Każdy fragment snippetu powyżej, w kolejności od góry:
+
+| Fragment | Co znaczy |
+| --- | --- |
+| `#[derive(Debug)]` | Atrybut: kompilator generuje implementację traitu `Debug`, dzięki której wartość da się wypisać przez `{:?}`. Atrybuty i `derive` opisuje [[macros-and-attributes]]. |
+| `enum TicketError { NotFound(u64), Storage(String) }` | Własny enum błędu. `NotFound` niesie id biletu, `Storage` tekst błędu z bazy. |
+| `struct Ticket { id: u64, title: String }` | Struktura z polami nazwanymi. `u64` to liczba całkowita bez znaku, 64 bity ([[variables-and-types]]). |
+| `trait TicketRepo { ... }` | Trait to nazwany zestaw metod, które typ obiecuje mieć, podobnie jak interface w _TS_. Pełny opis jest w [[traits-and-impl]]. |
+| `async fn find(&self, id: u64) -> ...;` | Metoda wymagana. Średnik zamiast ciała w klamrach znaczy "tu tylko sygnatura, ciało da implementacja". `async` znaczy, że wynik trzeba poczekać przez `.await`. |
+| `&self` | Pierwszy parametr metody: pożyczka obiektu, na którym ją wołasz. Odpowiednik `this` tylko do odczytu ([[methods-and-self]]). |
+| `Result<Option<Ticket>, String>` | Generyki się zagnieżdżają: wynik operacji, którego poprawna wartość to "bilet albo nic". |
+| `struct TicketService<R: TicketRepo>` | Struktura z parametrem typu `R`. `R: TicketRepo` to ograniczenie (bound): w miejsce `R` wolno wstawić tylko typ, który implementuje `TicketRepo`. |
+| `impl<R: TicketRepo> TicketService<R>` | Blok metod dla serwisu. Pierwsze `<R: TicketRepo>` deklaruje parametr, drugie `<R>` go używa. Dlaczego są dwa, wyjaśnia [[generics-and-trait-bounds]]. |
+| `self.repo.find(id)` | Kropka sięga do pola `repo`, a potem woła metodę `find`. Rozpisanie na kilka linii, każda zaczynająca się kropką, to tylko formatowanie. |
+| `.await` | Czeka na wynik operacji asynchronicznej ([[async-await]]). Daje `Result<Option<Ticket>, String>`. |
+| `.map_err(TicketError::Storage)` | Zamienia błąd `String` na `TicketError`. Wariant krotkowy enuma jest jednocześnie funkcją `fn(String) -> TicketError`, więc podaje się go bez nawiasów i bez closure. To samo co `.map_err(\|e\| TicketError::Storage(e))`. |
+| `?` | Przy `Err` kończy funkcję i zwraca błąd. Przy `Ok` wyciąga wartość, czyli tutaj `Option<Ticket>`. |
+| `let found = ...;` | Wynik całego łańcucha trafia do zmiennej `found` typu `Option<Ticket>`. |
+| `TicketError::NotFound(id)` | `::` sięga do wariantu wewnątrz enuma. Nawias buduje wartość wariantu z polem `id`. |
+| `found.ok_or(...)` bez średnika | Ostatnie wyrażenie bloku jest jego wartością, więc ten `Result<Ticket, TicketError>` staje się wynikiem funkcji bez słowa `return`. |
+
+Wszystkie symbole z tej tabeli zebrane w jednym miejscu są w [[syntax-symbols]].
+
+## Operator ? na Option
+
+`?` działa także na `Option`, ale tylko w funkcji, która sama zwraca `Option`. Przy `None` funkcja natychmiast zwraca `None`, przy `Some(x)` wyrażenie daje `x`.
+
+```rust
+struct Reservation {
+    seat: Option<String>,
+}
+
+fn seat_row(r: &Reservation) -> Option<char> {
+    let seat = r.seat.as_ref()?;  // &String albo natychmiastowe None
+    seat.chars().next()           // pierwsza litera, np. 'B' z "B12"
+}
+```
+
+`r.seat.as_ref()` daje `Option<&String>`, a `?` zdejmuje `Some`. `seat.chars()` zwraca iterator po znakach, a `.next()` pierwszy z nich jako `Option<char>`, który od razu jest wynikiem funkcji. W funkcji zwracającej `Result` samo `?` na `Option` się nie skompiluje, bo `None` nie niesie błędu. Wtedy wstawia się `ok_or(...)` przed `?`, jak w łańcuchu z sekcji wyżej.
+
 ## as_ref i własność
 
 <Callout tone="warning" title="map przenosi zawartość">
 `map` na `Option<String>` zabiera `String` ze środka, więc po wywołaniu oryginał jest nieważny (move). Gdy potrzebujesz tylko spojrzeć na wartość, użyj `as_ref`, który daje `Option<&String>`, albo `as_deref`, który daje od razu `Option<&str>`. Wtedy `Option` zostaje u właściciela i można go użyć ponownie, na przykład `c.nickname.as_deref().unwrap_or("anonim")` za pożyczką `&Customer`.
 </Callout>
+
+### Przykład za pożyczką
+
+Funkcja dostaje tylko pożyczkę klienta i ma zwrócić nazwę do wyświetlenia. Ta wersja nie zabiera niczego z `Customer`:
+
+```rust
+struct Customer {
+    nickname: Option<String>,
+}
+
+fn display_name(c: &Customer) -> &str {
+    c.nickname.as_deref().unwrap_or("anonim")
+}
+```
+
+`&Customer` to pożyczka tylko do odczytu, a `&str` w wyniku to widok na tekst, który dalej należy do klienta albo jest literałem. Kompilator sam łączy czas życia wyniku z czasem życia `c` (reguła elision z [[lifetimes-reading]]). `as_deref` zamienia `&Option<String>` na `Option<&str>`, a `unwrap_or("anonim")` daje `&str` w obu przypadkach, więc typy gałęzi się zgadzają.
+
+Wersja z `c.nickname.map(|n| n.len())` za tą samą pożyczką się nie skompiluje. Kompilator zgłosi mniej więcej taki błąd:
+
+```text
+error[E0507]: cannot move out of `c.nickname` which is behind a shared reference
+```
+
+Słowa "cannot move out" znaczą, że `map` chce zabrać `String` na własność, a "behind a shared reference" mówi, że masz tylko pożyczkę `&`, więc nie wolno nic zabrać. Poprawka to `c.nickname.as_ref().map(|n| n.len())`. Szersze tło jest w [[ownership-and-borrowing]] i [[reading-compiler-errors]].

@@ -4,9 +4,9 @@ type: note
 description: Jak działają closure, rodzina iter, iter_mut i into_iter oraz pipeline map, filter, collect, także do Result.
 tags: [rust, closures, iterators, collect]
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-11-28
 order: 11
-related: [rust-80-20-map, ownership-and-borrowing, result-and-question-mark, rust-backend-quiz]
+related: [rust-80-20-map, ownership-and-borrowing, result-and-question-mark, rust-backend-quiz, syntax-symbols, variables-and-types, generics-and-trait-bounds, traits-and-impl, macros-and-attributes, patterns-and-destructuring, expressions-and-control-flow, async-await]
 references:
   - title: The Rust Programming Language
     url: https://doc.rust-lang.org/book/
@@ -20,6 +20,92 @@ references:
 Closure to funkcja anonimowa zapisana jako `|argumenty| wyrażenie`. Różni się od zwykłej funkcji tym, że widzi zmienne z otoczenia, w którym powstała. Domyślnie przechwytuje je przez pożyczkę: czyta przez `&`, a gdy zmienia, przez `&mut`. Kompilator sam wybiera najlżejszy sposób, więc closure `|t| t.price_cents > limit` tylko pożycza `limit` i zmienna wciąż należy do funkcji, w której leży.
 
 Słowo `move` przed closure zmienia to zachowanie: każda użyta zmienna zostaje przeniesiona do środka, a closure staje się jej właścicielem. Jest to potrzebne wtedy, gdy closure ma przeżyć funkcję, która je tworzy. Typowy przypadek to zadanie oddane do `tokio::spawn`: pożyczka na zmienną lokalną nie przetrwałaby końca funkcji, więc zadanie dostaje własną wartość, na przykład `async move { ... }`. W zwykłym pipeline na liście `move` nie jest potrzebne.
+
+### Wszystkie formy zapisu
+
+Pionowe kreski `| |` to lista parametrów closure, tak jak nawiasy `( )` w zwykłej funkcji. Po nich stoi ciało: jedno wyrażenie albo blok w klamrach. W _TS_ odpowiednikiem jest funkcja strzałkowa, na przykład `(t) => t.price > limit`.
+
+```rust
+fn main() {
+    let limit = 5_000;
+
+    let no_args = || println!("start");
+    let one_arg = |t: u64| t > limit;
+    let two_args = |a, b| a + b;
+    let typed = |x: u64| -> u64 { x + 100 };
+    let block = |x: u64| {
+        let doubled = x + x;
+        doubled + 1
+    };
+
+    let name = String::from("koncert");
+    let owns_name = move || name.len();
+
+    no_args();
+    println!("{}", one_arg(6_000));      // true
+    println!("{}", two_args(2, 3));      // 5
+    println!("{}", typed(1));            // 101
+    println!("{}", block(4));            // 9
+    println!("{}", owns_name());         // 7
+}
+```
+
+| Zapis | Co znaczy |
+| --- | --- |
+| `let limit = 5_000;` | `_` w literale liczbowym to tylko separator dla oka, `5_000` znaczy 5000 ([[variables-and-types]]). |
+| `\|\| println!("start")` | Closure bez parametrów. Puste kreski odpowiadają pustym nawiasom `()`. |
+| `\|t: u64\| t > limit` | Jeden parametr z jawnym typem po dwukropku. Ciało to jedno wyrażenie bez klamer, a jego wartość (`bool`) jest wynikiem. Pożycza `limit` z otoczenia. |
+| `\|a, b\| a + b` | Dwa parametry rozdzielone przecinkiem, bez typów. Kompilator wylicza je z pierwszego użycia (`two_args(2, 3)`) i od tej chwili są stałe, więc wywołanie z innym typem będzie błędem. |
+| `\|x: u64\| -> u64 { x + 100 }` | Jawny typ wyniku po `->`. Gdy go piszesz, ciało musi być blokiem w klamrach. |
+| `\|x: u64\| { ...; doubled + 1 }` | Ciało jako blok z kilkoma instrukcjami. Ostatnie wyrażenie bez `;` jest wynikiem closure, tak jak w funkcji ([[expressions-and-control-flow]]). |
+| `move \|\| name.len()` | `move` przed kreskami przenosi `name` do closure. Po tej linii `name` w `main` już nie istnieje, a closure jest jego właścicielem. |
+| `one_arg(6_000)` | Closure wołasz jak zwykłą funkcję, nawiasami po nazwie zmiennej. |
+| `println!("{}", x)` | Makro (wykrzyknik) wypisujące tekst. `{}` wstawia wartość przez `Display`, `{scanned}` wstawia zmienną o tej nazwie ([[macros-and-attributes]]). |
+
+Closure ma typ, którego nie da się zapisać w kodzie (każda ma własny, wygenerowany przez kompilator). Dlatego przechowujesz ją w `let` bez adnotacji, a funkcje przyjmują ją przez jeden z traitów `Fn`, `FnMut` albo `FnOnce`, opisanych niżej.
+
+### Fn, FnMut, FnOnce
+
+Każda closure automatycznie implementuje od jednego do trzech traitów. Który dostaje, wynika z tego, co robi ze zmiennymi z otoczenia. Na poziomie czytania kodu wystarczy ta tabela:
+
+| Trait | Co closure robi z otoczeniem | Ile razy można ją wywołać | Typowe miejsce |
+| --- | --- | --- | --- |
+| `Fn` | Tylko czyta (pożycza przez `&`) | Dowolnie wiele razy | Closure wołana z wielu miejsc naraz, na przykład `Arc<dyn Fn(...)>` współdzielone przez handlery |
+| `FnMut` | Zmienia przechwyconą zmienną (pożycza przez `&mut`) | Wiele razy, ale nie naraz z dwóch miejsc | `map`, `filter`, `for_each`, `retain` (closure, która tylko czyta, też tu pasuje, bo każda `Fn` jest `FnMut`) |
+| `FnOnce` | Oddaje przechwyconą wartość dalej (zużywa ją) | Tylko raz | `thread::spawn`, `Option::map`, `unwrap_or_else` |
+
+```rust
+fn apply_twice<F: Fn(u64) -> u64>(f: F, x: u64) -> u64 {
+    f(f(x))
+}
+
+fn main() {
+    println!("{}", apply_twice(|x| x + 10, 1)); // 21
+
+    let mut scanned = 0;
+    let mut scan = || scanned += 1; // FnMut: zmienia `scanned`
+    scan();
+    scan();
+    println!("{scanned}"); // 2
+
+    let note = String::from("zwrot");
+    let take_note = move || note; // FnOnce: oddaje `note` na zewnątrz
+    let first = take_note();
+    // take_note(); // błąd: wartość już oddana
+    println!("{first}");
+}
+```
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `<F: Fn(u64) -> u64>` | Parametr generyczny `F` z ograniczeniem: "dowolny typ, który da się wywołać z `u64` i zwraca `u64`". Tak funkcja przyjmuje closure. Ograniczenia opisuje [[generics-and-trait-bounds]]. |
+| `f(f(x))` | Wywołanie przekazanej closure dwa razy. Wymaga `Fn` albo `FnMut`, bo `FnOnce` pozwoliłoby tylko na jedno. |
+| `let mut scan = ...` | Closure typu `FnMut` musi być w zmiennej `mut`, bo każde wywołanie zmienia jej stan. |
+| `scanned += 1` | Skrót od `scanned = scanned + 1`. Closure pożycza `scanned` przez `&mut`, więc dopóki `scan` jest używana, nikt inny nie może czytać `scanned`. |
+| `move \|\| note` | Ciało zwraca `note`, czyli oddaje własność. Drugie wywołanie nie miałoby czego oddać, więc kompilator na nie nie pozwala. |
+| `// take_note();` | Zakomentowana linia: tak wyglądałoby drugie wywołanie, które się nie skompiluje. |
+
+Hierarchia działa w jedną stronę: każda `Fn` jest też `FnMut` i `FnOnce`, więc tam, gdzie funkcja żąda `FnOnce`, pasuje każda closure. Same traity i ich implementacje opisuje [[traits-and-impl]].
 
 ## Pipeline: iter, map, filter, collect
 
@@ -49,6 +135,22 @@ fn available_views(tickets: &[Ticket]) -> Vec<TicketView> {
 
 Funkcja bierze pożyczony slice modeli i zwraca nowy `Vec<TicketView>`. `iter()` daje referencje do biletów, `filter` zostawia te niesprzedane, `map` buduje z każdego widok, a `collect` zbiera wynik do wektora. Typ kolekcji wynika z typu zwracanego, więc nie trzeba go pisać. Modele zostają nietknięte u właściciela.
 
+### Składnia krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `tickets: &[Ticket]` | Slice: pożyczony widok na ciąg biletów leżących jeden po drugim. Pasuje do niego `&Vec<Ticket>`, fragment tablicy i tablica ([[variables-and-types]]). |
+| `-> Vec<TicketView>` | Funkcja zwraca nowy, własny wektor widoków. |
+| kropka na początku linii | Łańcuch wywołań rozpisany na wiele linii. Każda metoda dostaje wynik poprzedniej. Formatowanie jest dowolne, `cargo fmt` układa je właśnie tak. |
+| `.filter(\|t\| !t.sold)` | `t` to referencja do elementu iteratora (tu `&&Ticket`, bo `filter` pożycza to, co dał `iter()`). Kropka sama przechodzi przez referencje, więc `t.sold` działa. `!` przed `bool` to logiczne "nie". |
+| `.map(\|t\| TicketView { ... })` | Ciało closure to literał struktury, bez klamer bloku wokół. Każdy bilet zamienia się w jeden widok. |
+| `id: t.id` | `u64` implementuje `Copy`, więc pole kopiuje się bez przenoszenia z pożyczonego biletu. |
+| `t.price_cents as f64` | `as` zamienia liczbę całkowitą `u64` na zmiennoprzecinkową `f64`. Rust nigdy nie konwertuje liczb sam, więc `u64 / f64` bez `as` się nie skompiluje. |
+| `/ 100.0` | Dzielenie przez literał `f64` (kropka dziesiętna robi z niego liczbę zmiennoprzecinkową). Grosze zamieniają się w złotówki. |
+| `format!("{:.2}", ...)` | Makro budujące `String`. `{}` to miejsce na wartość, `:` zaczyna opcje formatu, `.2` znaczy "dokładnie dwie cyfry po kropce", więc 1999 groszy daje `"19.99"`. Inne opcje (`{:?}`, `{:>8}`) zbiera [[macros-and-attributes]]. |
+| `.collect()` | Zbiera elementy do kolekcji. Którą kolekcję zbudować, kompilator wyczytuje z `-> Vec<TicketView>`. |
+| brak `;` po `.collect()` | Cały łańcuch jest ostatnim wyrażeniem funkcji, więc jego wartość jest wynikiem. |
+
 ## iter, iter_mut, into_iter
 
 | Metoda | Co dostajesz | Co dzieje się z kolekcją | Kiedy wybrać |
@@ -58,6 +160,51 @@ Funkcja bierze pożyczony slice modeli i zwraca nowy `Vec<TicketView>`. `iter()`
 | `into_iter()` | `T` | Zostaje zużyta, po pętli nie ma już kolekcji. | Przenosisz elementy dalej, na przykład do innej struktury lub zadania. |
 
 Przy pętli `for t in &tickets` Rust woła `iter()`, przy `for t in &mut tickets` woła `iter_mut()`, a przy `for t in tickets` woła `into_iter()`. Wybór jest więc w tym, czy po pętli jeszcze potrzebujesz kolekcji.
+
+## Więcej adapterów
+
+Adapter to metoda, która z iteratora robi nowy iterator (`map`, `filter`, `enumerate`). Consumer to metoda, która go zużywa i daje wynik (`collect`, `sum`, `find`, `any`). Wymyślony zestaw na tych samych biletach:
+
+```rust
+fn report(tickets: &[Ticket], raw_ids: &[&str]) {
+    let ids: Vec<u64> = raw_ids
+        .iter()
+        .filter_map(|s| s.parse::<u64>().ok())
+        .collect();
+
+    let first_cheap = tickets.iter().find(|t| t.price_cents < 2_000);
+    let any_sold = tickets.iter().any(|t| t.sold);
+    let revenue: u64 = tickets.iter().filter(|t| t.sold).map(|t| t.price_cents).sum();
+
+    for (index, t) in tickets.iter().enumerate() {
+        println!("{index}: bilet {}", t.id);
+    }
+
+    let last_three: Vec<u64> = tickets.iter().rev().take(3).map(|t| t.id).collect();
+
+    if let Some(t) = first_cheap {
+        println!("pierwszy pod 20 zł: {}", t.id);
+    }
+    println!("{ids:?} {any_sold} {revenue} {last_three:?}");
+}
+```
+
+| Metoda | Co robi | Co zwraca |
+| --- | --- | --- |
+| `filter_map(\|s\| ...)` | Łączy `filter` i `map`. Closure zwraca `Option`: `Some(x)` zostaje jako `x`, `None` wypada. | Iterator samych udanych wartości. |
+| `s.parse::<u64>()` | Parsuje tekst na liczbę. `::<u64>` to turbofish: jawnie podany parametr generyczny, gdy kompilator nie ma skąd wyczytać typu docelowego. Zwraca `Result<u64, ParseIntError>`. | `Result` |
+| `.ok()` | Zamienia `Result` na `Option`: `Ok(x)` daje `Some(x)`, `Err` daje `None` (błąd jest wyrzucany). | `Option<u64>` |
+| `find(\|t\| ...)` | Pierwszy element, dla którego closure zwraca `true`. Przestaje iterować po trafieniu. | `Option<&Ticket>` |
+| `any(\|t\| ...)` | Czy choć jeden element spełnia warunek. Przestaje po pierwszym trafieniu. Para `all` sprawdza, czy wszystkie. | `bool` |
+| `sum()` | Dodaje wszystkie elementy. Typ wyniku trzeba podać, tu przez `let revenue: u64`, albo turbofishem `sum::<u64>()`. | liczba |
+| `enumerate()` | Dokleja numer pozycji od zera. | Iterator krotek `(usize, &Ticket)` |
+| `for (index, t) in ...` | Wzorzec krotki w pętli rozkłada każdą parę na dwie zmienne ([[patterns-and-destructuring]]). | |
+| `rev()` | Odwraca kolejność. Działa na iteratorach, które znają koniec, jak ten z `iter()` na slice. | Iterator od końca |
+| `take(3)` | Bierze najwyżej trzy pierwsze elementy i kończy. | Iterator krótszy lub równy |
+| `if let Some(t) = first_cheap` | Wykonuje blok tylko wtedy, gdy `Option` to `Some`, i od razu rozpakowuje wartość do `t`. | |
+| `{ids:?}` | Wstawia zmienną `ids` przez `Debug` (`:?`), bo `Vec` nie implementuje `Display`. | |
+
+`let ids: Vec<u64> = ...` i `parse::<u64>()` pokazują dwa sposoby podania typu: adnotacja przy zmiennej albo turbofish przy metodzie. Turbofish przy `parse` ustala typ elementu, a adnotacja `Vec<u64>` ustala kolekcję dla `collect`. Bez turbofisha `u64` i tak przepłynąłby wstecz z adnotacji, ale bez adnotacji `collect` nie wiedziałby, jaką kolekcję zbudować. Turbofish opisuje [[syntax-symbols]].
 
 ## collect do Result
 
@@ -71,8 +218,21 @@ fn parse_ticket_ids(inputs: &[&str]) -> Result<Vec<u64>, ParseIntError> {
 
 Każde `parse` zwraca `Result`, więc `map` produkuje iterator wyników. `collect` do `Result<Vec<_>, _>` zamienia to w jeden wynik: `Ok` z całym wektorem, gdy wszystkie elementy się udały, albo pierwszy napotkany `Err`. Iteracja kończy się na tym błędzie i reszta wejścia nie jest już parsowana. Tę samą sztuczkę da się zrobić dla `Option`, a wynik łączy się dalej z operatorem `?` opisanym w [[result-and-question-mark]].
 
+### Składnia krok po kroku
+
+| Fragment kodu | Co znaczy |
+| --- | --- |
+| `use std::num::ParseIntError;` | Import typu błędu, który zwraca parsowanie liczby całkowitej. |
+| `inputs: &[&str]` | Pożyczony slice pożyczonych tekstów. Zewnętrzne `&[...]` to widok na listę, wewnętrzne `&str` to każdy element. |
+| `Result<Vec<u64>, ParseIntError>` | Typ generyczny z dwoma parametrami w `<>`: pierwszy to wartość przy sukcesie, drugi to błąd ([[generics-and-trait-bounds]]). |
+| `\|s\| s.parse::<u64>()` | Dla każdego tekstu próba zamiany na `u64`. Turbofish `::<u64>` mówi, na jaki typ. Tu dałoby się go pominąć, bo typ wynika z sygnatury funkcji, ale jawny zapis ułatwia czytanie. |
+| `Vec<_>` | `_` w miejscu typu znaczy "kompilatorze, wylicz sam". |
+| `.collect()` | Ten sam `collect` co wcześniej. Zachowanie "stop na pierwszym błędzie" wynika z tego, że `Result` implementuje trait `FromIterator` właśnie w ten sposób. |
+
 ## Iteratory są leniwe
 
 <Callout tone="fact">
 `map` i `filter` nic nie robią, dopóki consumer (`collect`, `for`, `sum`) ich nie popchnie. Sam łańcuch bez zakończenia tworzy tylko opis pracy, więc brak `collect` oznacza brak efektu, a kompilator ostrzeże, że wynik iteratora nie został użyty.
 </Callout>
+
+Ta sama leniwość dotyczy `Future` z [[async-await]]: tam praca rusza dopiero przy `.await`, tu dopiero przy consumerze.
