@@ -1,5 +1,6 @@
 import { Search } from 'lucide';
 import { createElement, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 interface PagefindResult {
   url: string;
@@ -29,20 +30,44 @@ interface Pagefind {
   search: (query: string) => Promise<{ results: { data: () => Promise<PagefindResult> }[] }>;
 }
 
+type DialogPhase = 'closed' | 'open' | 'closing';
+
+function prefersReducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 export default function SearchDialog() {
-  const [open, setOpen] = useState(false);
+  const [phase, setPhase] = useState<DialogPhase>('closed');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PagefindResult[]>([]);
   const [unavailable, setUnavailable] = useState(false);
   const pagefind = useRef<Pagefind | null>(null);
+  const open = phase !== 'closed';
+
+  const show = () => setPhase('open');
+
+  const close = () => {
+    setPhase((current) => {
+      if (current !== 'open') return current;
+      return prefersReducedMotion() ? 'closed' : 'closing';
+    });
+  };
+
+  useEffect(() => {
+    if (phase !== 'closing') return;
+
+    const timeout = window.setTimeout(() => setPhase('closed'), 400);
+
+    return () => window.clearTimeout(timeout);
+  }, [phase]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        setOpen(true);
+        show();
       }
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') close();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -82,40 +107,53 @@ export default function SearchDialog() {
 
   return (
     <>
-      <button type="button" className="search-trigger" onClick={() => setOpen(true)}>
+      <button type="button" className="search-trigger" onClick={show}>
         <span className="search-label">
           <Glyph icon={Search} />
           Search notes
         </span>
         <kbd>⌘K</kbd>
       </button>
-      {open && (
-        <div className="dialog-backdrop" onClick={() => setOpen(false)} role="presentation">
+      {open &&
+        createPortal(
           <div
-            className="dialog"
-            role="dialog"
-            aria-label="Search"
-            onClick={(event) => event.stopPropagation()}
+            className={phase === 'closing' ? 'dialog-backdrop is-closing' : 'dialog-backdrop'}
+            onClick={close}
+            onAnimationEnd={(event) => {
+              if (event.animationName !== 'dialog-fade-out') return;
+              if (event.target !== event.currentTarget) return;
+              setPhase('closed');
+            }}
+            role="presentation"
           >
-            <div className="dialog-field">
-              <Glyph icon={Search} />
-              <input
-                autoFocus
-                value={query}
-                placeholder="Search notes, cheatsheets, and case studies"
-                onChange={(event) => setQuery(event.target.value)}
-              />
+            <div
+              className="dialog"
+              role="dialog"
+              aria-label="Search"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="dialog-field">
+                <Glyph icon={Search} />
+                <input
+                  autoFocus
+                  value={query}
+                  placeholder="Search notes, cheatsheets, and case studies"
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </div>
+              <div className="dialog-results">
+                {unavailable && <p className="lede">Search is available after a production build.</p>}
+                {results.map((result) => (
+                  <a key={result.url} className="result" href={result.url}>
+                    <strong>{result.meta.title ?? result.url}</strong>
+                    <span dangerouslySetInnerHTML={{ __html: result.excerpt }} />
+                  </a>
+                ))}
+              </div>
             </div>
-            {unavailable && <p className="lede">Search is available after a production build.</p>}
-            {results.map((result) => (
-              <a key={result.url} className="result" href={result.url}>
-                <strong>{result.meta.title ?? result.url}</strong>
-                <span dangerouslySetInnerHTML={{ __html: result.excerpt }} />
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

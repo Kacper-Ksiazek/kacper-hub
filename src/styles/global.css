@@ -887,8 +887,10 @@ h1 {
   background: color-mix(in srgb, var(--bg-sunken) 40%, var(--bg-raised));
 }
 
-
-.prose :where(th:nth-child(3):nth-last-child(1), td:nth-child(3):nth-last-child(1)):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
+.prose
+  :where(th:nth-child(3):nth-last-child(1), td:nth-child(3):nth-last-child(1)):not(
+    :where([class~='not-prose'], [class~='not-prose'] *)
+  ) {
   width: 37%;
 }
 
@@ -1779,24 +1781,74 @@ h1 {
   flex: 1;
 }
 
+@keyframes dialog-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialog-fade-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
 .dialog-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: 40;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   align-items: start;
   justify-content: center;
-  padding-top: 12vh;
+  box-sizing: border-box;
+  padding: 12vh 1rem 1.5rem;
   background: color-mix(in srgb, var(--bg-sunken) 55%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: dialog-fade-in 180ms ease both;
+}
+
+.dialog-backdrop.is-closing {
+  animation: dialog-fade-out 180ms ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-backdrop,
+  .dialog-backdrop.is-closing {
+    animation: none;
+  }
 }
 
 .dialog {
+  display: flex;
+  flex-direction: column;
   width: min(640px, calc(100vw - 2rem));
+  max-height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
   padding: 0.8rem;
   background: var(--bg-raised);
   border: 1px solid var(--line);
   border-radius: 1rem;
   box-shadow: 0 20px 50px color-mix(in srgb, black 25%, transparent);
+}
+
+.dialog-field {
+  flex: none;
+}
+
+.dialog-results {
+  min-height: 0;
+  overflow: auto;
 }
 
 .dialog input {
@@ -1814,6 +1866,7 @@ h1 {
   display: block;
   padding: 0.55rem 0.4rem;
   border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
