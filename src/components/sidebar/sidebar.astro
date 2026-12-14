@@ -23,12 +23,15 @@ const { hub, current } = Astro.props;
       </span>
     </a>
     <div class="sidebar-mobile-header-actions">
-      <button class="icon-button theme-toggle" type="button" aria-label="Toggle color theme">
+      <button class="icon-button theme-toggle" type="button" aria-label="Switch to light theme">
         <span class="when-light">
           <Icon name="Moon" size={18} />
         </span>
         <span class="when-dark">
           <Icon name="Sun" size={18} />
+        </span>
+        <span class="when-system">
+          <Icon name="Monitor" size={18} />
         </span>
       </button>
       <button type="button" class="icon-button sidebar-close" aria-label="Close menu">
@@ -54,12 +57,15 @@ const { hub, current } = Astro.props;
       >
         <Icon name="PanelLeftClose" size={18} />
       </button>
-      <button class="icon-button theme-toggle" type="button" aria-label="Toggle color theme">
+      <button class="icon-button theme-toggle" type="button" aria-label="Switch to light theme">
         <span class="when-light">
           <Icon name="Moon" size={18} />
         </span>
         <span class="when-dark">
           <Icon name="Sun" size={18} />
+        </span>
+        <span class="when-system">
+          <Icon name="Monitor" size={18} />
         </span>
       </button>
     </div>
