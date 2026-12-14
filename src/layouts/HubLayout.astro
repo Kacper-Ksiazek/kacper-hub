@@ -27,13 +27,19 @@ const { hub, title, description = SITE_DESCRIPTION, current = '' } = Astro.props
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script is:inline>
       const stored = localStorage.getItem('theme');
+      const preference =
+        stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
+      const prefersDark = matchMedia('(prefers-color-scheme: dark)').matches;
       const theme =
-        stored === 'light' || stored === 'dark'
-          ? stored
-          : matchMedia('(prefers-color-scheme: dark)').matches
-            ? 'dark'
-            : 'light';
+        preference === 'dark'
+          ? 'dark'
+          : preference === 'light'
+            ? 'light'
+            : prefersDark
+              ? 'dark'
+              : 'light';
       document.documentElement.dataset.theme = theme;
+      document.documentElement.dataset.themePreference = preference;
       const storedWidth = Number(localStorage.getItem('sidebar-width'));
       if (storedWidth >= 280 && storedWidth <= 560) {
         document.documentElement.style.setProperty('--sidebar-width', `${storedWidth}px`);
@@ -84,15 +90,9 @@ const { hub, title, description = SITE_DESCRIPTION, current = '' } = Astro.props
     </div>
     <script>
       import '../components/scroll-chrome-client';
+      import { initThemeClient } from '../scripts/theme-client';
 
-      for (const toggle of document.querySelectorAll<HTMLButtonElement>('.theme-toggle')) {
-        toggle.addEventListener('click', () => {
-          const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-          document.documentElement.dataset.theme = next;
-          localStorage.setItem('theme', next);
-          document.dispatchEvent(new Event('hub:theme'));
-        });
-      }
+      initThemeClient();
     </script>
   </body>
 </html>

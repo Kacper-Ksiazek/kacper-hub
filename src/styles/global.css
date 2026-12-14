@@ -549,15 +549,26 @@ h1 {
   border-radius: 0.7rem;
 }
 
-.theme-toggle .when-dark {
+.theme-toggle .when-dark,
+.theme-toggle .when-system {
   display: none;
 }
 
-:root[data-theme='dark'] .theme-toggle .when-light {
+:root[data-theme-preference='dark'] .theme-toggle .when-light,
+:root[data-theme-preference='dark'] .theme-toggle .when-system {
   display: none;
 }
 
-:root[data-theme='dark'] .theme-toggle .when-dark {
+:root[data-theme-preference='dark'] .theme-toggle .when-dark {
+  display: inline-flex;
+}
+
+:root[data-theme-preference='system'] .theme-toggle .when-light,
+:root[data-theme-preference='system'] .theme-toggle .when-dark {
+  display: none;
+}
+
+:root[data-theme-preference='system'] .theme-toggle .when-system {
   display: inline-flex;
 }
 
